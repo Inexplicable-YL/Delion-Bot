@@ -25,7 +25,19 @@ import { errorMessage } from '../../../core/protocol/contract';
 export type McpEditState = { mode: 'create' } | { mode: 'edit'; server: McpServerView } | null;
 
 const codeAreaClass = 'min-h-20 resize-y py-2 font-mono text-ui-subhead';
-const transportLabels = { stdio: 'connectors.local_command_stdio', http: 'connectors.remote_http' };
+const transports = [
+  {
+    value: 'http',
+    label: 'connectors.remote_http',
+    hint: 'connectors.use_streamable_http_connections',
+  },
+  { value: 'sse', label: 'connectors.remote_sse', hint: 'connectors.use_sse' },
+  {
+    value: 'stdio',
+    label: 'connectors.local_command_stdio',
+    hint: 'connectors.after_saving_nisyro_will',
+  },
+] as const;
 const secretHint = 'connectors.the_value_is_encrypted';
 
 export function McpFormDialog({
@@ -103,9 +115,7 @@ export function McpFormDialog({
           <DialogDescription>
             {isEdit
               ? i18nT('connectors.connection_fields_left_blank')
-              : transport === 'http'
-                ? i18nT('connectors.use_streamable_http_connections')
-                : i18nT('connectors.after_saving_nisyro_will')}
+              : i18nT(transports.find(({ value }) => value === transport)!.hint)}
           </DialogDescription>
         </div>
         <form
@@ -133,8 +143,9 @@ export function McpFormDialog({
                     disabled={busy}
                     value={transport}
                     onValueChange={(value) => {
-                      if (value === 'http' || value === 'stdio') {
-                        setTransport(value);
+                      const option = transports.find((option) => option.value === value);
+                      if (option) {
+                        setTransport(option.value);
                         setError(null);
                       }
                     }}
@@ -143,8 +154,11 @@ export function McpFormDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="http">{i18nT(transportLabels.http)}</SelectItem>
-                      <SelectItem value="stdio">{i18nT(transportLabels.stdio)}</SelectItem>
+                      {transports.map(({ value, label }) => (
+                        <SelectItem key={value} value={value}>
+                          {i18nT(label)}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </Field>
@@ -199,7 +213,9 @@ export function McpFormDialog({
                       placeholder={
                         isEdit
                           ? i18nT('connectors.leave_blank_to_leave')
-                          : 'https://example.com/mcp'
+                          : transport === 'sse'
+                            ? 'https://example.com/sse'
+                            : 'https://example.com/mcp'
                       }
                       required={!isEdit}
                       spellCheck={false}
@@ -283,7 +299,7 @@ export function McpFormDialog({
             </Button>
             <Button
               disabled={
-                busy || !name.trim() || (!isEdit && !(transport === 'http' ? url : command).trim())
+                busy || !name.trim() || (!isEdit && !(transport === 'stdio' ? command : url).trim())
               }
               type="submit"
               variant="accent"

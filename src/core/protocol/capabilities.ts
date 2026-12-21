@@ -26,7 +26,7 @@ export type McpConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 
 
 export type McpTransportConfig =
   | { transport: 'stdio'; command: string; args: string[]; env: Record<string, string> }
-  | { transport: 'http'; url: string; headers: Record<string, string> };
+  | { transport: 'http' | 'sse'; url: string; headers: Record<string, string> };
 
 export type McpServerConfig = { id: string; name: string; enabled: boolean } & McpTransportConfig;
 

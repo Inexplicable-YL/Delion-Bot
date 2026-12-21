@@ -172,24 +172,28 @@ describe('MCP 连接与工具发现', () => {
     }
   }, 20000);
 
-  it('服务器进程退出：断连标 error、工具集清空，refresh 恢复', async () => {
-    const [view] = await addMcpServer(echoConfig);
+  it('reconnects a cached tool on the next call after its process exits', async () => {
+    await addMcpServer(echoConfig);
+    const echo = (await mcpToolDefinitions()).find(
+      ({ function: fn }) => fn.name === 'mcp_echo_srv_echo',
+    )!;
     await expect(executeMcpTool('mcp_echo_srv_die', {})).resolves.toMatchObject({ ok: true });
     await until(async () => {
-      const current = (await listMcpServers()).find((item) => item.id === view!.id)!;
-      expect(current).toMatchObject({ status: 'error', toolCount: null });
-      expect(current.error).toContain('连接已断开');
+      expect((await listMcpServers())[0]).toMatchObject({ status: 'error', toolCount: null });
     });
-    expect(await mcpToolDefinitions()).toHaveLength(0);
-    await expect(executeMcpTool('mcp_echo_srv_echo', { message: 'x' })).resolves.toMatchObject({
+    await expect(echo.execute({}, AbortSignal.abort())).resolves.toMatchObject({
       ok: false,
-      error: {
-        code: 'NOT_CONFIGURED',
-        message: expect.stringContaining('is currently unavailable'),
-      },
+      error: { code: 'NOT_DISPATCHED' },
     });
-    const refreshed = await refreshMcpServer(view!.id);
-    expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 4, error: null });
+    await expect(echo.execute({ message: 'next' })).resolves.toMatchObject({
+      ok: true,
+      result: { text: 'echo:next' },
+    });
+    expect((await listMcpServers())[0]).toMatchObject({
+      status: 'connected',
+      toolCount: 4,
+      error: null,
+    });
   }, 20000);
 
   it('MCP 的底层请求采用调用方预算，不再固定两分钟', async () => {
@@ -298,13 +302,19 @@ describe('MCP 配置管理与持久化', () => {
   }, 20000);
 });
 
-describe('Streamable HTTP', () => {
+describe('Remote MCP', () => {
+  let stream: import('node:http').ServerResponse;
+  let connections = 0;
+  let expiredCalls = 0;
   const server = createServer((request, response) => {
     const issuer = new URL(url).origin;
     if (request.url?.startsWith('/.well-known/oauth-protected-resource')) {
-      response
-        .writeHead(200, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ resource: url, authorization_servers: [issuer] }));
+      response.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          resource: request.url.endsWith('/sse') ? issuer + '/sse' : url,
+          authorization_servers: [issuer],
+        }),
+      );
       return;
     }
     if (request.url?.startsWith('/.well-known/oauth-authorization-server')) {
@@ -335,6 +345,15 @@ describe('Streamable HTTP', () => {
       response.writeHead(401, { 'www-authenticate': 'Bearer' }).end();
       return;
     }
+    if (request.url === '/sse' || request.url === '/foreign') {
+      stream = response;
+      connections++;
+      const endpoint =
+        request.url === '/sse' ? '/messages?session=' + connections : 'https://example.org/post';
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.write('event: endpoint\r\ndata: ' + endpoint + '\r\n\r\n');
+      return;
+    }
     if (request.method !== 'POST') {
       response.writeHead(405).end();
       return;
@@ -351,10 +370,21 @@ describe('Streamable HTTP', () => {
         response.writeHead(202).end();
         return;
       }
+      if (request.url === '/session' && message.method === 'initialize')
+        response.setHeader('mcp-session-id', String(++connections));
+      if (
+        request.url === '/session' &&
+        message.method === 'tools/call' &&
+        request.headers['mcp-session-id'] === '1'
+      ) {
+        expiredCalls++;
+        response.writeHead(404).end();
+        return;
+      }
       const result =
         message.method === 'initialize'
           ? {
-              protocolVersion: '2025-11-25',
+              protocolVersion: request.url?.startsWith('/messages?') ? '2024-11-05' : '2025-11-25',
               capabilities: { tools: {} },
               serverInfo: { name: 'h', version: '1' },
             }
@@ -365,9 +395,11 @@ describe('Streamable HTTP', () => {
                   { type: 'text', text: `http:${message.params?.arguments?.message ?? ''}` },
                 ],
               };
-      response
-        .writeHead(200, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+      const reply = JSON.stringify({ jsonrpc: '2.0', id: message.id, result });
+      if (request.url === '/messages?session=' + connections) {
+        response.writeHead(202).end();
+        stream.write('event: message\ndata: ' + reply + '\n\n');
+      } else response.writeHead(200, { 'content-type': 'application/json' }).end(reply);
     });
   });
   let url = '';
@@ -381,24 +413,81 @@ describe('Streamable HTTP', () => {
     server.close();
   });
 
-  it('uses interactive OAuth only on reconnect and clears stored credentials on removal', async () => {
-    const [server] = await addMcpServer({ name: 'oauth', transport: 'http', url, headers: {} });
-    expect(server?.status).toBe('error');
-    const id = server!.id;
-    const [connected] = await refreshMcpServer(id, async (link) => {
-      const params = new URL(link).searchParams;
-      expect(params.get('code_challenge_method')).toBe('S256');
-      const callback = new URL(params.get('redirect_uri')!);
-      callback.searchParams.set('state', params.get('state')!);
-      callback.searchParams.set('code', 'local-code');
-      await fetch(callback);
+  it('shares a new SSE endpoint across concurrent callers after the stream closes', async () => {
+    connections = 0;
+    const [view] = await addMcpServer({
+      name: 'events',
+      transport: 'sse',
+      url: new URL('/sse', url).href,
+      headers: { Authorization: 'Bearer t' },
     });
-    expect(connected).toMatchObject({ status: 'connected', error: null });
-    expect((await refreshMcpServer(id))[0]?.status).toBe('connected');
-    expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeTruthy();
-    await removeMcpServer(id);
-    expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeNull();
+    expect(view).toMatchObject({ status: 'connected', transport: 'sse', toolCount: 1 });
+    const [echo] = await mcpToolDefinitions();
+    stream.end();
+    await until(async () => expect((await listMcpServers())[0]?.status).toBe('error'));
+    const results = await Promise.all(['one', 'two'].map((message) => echo!.execute({ message })));
+    expect(results).toMatchObject([
+      { ok: true, result: { text: 'http:one' } },
+      { ok: true, result: { text: 'http:two' } },
+    ]);
+    expect(connections).toBe(2);
   });
+  it('rejects a cross-origin SSE message endpoint', async () => {
+    const [view] = await addMcpServer({
+      name: 'foreign',
+      transport: 'sse',
+      url: new URL('/foreign', url).href,
+      headers: { Authorization: 'Bearer t' },
+    });
+    expect(view?.status).toBe('error');
+  });
+  it('replaces an expired HTTP session without replaying the failed call', async () => {
+    connections = 0;
+    await addMcpServer({
+      name: 'session',
+      transport: 'http',
+      url: new URL('/session', url).href,
+      headers: { Authorization: 'Bearer t' },
+    });
+    const [echo] = await mcpToolDefinitions();
+    await expect(echo!.execute({ message: 'first' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'UPSTREAM_ERROR' },
+    });
+    expect(expiredCalls).toBe(1);
+    await expect(echo!.execute({ message: 'next' })).resolves.toMatchObject({
+      ok: true,
+      result: { text: 'http:next' },
+    });
+    expect(connections).toBe(2);
+  });
+
+  it.each(['http', 'sse'] as const)(
+    'uses interactive OAuth on manual %s reconnect and clears credentials on removal',
+    async (transport) => {
+      const [server] = await addMcpServer({
+        name: 'oauth',
+        transport,
+        url: transport === 'http' ? url : new URL('/sse', url).href,
+        headers: {},
+      });
+      expect(server?.status).toBe('error');
+      const id = server!.id;
+      const [connected] = await refreshMcpServer(id, async (link) => {
+        const params = new URL(link).searchParams;
+        expect(params.get('code_challenge_method')).toBe('S256');
+        const callback = new URL(params.get('redirect_uri')!);
+        callback.searchParams.set('state', params.get('state')!);
+        callback.searchParams.set('code', 'local-code');
+        await fetch(callback);
+      });
+      expect(connected).toMatchObject({ status: 'connected', error: null });
+      expect((await refreshMcpServer(id))[0]?.status).toBe('connected');
+      expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeTruthy();
+      await removeMcpServer(id);
+      expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeNull();
+    },
+  );
   it.each([true, false])(
     'authorizes on the first reconnect after restart (background discovery=%s)',
     async (background) => {

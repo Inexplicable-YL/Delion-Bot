@@ -164,9 +164,9 @@ Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.
 
 | Task                                   | Setup                                                                                                                                                                    |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Repeat a team workflow                 | Import a Skill under Settings → Skills, then select it in chat. For example, keep the release checklist and report format together in a Skill.                           |
+| Repeat a team workflow                 | Import a Skill under Settings → Skills, then select it in chat. Changes to global and local project Skills appear on the next turn.                                      |
 | Find sources or read a known URL       | Configure a search service and select web search in the composer. `web_search` finds sources by keyword. `web_fetch` reads a specific URL.                               |
-| Use Model Context Protocol (MCP) tools | Open Connector → Add custom connector. Configure a local command or a remote MCP service and authorize it if needed.                                                     |
+| Use Model Context Protocol (MCP) tools | Open Connector → Add custom connector. Choose a local command, Streamable HTTP, or legacy SSE. After a disconnect, the next call reconnects automatically.               |
 | Access third-party apps                | Enable Composio or Pipedream under Connector, configure your service account, and authorize individual apps. Check authorization records from the chat’s connector menu. |
 
 **Programmatic tool calling (PTC)** helps when a task produces more data than the model needs. For example, ask the agent to read several test reports, deduplicate errors, and return only failing tests and their files. With PTC enabled, the agent can combine tools in `run_code` and return the filtered results to the model. Each call follows the session permissions. A change to this setting takes effect in a new session or after the next successful compaction.

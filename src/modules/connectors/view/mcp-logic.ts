@@ -50,7 +50,7 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
   const name = input.name.trim();
   if (!name) return { ok: false, error: i18nT('connectors.name_cannot_be_empty') };
   if (/\s/.test(name)) return { ok: false, error: i18nT('connectors.name_cannot_contain_spaces') };
-  if (input.transport === 'http') {
+  if (input.transport !== 'stdio') {
     const url = input.url.trim();
     if (!url && !options.isEdit)
       return { ok: false, error: i18nT('connectors.address_cannot_be_empty') };
@@ -70,7 +70,7 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
     }
     return {
       ok: true,
-      value: { transport: 'http', name, url, headers: Object.fromEntries(headers) },
+      value: { transport: input.transport, name, url, headers: Object.fromEntries(headers) },
     };
   }
   const command = input.command.trim();
@@ -86,7 +86,7 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
 
 export function mcpUpdatePatch(value: McpServerInput): McpServerPatch {
   const patch: McpServerPatch = { name: value.name };
-  if (value.transport === 'http') {
+  if (value.transport !== 'stdio') {
     if (value.url) patch.url = value.url;
     if (Object.keys(value.headers).length > 0) patch.headers = value.headers;
     return patch;
