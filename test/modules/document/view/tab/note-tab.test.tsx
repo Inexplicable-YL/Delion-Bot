@@ -5,6 +5,8 @@ import { EditorView } from '@codemirror/view';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DocumentContent } from '../../../../../src/modules/workspace/contract';
+import { t } from '../../../../../src/core/protocol/i18n';
+import { remoteNodeId } from '../../../../../src/core/protocol/remote';
 import type { TabId } from '../../../../../src/core/protocol/workbench';
 
 const { read, save, nisyro } = vi.hoisted(() => {
@@ -12,11 +14,11 @@ const { read, save, nisyro } = vi.hoisted(() => {
   const save = vi.fn<(input: { id: string; text: string; revision: string }) => Promise<string>>();
   const nisyro = {
     bridge: {
-      invoke: (channel: string, input: never) => {
+      invoke: vi.fn((channel: string, input: never) => {
         if (channel === 'document:read') return read(input);
         if (channel === 'document:saveNote') return save(input);
         return Promise.resolve(null);
-      },
+      }),
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.nisyro>;
@@ -30,6 +32,7 @@ import {
 } from '../../../../../src/modules/document/view/tab/DocumentHost';
 import { useDocumentDrafts } from '../../../../../src/modules/document/view/edit/drafts';
 import { EditorSurface } from '../../../../../src/modules/document/view/tab/EditorSurface';
+import { ViewerSurface } from '../../../../../src/modules/document/view/tab/ViewerSurface';
 import { DocumentTab } from '../../../../../src/modules/document/view/tab/DocumentTab';
 import { useDocumentView } from '../../../../../src/modules/document/view/tab/view-state';
 
@@ -83,6 +86,36 @@ const renderTab = (path = '/repo/a.ts') =>
       </DocumentHostProvider>,
     ),
   );
+
+const clickFileAction = (label: string) =>
+  act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+
+it('opens the local Markdown file with the default app alongside the export menu', async () => {
+  read.mockResolvedValue({ title: 'guide.md', format: 'markdown', text: 'Hello' });
+  await renderTab('/repo/guide.md');
+  await clickFileAction(t('workspace.open_with_default_app'));
+  expect(nisyro.bridge.invoke).toHaveBeenCalledWith('workspace:openFile', '/repo/guide.md');
+});
+
+it('routes open and download to the remote file in the viewer', async () => {
+  const remote = { projectId: '12345678-1234-4123-8123-123456789abc', path: '/repo/data.bin' };
+  await act(async () =>
+    root.render(
+      <DocumentHostProvider host={documentHost}>
+        <ViewerSurface
+          tabId={`document:${remoteNodeId(remote.projectId, remote.path)}`}
+          groupId="primary"
+          doc={{ content: { title: 'data.bin', format: 'binary' } }}
+          onRefresh={vi.fn()}
+        />
+      </DocumentHostProvider>,
+    ),
+  );
+  await clickFileAction(t('workspace.open_with_default_app'));
+  expect(nisyro.bridge.invoke).toHaveBeenCalledWith('remotes:openFile', remote);
+  await clickFileAction(t('document.download'));
+  expect(nisyro.bridge.invoke).toHaveBeenCalledWith('remotes:downloadFile', remote);
+});
 
 const editor = () => EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!;
 

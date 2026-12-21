@@ -11,7 +11,7 @@ import { showToast } from '../../../../ui/Toast';
 import type { TabId } from '../../../../core/protocol/workbench';
 import { parseRemoteNodeId, type DocumentContent } from '../../../workspace/contract';
 import { workspaceClient } from '../../../workspace/view';
-import { DownloadFileButton } from './DownloadFileButton';
+import { FileActions } from './FileActions';
 import {
   DocumentToolbarButton,
   DocumentToolbarDivider,
@@ -288,6 +288,9 @@ export function DocumentEditor({
     </>
   );
 
+  const exportMenu = markdown ? (
+    <ExportMenu filename={draft.content.title} text={draft.text} resolveImage={resolveImage} />
+  ) : null;
   const toolbar = (controls?: ReactNode, find?: DocumentFind) => (
     <>
       <DocumentToolbarBar
@@ -312,15 +315,7 @@ export function DocumentEditor({
               : i18nT('document.preview_picture')
         }
         actions={
-          markdown ? (
-            <ExportMenu
-              filename={draft.content.title}
-              text={draft.text}
-              resolveImage={resolveImage}
-            />
-          ) : (
-            downloadable && <DownloadFileButton entryId={entryId} />
-          )
+          downloadable ? <FileActions entryId={entryId} download={exportMenu} /> : exportMenu
         }
       />
       {(error || draft.error) && (

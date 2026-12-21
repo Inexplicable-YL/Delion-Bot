@@ -2,7 +2,7 @@ import { t as i18nT } from '../../../../core/protocol/i18n';
 import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
 import type { DocumentFind } from '../../../../ui/DocumentToolbar';
 import type { TabId } from '../../../../core/protocol/workbench';
-import { DownloadFileButton } from './DownloadFileButton';
+import { FileActions } from './FileActions';
 import { useDocumentHost, useDocumentLocked, type LoadedDocument } from './DocumentHost';
 import { OfficeExportBanner, OfficePromptCard } from '../viewers/OfficePrompt';
 import { documentScrollOf, rememberDocumentScroll } from './view-state';
@@ -63,7 +63,7 @@ export function ViewerSurface({
       entryId={entryId}
       find={find}
       controls={controls}
-      actions={entryId ? <DownloadFileButton entryId={entryId} /> : undefined}
+      actions={entryId ? <FileActions entryId={entryId} /> : undefined}
     />
   );
 
