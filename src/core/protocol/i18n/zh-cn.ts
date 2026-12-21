@@ -799,7 +799,11 @@ export const messages: Record<string, string> = {
   'core.from_settings': '来自设置',
   'core.full_access': '完全访问',
   'core.git_path_exceeds_working': 'Git 路径超出工作目录',
-  'core.goal_description': '目标描述',
+  'core.goal_description': '目标描述，可在开头加 --tokens、--requests、--seconds 或 --verify',
+  'core.goal_options':
+    '用法：/goal [--tokens 正整数] [--requests 正整数] [--seconds 正整数] [--verify] 目标描述',
+  'core.goal_usage': '{value0} token · {value1} 次请求 · {value2} 秒',
+  'core.goal_verification': '独立复核已开启',
   'core.handshake': '握手',
   'core.heartbeat_failure_continuously': '心跳连续失败',
   'core.helper_connection_broken': 'helper 连接中断',

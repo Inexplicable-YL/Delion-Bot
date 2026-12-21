@@ -421,7 +421,7 @@ export async function runSessionCommand(
       try {
         if (action === 'resume') return await resumeGoal(id, entry);
         return await askSession(id, {
-          text,
+          text: entry.goal!.objective,
           attachments: [],
           context: [],
           sessions: [],

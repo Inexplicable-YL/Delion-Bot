@@ -450,7 +450,43 @@ it('forwards the concrete failure reason when a subagent exhausts empty replies'
   expect(readStoredTask(parent, child)?.error).toBe(failure!.error);
 }, 30_000);
 
-it('steers a running child once even at the concurrency limit and delivers one final report', async ({
+it('admits a replayed steering call only once while the child is starting', async ({
+  onTestFinished,
+}) => {
+  const parent = (await newSession(null)).sessionId!;
+  onTestFinished(async () => deleteSession(parent));
+  const delegate = taskTool(
+    { id: parent, publish: () => {}, deliver: async () => {} },
+    root,
+    async (taskId, _prompt, _signal, _onEvent, options) => {
+      const append = () =>
+        delegate.execute(
+          'followup',
+          { taskId, prompt: 'include examples' },
+          undefined,
+          undefined,
+          undefined as never,
+        );
+      await append();
+      const replay = await append();
+      expect(replay.content).toMatchObject([
+        { type: 'text', text: expect.stringContaining('duplicate') },
+      ]);
+      expect([...options!.inbox!.pending.values()]).toEqual(['include examples']);
+      return { status: 'completed', reply: 'done' };
+    },
+    true,
+  );
+  await delegate.execute(
+    'initial',
+    { description: 'inspect', prompt: 'read' },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+});
+
+it('delivers distinct calls with identical prompts to one running child at the concurrency limit', async ({
   onTestFinished,
 }) => {
   const parent = (await newSession(null)).sessionId!;
@@ -467,7 +503,7 @@ it('steers a running child once even at the concurrency limit and delivers one f
     }
     parentRequests.push(request);
     const taskId = children(parent)[0];
-    const append = { taskId, description: 'amend', prompt: 'additional-check' };
+    const append = { taskId, prompt: 'additional-check' };
     server.enqueue(
       parentRequests.length === 1
         ? taskCalls({ description: 'inspect', prompt: 'initial-check', background: true })
@@ -490,13 +526,13 @@ it('steers a running child once even at the concurrency limit and delivers one f
   );
   await vi.waitFor(() => expect(openSession(parent).running).toBe(false));
   expect(children(parent)).toHaveLength(1);
-  expect(JSON.stringify(childRequests.at(-1)!.body).match(/additional-check/g)).toHaveLength(1);
+  expect(JSON.stringify(childRequests.at(-1)!.body).match(/additional-check/g)).toHaveLength(2);
   expect(taskResults(parent).map((r) => r.output?.isError)).not.toContain(true);
   expect(readStoredTask(parent, children(parent)[0]!)).toMatchObject({
     status: 'completed',
     reply: 'updated result',
   });
-});
+}, 15_000);
 
 it('routes new and resumed work to configured models and rejects unsupported effort before creating a child', async ({
   onTestFinished,

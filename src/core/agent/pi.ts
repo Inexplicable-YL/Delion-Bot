@@ -34,7 +34,7 @@ import { bindToolTimeout } from './tools/tool-timeout';
 import { followServerRetryDelay } from './stream/retry-hint';
 import { exceedsEditBudget } from './tools/edit-budget';
 import { roundedIntegerPath } from './stream/tool-argument-stream';
-import { guardStream } from './stream/stream-guard';
+import { guardStream, type RequestMeter } from './stream/stream-guard';
 import { guardRunaway } from './tools/runaway-guard';
 import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './prompt/collaboration-prompt';
 import type { ExecutionMode } from './sandbox/mode';
@@ -85,6 +85,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 export interface OpenSessionInput {
   requestView?: RequestView;
   auditSessionId?: string;
+  meter?: RequestMeter;
   compactionSelection?: () => SessionModel | undefined;
   preferLocalCompaction?: () => boolean;
   questionPrompt?: () => string | undefined;
@@ -497,6 +498,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       undefined,
       () => true,
       input.auditSessionId,
+      input.meter,
     ),
     input.compactionSelection,
   );
@@ -524,6 +526,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (interrupt) => listenForSteering(session, () => interrupt(input.steeringContext?.())),
     () => session.isCompacting,
     input.auditSessionId,
+    input.meter,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(

@@ -7,7 +7,7 @@ import type { BackgroundTaskView, TaskStatus, SubagentDetails } from '../../prot
 import { hostPorts } from '../../ports';
 import { llmModelSettings } from '../../protocol/llm-models';
 import { usableLlmProviders } from '../model/providers';
-import { sessionRunning } from '../session/live';
+import { live, sessionRunning } from '../session/live';
 import { insertSubagentSession, row, sessionPreferences, storeModel } from '../session/store';
 import { canStartTask, forgetFinishedTask, taskRunning, trackTask, type TaskParent } from './tasks';
 
@@ -40,8 +40,9 @@ export interface SubagentResult {
 }
 
 export interface SubagentInbox {
-  pending: Set<string>;
-  steer?: (message: string) => Promise<void>;
+  pending: Map<string, string>;
+  steer?: (sourceId: string, message: string) => Promise<void>;
+  steering?: boolean;
 }
 
 export type RunSubagent = (
@@ -63,7 +64,7 @@ const running = new Map<
     parentId: string;
     inbox: SubagentInbox;
     signal: AbortSignal;
-    prompts: Set<string>;
+    sources: Set<string>;
     readOnly: boolean;
     foreground?: { task: BackgroundTaskView; abort: AbortController };
   }
@@ -85,7 +86,7 @@ export function stopForegroundSubagent(parentId: string, taskId: string): boolea
 const DESCRIPTION = `Delegate an independent task to a subagent and return its final reply. Use a subagent for self-contained work that would otherwise fill your context, or for independent parts that can run in parallel. Do not delegate work you can finish in a few tool calls, and do not repeat work already given to a subagent.
 The subagent shares your working directory and tools, except that it cannot delegate. It cannot see your conversation history. Give it the background, goal, expected result, and files it may edit. Assign distinct files to parallel subagents to avoid overwriting their changes.
 Set readOnly to true for research and review. This locks the subagent to read-only tools on this and later calls with the same taskId. Create a different task for edits.
-Multiple task calls in one reply run in parallel. Reuse the returned taskId to follow up with the same subagent and retain its conversation history. A prompt sent to a running task steers it immediately without starting a second task. Duplicate prompts during the same run have no effect. Use task_list with kind subagent and state running to locate it.
+Multiple task calls in one reply run in parallel. Reuse the returned taskId to follow up with the same subagent and retain its conversation history. A prompt sent to a running task steers it immediately without starting a second task. Replaying the same tool call has no effect. Use task_list with kind subagent and state running to locate it.
 By default new tasks inherit your model and effort, and resumed tasks retain theirs. Use task_list with models true for available models and supported effort levels. Respect user instructions about providers and cost.
 Set background to true to return taskId immediately. Completion delivers the final reply automatically, so do not poll; continue other work and use task_output only when you need the current progress, or task_stop to stop it.
 The subagent's final report is not shown to the user: relay what matters. Never fabricate or predict a pending subagent's results; the notification is never something you write yourself. If the user asks before it arrives, say it is still running.`;
@@ -135,10 +136,14 @@ export function taskTool(
     parameters: {
       type: 'object',
       properties: {
-        description: { type: 'string', description: 'Short task name shown to the user.' },
+        description: {
+          type: 'string',
+          description: 'Short task name shown to the user. Required for a new task.',
+        },
         prompt: { type: 'string', description: 'Complete instructions for the subagent.' },
         taskId: {
           type: 'string',
+          minLength: 1,
           description: 'Steer a running subagent or resume a finished one.',
         },
         model: {
@@ -162,12 +167,12 @@ export function taskTool(
           description: 'Set to true to return immediately and run in the background.',
         },
       },
-      required: ['description', 'prompt'],
+      required: ['prompt'],
     } as ToolDefinition['parameters'],
     async execute(
       _id,
       params: {
-        description: string;
+        description?: string;
         prompt: string;
         taskId?: string;
         model?: string;
@@ -193,15 +198,16 @@ export function taskTool(
             throw new Error(
               'A running subagent cannot change model, effort or permissions. Resume it after completion.',
             );
-          const duplicate = current.prompts.has(prompt);
+          const sourceId = JSON.stringify([live.get(parent.id)?.run?.id, _id]);
+          const duplicate = current.sources.has(sourceId);
           if (!duplicate) {
-            current.prompts.add(prompt);
-            current.inbox.pending.add(prompt);
+            current.sources.add(sourceId);
+            current.inbox.pending.set(sourceId, prompt);
             try {
-              await current.inbox.steer?.(prompt);
+              await current.inbox.steer?.(sourceId, prompt);
             } catch (error) {
-              current.inbox.pending.delete(prompt);
-              current.prompts.delete(prompt);
+              current.inbox.pending.delete(sourceId);
+              current.sources.delete(sourceId);
               throw error;
             }
           }
@@ -236,10 +242,13 @@ export function taskTool(
         throw new Error(
           `The session subagent limit (${subagentLimit}) was reached. Wait for a subagent to finish.`,
         );
+      let description = params.description?.trim();
       if (params.taskId) {
         let owner: string | null;
         try {
-          owner = row(params.taskId).parent_id;
+          const child = row(params.taskId);
+          owner = child.parent_id;
+          description ||= child.title;
         } catch {
           owner = null;
         }
@@ -253,18 +262,19 @@ export function taskTool(
             'This subagent is still running. Wait for it to finish before continuing.',
           );
       }
+      if (!description) throw new Error('Provide a short description for a new subagent.');
       const selection =
         params.model !== undefined || params.effort !== undefined
           ? subagentSelection(params.taskId ?? parent.id, params)
           : undefined;
-      const inbox: SubagentInbox = { pending: new Set() };
+      const inbox: SubagentInbox = { pending: new Map() };
       const restrictions = {
         inbox,
         changedModel: Boolean(selection && params.taskId),
         readOnly: parent.readOnly === true || params.readOnly === true,
         restrictToReads: params.readOnly === true,
       };
-      const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
+      const taskId = params.taskId ?? insertSubagentSession(parent.id, description, cwd);
       if (selection) storeModel(taskId, selection.providerId, selection.model, selection.effort);
       if (params.taskId) forgetFinishedTask(taskId);
       const abort = new AbortController();
@@ -272,7 +282,7 @@ export function taskTool(
       const active = {
         parentId: parent.id,
         inbox,
-        prompts: new Set([prompt]),
+        sources: new Set<string>(),
         readOnly: restrictions.readOnly,
       };
       if (params.background) {
@@ -282,7 +292,7 @@ export function taskTool(
             id: taskId,
             parent,
             kind: 'subagent',
-            label: params.description,
+            label: description,
             stop: () => abort.abort(),
             progress,
           },
@@ -316,7 +326,7 @@ export function taskTool(
       parent.recordStart?.({
         id: taskId,
         kind: 'subagent',
-        label: params.description,
+        label: description,
         startedAt,
       });
       const cancellation = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
@@ -324,7 +334,7 @@ export function taskTool(
         ...active,
         signal: cancellation,
         foreground: {
-          task: { id: taskId, kind: 'subagent', label: params.description, startedAt },
+          task: { id: taskId, kind: 'subagent', label: description, startedAt },
           abort,
         },
       });
@@ -337,7 +347,7 @@ export function taskTool(
             parent.recordCompletion({
               id: taskId,
               kind: 'subagent',
-              label: params.description,
+              label: description,
               ...result,
               startedAt,
               finishedAt: Date.now(),

@@ -1,6 +1,6 @@
-import type { SessionGoal } from '../../protocol/agent';
+import type { Goal } from './goal-budget';
 
-export function goalPrompt(goal: SessionGoal) {
+export function goalPrompt(goal: Goal) {
   return `<goal_objective>
 User objective (quoted as JSON): ${JSON.stringify(goal.objective)}
 </goal_objective>
@@ -15,8 +15,8 @@ Continuation behavior:
 - Temporary rough edges are acceptable while the work is moving in the right direction. Completion still requires the requested end state to be true and verified.
 
 Budget:
-- Check get_goal for the current round and limit.
-- Automatic continuation stops when the round limit is reached.
+- Check get_goal for current usage and limits. Each model request, including subagents and independent review, shares the goal budget. Leave room for verification and the final reply.
+- Automatic work stops at the round or resource limit.${goal.budget && Object.keys(goal.budget.limits).length ? ` Resource limits: ${JSON.stringify(goal.budget.limits)}.` : ''}${goal.budget?.verify ? ' Independent read-only review is enabled. Include the deliverables, checks and evidence in the completion reason. Address any findings before resubmitting.' : ''}
 
 Work from evidence:
 Use the current worktree and external state as authoritative. Previous conversation context can help locate relevant work, but inspect the current state before relying on it. Improve, replace, or remove existing work as needed to satisfy the actual objective.

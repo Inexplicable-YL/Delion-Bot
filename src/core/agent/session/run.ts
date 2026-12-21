@@ -102,7 +102,16 @@ import {
 } from '../tasks/task-history';
 import { reviewToolBlock } from '../prompt/review-guard';
 import { trackGoalTask } from '../goal/goal-tasks';
-import { GOAL_ROUND, goalTools, restoredGoal, saveGoal } from '../goal/goal';
+import { exhausted, stopGoalClock } from '../goal/goal-budget';
+import {
+  GOAL_ROUND,
+  goalTools,
+  restoredGoal,
+  saveGoal,
+  beginGoalTime,
+  goalMeter,
+  limitGoal,
+} from '../goal/goal';
 import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
 import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
 import { onSessionEvent, touch, runEvent } from './events';
@@ -218,6 +227,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const requestView = options.requestView ?? {};
   const session = await openPiSession({
     auditSessionId: id,
+    meter: goalMeter(id, meta.parent_id),
     preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
     compactionSelection: () => {
       const { provider } = readySelection(row(id)).selection;
@@ -309,6 +319,8 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     for (const notice of notices)
       await session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
     const decision = (await finishTurn?.(context, signal)) ?? undefined;
+    if (entry.run?.completedGoal && exhausted(entry.goal?.budget)) entry.run.goalLimited = true;
+    if (entry.run?.goalLimited || limitGoal(entry)) return { action: 'end' };
     if (decision?.action === 'end') return decision;
     if (notices.length) return { action: 'continue' };
     const goal = entry.goal;
@@ -453,8 +465,11 @@ export async function runSubagent(
   let last: AgentMessage | undefined;
   const unsubscribe = entry.session.subscribe((event) => {
     if (event.type === 'message_end' && event.message.role === 'assistant') last = event.message;
-    if (inbox && event.type === 'message_start' && event.message.role === 'user')
-      inbox.pending.delete(splitMeta(textOf(event.message.content)).text);
+    if (inbox && event.type === 'message_start' && event.message.role === 'user') {
+      const { meta } = splitMeta(textOf(event.message.content));
+      for (const sourceId of meta.inputIds ?? (meta.inputId ? [meta.inputId] : []))
+        inbox.pending.delete(sourceId);
+    }
     onEvent(event);
   });
   const stop = () => cancelRun(id);
@@ -472,15 +487,19 @@ export async function runSubagent(
       : '';
     let status: TurnStatus;
     for (;;) {
-      const body = [prompt, ...(inbox?.pending ?? [])].filter(Boolean).join('\n\n');
-      inbox?.pending.clear();
+      const pending = [...(inbox?.pending ?? [])];
+      const body = [prompt, ...pending.map(([, message]) => message)].filter(Boolean).join('\n\n');
       if (inbox)
-        inbox.steer = async (message) => {
+        inbox.steer = async (sourceId, message) => {
           if (!entry.run?.finishing)
-            await entry.session.steer(`${encodeMeta({ turnId, body: message })}${message}`);
+            await entry.session.steer(
+              `${encodeMeta({ turnId, body: message, inputId: sourceId })}${message}`,
+            );
         };
       status = await runTurn(id, entry, turnId, [], () =>
-        entry.session.prompt(`${encodeMeta({ turnId, body })}${instruction}${body}`),
+        entry.session.prompt(
+          `${encodeMeta({ turnId, body, inputIds: pending.map(([sourceId]) => sourceId) })}${instruction}${body}`,
+        ),
       );
       if (status !== 'completed' || !inbox?.pending.size || signal?.aborted) break;
       prompt = '';
@@ -624,7 +643,12 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   if (row(id).archived) return;
   const entry = await ensureLive(id);
   if (closingSessions || notice.collected || row(id).archived) return;
-  if (!wake) {
+  if (
+    !wake ||
+    (entry.goal?.status === 'blocked' &&
+      exhausted(entry.goal.budget) &&
+      entry.goalTasks?.has(notice.details.taskId))
+  ) {
     await entry.session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
     return;
   }
@@ -713,12 +737,14 @@ export async function askSession(
     entry.goal = restoredGoal(entry.session.sessionManager);
     delete entry.goalTasks;
   }
+  const budgetedGoal =
+    entry.goal?.status === 'active' && Object.keys(entry.goal.budget?.limits ?? {}).length > 0;
   if (
     !input.replaceLastUser &&
     meta.title_temporary &&
     !entry.session.messages.some((message) => message.role === 'user')
   ) {
-    const generateTitle = Boolean(userText) && sessionPreferences().generateTitle;
+    const generateTitle = Boolean(userText) && sessionPreferences().generateTitle && !budgetedGoal;
     storeTitle(
       id,
       chatInputLabel(userText, input.tokens) ||
@@ -790,6 +816,7 @@ export async function askSession(
   if (
     status === 'completed' &&
     !delivery &&
+    !budgetedGoal &&
     memoryInputs.length &&
     !entry.session.isStreaming &&
     entry.session.messages.at(-1)?.role === 'assistant'
@@ -895,6 +922,7 @@ async function runTurn(
   };
   clearTimeout(entry.questionTimer);
   entry.run = run;
+  beginGoalTime(entry);
   beginTurn(id, turnId);
   liveSteps.set(id, new Map());
   liveThinking.set(id, new Map());
@@ -939,6 +967,7 @@ async function runTurn(
       retry < OUTPUT_BUDGET_RETRIES &&
       !run.cancelled &&
       !run.runaway &&
+      !run.goalLimited &&
       reasoningExhausted(latest());
       retry += 1
     )
@@ -951,7 +980,7 @@ async function runTurn(
         },
         { triggerTurn: true },
       );
-    if (!run.cancelled && !run.runaway && emptyReply(latest()))
+    if (!run.cancelled && !run.runaway && !run.goalLimited && emptyReply(latest()))
       await entry.session.sendCustomMessage(
         {
           customType: EMPTY_REPLY_RETRY,
@@ -964,6 +993,7 @@ async function runTurn(
     const last = latest();
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
+    else if (run.goalLimited) status = 'completed';
     else if (run.runaway) {
       status = 'failed';
       failure = i18nT('core.obtained_the_same_result', {
@@ -1008,6 +1038,8 @@ async function runTurn(
       failure,
     );
     run.finishing = true;
+    stopGoalClock(entry);
+    limitGoal(entry);
     if (entry.goal?.status === 'active' && (!awaitingAnswer || run.cancelled))
       saveGoal(entry, { ...entry.goal, status: 'paused' });
     let changesError: string | undefined;
@@ -1066,7 +1098,7 @@ async function runTurn(
             at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
           }),
         });
-      if (autoCompact && model && status === 'completed' && !run.cancelled) {
+      if (autoCompact && model && status === 'completed' && !run.cancelled && !run.goalLimited) {
         const usage = projectedUsage(
           entry.session,
           entry.session.getContextUsage(),

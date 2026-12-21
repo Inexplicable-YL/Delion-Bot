@@ -137,6 +137,12 @@ Type `/` to see what’s available in the current chat. Reviews need a Git repos
 
 Goals can make repeated model calls and consume your provider quota. Use `/goal pause`, `/goal resume`, `/goal edit`, or `/goal clear` to control a goal. Resume it manually after restarting the app.
 
+For example, `/goal --tokens 80000 --requests 20 --seconds 900 --verify Fix the failing tests` sets three optional limits and requests a separate read-only review before completion. The goal shares its budget with subagents and the reviewer. Review uses the current model and costs additional requests. Without `--verify`, the usual completion checks still apply.
+
+The goal bar shows usage for these options. Token totals include cached tokens and use estimates when the provider omits usage. In-flight requests can take the total past the token limit. Time spent paused or waiting for your answer does not count. Resume adds another allowance only for exhausted limits.
+
+You can ask the agent to pass new instructions to a running subagent or resume a finished one. Specify a configured model and reasoning effort when delegating. New subagents inherit the parent settings by default, and resumed subagents retain their own settings.
+
 Switching chats leaves running tasks in progress. Return to the original chat for progress, logs, and results. Under Settings → General, enable desktop notifications for completed or failed tasks, approvals, and questions that need your input.
 
 ### Automation

@@ -29,6 +29,7 @@ vi.mock('../../../../src/core/agent/environment', () => ({
   }),
 }));
 
+import { live } from '../../../../src/core/agent/session/live';
 import { provideTestHostPorts } from '../../host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../mock-model';
 import { hostPorts } from '../../../../src/core/ports';
@@ -79,6 +80,138 @@ function enqueueQuestion() {
     ],
   });
 }
+
+function enqueueCall(id: string, name: string, args: object) {
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id, name, arguments: JSON.stringify(args) }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+}
+
+it('bounds requests within a tool loop and retains consumed budgets across reopen and resume', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  enqueueCall('inspect', 'get_goal', {});
+  const first = await runSessionCommand(id, 'goal', '--requests 1 --seconds 60 inspect scope');
+  expect(first.goal).toMatchObject({ objective: 'inspect scope', status: 'blocked', rounds: 1 });
+  expect(server.requests).toHaveLength(start + 1);
+  expect(live.get(id)?.goal?.budget).toMatchObject({
+    requests: 1,
+    limits: { requests: 1, seconds: 60 },
+  });
+  invalidateSessions();
+  server.enqueue(reply('more'));
+  const second = await runSessionCommand(id, 'goal', 'resume');
+  expect(second.goal).toMatchObject({ status: 'blocked', rounds: 2 });
+  expect(live.get(id)?.goal?.budget).toMatchObject({
+    requests: 2,
+    limits: { requests: 2, seconds: 60 },
+  });
+  expect(server.requests).toHaveLength(start + 2);
+});
+
+it('counts provider tokens across a delegated request and stops before another parent request', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'child',
+        name: 'task',
+        arguments: JSON.stringify({ description: 'inspect', prompt: 'read this' }),
+      }),
+      mockFrames.usageFrame(30, 10),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.textDelta('e'),
+      mockFrames.textDelta('vidence'),
+      mockFrames.usageFrame(20, 5),
+      mockFrames.finishFrame('stop'),
+    ],
+  });
+  const stopped = await runSessionCommand(id, 'goal', '--tokens 50 delegate');
+  expect(stopped.goal?.status).toBe('blocked');
+  expect(live.get(id)?.goal?.budget).toMatchObject({ tokens: 65, requests: 2 });
+  expect(server.requests).toHaveLength(start + 2);
+});
+
+it('interrupts an in-flight goal at the active time limit', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('late', 4000));
+  const stopped = await runSessionCommand(id, 'goal', '--seconds 1 timed work');
+  expect(stopped.goal?.status).toBe('blocked');
+  const elapsed = live.get(id)!.goal!.budget!.activeMs;
+  expect(elapsed).toBeGreaterThanOrEqual(1000);
+  expect(elapsed).toBeLessThan(4000);
+});
+
+it('requires independent read-only evidence before accepting a revised completion proposal', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  enqueueCall('proposal', 'update_goal', { status: 'complete', reason: 'initial claim' });
+  server.enqueue(reply('missing proof-27\nVERDICT: FAIL'));
+  enqueueCall('revised', 'update_goal', { status: 'complete', reason: 'corrected claim' });
+  enqueueCall('inspect', 'ls', {});
+  server.enqueue(reply('confirmed proof-27\nVERDICT: PASS'));
+  server.enqueue(reply('done'));
+  const result = await runSessionCommand(id, 'goal', '--verify --requests 6 review the directory');
+  const requests = server.requests.slice(start);
+  expect(requests).toHaveLength(6);
+  expect(JSON.stringify(requests[2]!.body)).toContain('missing proof-27');
+  expect(JSON.stringify(requests[1]!.body)).toContain('initial claim');
+  const tools = (requests[1]!.body as { tools: { function: { name: string } }[] }).tools;
+  expect(tools.map((tool) => tool.function.name).sort()).toEqual(['find', 'grep', 'ls', 'read']);
+  expect(result.goal).toMatchObject({
+    status: 'complete',
+    reason: expect.stringContaining('corrected claim'),
+  });
+  expect(live.get(id)?.goal?.budget?.requests).toBe(6);
+});
+
+it('keeps new instructions authoritative when a review is already in flight', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  const reviewing = new Promise<void>((resolve) => {
+    const stop = server.onRequest(() => {
+      if (server.requests.length !== start + 2) return;
+      stop();
+      resolve();
+    });
+  });
+  enqueueCall('proposal', 'update_goal', { status: 'complete', reason: 'previous claim' });
+  server.enqueue(reply('verified earlier work\nVERDICT: PASS', 350));
+  server.enqueue(reply('working on revised goal'));
+  const running = runSessionCommand(id, 'goal', '--verify --requests 3 initial work');
+  await reviewing;
+  await runSessionCommand(id, 'goal', 'edit revised work');
+  const result = await running;
+  expect(result.goal).toMatchObject({ objective: 'revised work', status: 'blocked' });
+  expect(server.requests).toHaveLength(start + 3);
+});
+
+it('prevents a background child from bypassing the last request or waking an exhausted goal', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const start = server.requests.length;
+  enqueueCall('last', 'task', { description: 'inspect', prompt: 'read this', background: true });
+  const stopped = await runSessionCommand(id, 'goal', '--requests 1 delegate');
+  expect(stopped.goal?.status).toBe('blocked');
+  await vi.waitFor(() =>
+    expect(
+      state.db!.prepare('SELECT status FROM agent_tasks WHERE session_id=?').get(id),
+    ).toMatchObject({ status: expect.stringMatching(/^(stopped|failed)$/) }),
+  );
+  expect(server.requests).toHaveLength(start + 1);
+  expect(live.get(id)?.run).toBeUndefined();
+});
 
 it('interrupts a repeated text-only goal loop and starts fresh when the user resumes', async () => {
   const id = (await newSession(null)).sessionId!;

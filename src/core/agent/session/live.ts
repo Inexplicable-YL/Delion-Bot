@@ -9,6 +9,7 @@ import type {
   SessionGoal,
   WorkspaceChat,
 } from '../../protocol/agent';
+import type { Goal } from '../goal/goal-budget';
 import type { TaskNotice } from '../tasks/tasks';
 import type { ReplyStream } from './stream';
 import { resolveModel } from '../model/model-runtime';
@@ -18,7 +19,8 @@ import { sessionTurnRecords, type TurnRecord } from './turns';
 export interface Live {
   requestView?: RequestView;
   questionTimer?: NodeJS.Timeout;
-  goal?: SessionGoal;
+  goal?: Goal;
+  goalClock?: { at: number; timer?: NodeJS.Timeout };
   goalTasks?: Map<string, number>;
   goalBlocker?: { key: string; round: number; consecutive: number };
   readOnly?: boolean;
@@ -43,6 +45,7 @@ export interface Run extends ReplyStream {
   };
   usage?: { last: AgentMessage | undefined; value: ContextUsageView | null };
   goalAtRequest?: SessionGoal;
+  goalLimited?: boolean;
   summaryFailed?: boolean;
   completedGoal?: string;
   receivedTask?: boolean;
