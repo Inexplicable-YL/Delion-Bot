@@ -7,7 +7,7 @@ import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
 import { Button } from '../../../ui/Button';
 import type { DesktopPreferences } from '../contract';
 import { Switch } from '../../../ui/Switch';
-import { SectionHeader } from '../../../ui/SectionHeader';
+import { SettingsDetails } from './SettingsDetails';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
@@ -80,7 +80,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title={t('settings.universal')} />
+      <h1 className="sr-only">{t('settings.universal')}</h1>
       <SettingsGroup title={t('settings.application')} settingId="desktop">
         {preference(
           'tray',
@@ -151,7 +151,6 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             )}
           </>,
         )}
-        <SystemNotifications />
         <SettingRow
           nested
           settingId="notify-progress"
@@ -165,6 +164,12 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             onChange={(next) => session.save({ notifyProgress: next })}
           />
         </SettingRow>
+        <SettingsDetails
+          settingId="notification-options"
+          title={t('settings.notification_options')}
+        >
+          <SystemNotifications />
+        </SettingsDetails>
       </SettingsGroup>
       {session.data && (
         <ConversationSection

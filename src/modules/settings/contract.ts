@@ -37,6 +37,7 @@ export type SettingsSectionId =
   | 'capabilities'
   | 'commands'
   | 'skills'
+  | 'mcp'
   | 'workspace'
   | 'review'
   | 'remotes'
@@ -56,6 +57,7 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   capabilities: 'settings.built_in_capabilities',
   commands: 'settings.personalization',
   skills: 'settings.skills',
+  mcp: 'MCP',
   workspace: 'settings.workspace',
   review: 'settings.code_review',
   remotes: 'settings.remote_connection',

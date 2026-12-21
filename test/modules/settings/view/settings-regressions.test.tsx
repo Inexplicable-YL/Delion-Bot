@@ -113,13 +113,13 @@ it('设置搜索能从同一分区分别定位 PTC 总开关和脚本子项', as
   const search = container.querySelector<HTMLInputElement>('[role="searchbox"]')!;
   await fill(search, ' pTc ');
   await act(async () => container.querySelector<HTMLButtonElement>('nav button')!.click());
-  expect(navigate).toHaveBeenLastCalledWith('capabilities', 'capabilities-ptc');
+  expect(navigate).toHaveBeenLastCalledWith('features', 'capabilities-ptc');
 
   await fill(search, '脚本');
   await act(async () => {
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   });
-  expect(navigate).toHaveBeenLastCalledWith('capabilities', 'capability-save_run_code_script');
+  expect(navigate).toHaveBeenLastCalledWith('features', 'capability-save_run_code_script');
 });
 
 it('设置导航的分组、条目和搜索结果都显示翻译后的标签', async () => {
@@ -133,7 +133,7 @@ it('设置导航的分组、条目和搜索结果都显示翻译后的标签', a
 
   const search = container.querySelector<HTMLInputElement>('[role="searchbox"]')!;
   await fill(search, 'PTC');
-  expect(container.textContent).toContain(translate(locale, 'settings.built_in_capabilities'));
+  expect(container.textContent).toContain(translate(locale, 'settings.features'));
   expect(container.textContent).toContain(translate(locale, 'settings.programmed_tool_call_ptc'));
   expect(container.textContent).not.toContain('settings.programmed_tool_call_ptc');
 });

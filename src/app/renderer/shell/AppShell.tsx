@@ -212,6 +212,19 @@ export function AppShell({
       case 'open-settings':
         navigate('settings');
         break;
+      case 'shortcut-settings':
+        navigate({ page: 'settings', section: 'shortcuts' });
+        break;
+      case 'toggle-sidebar':
+        if (narrow) onMobileDrawerChange?.(navDrawerOpen ? null : 'nav');
+        else toggleSidebar();
+        break;
+      case 'back':
+        if (canBack) onBack();
+        break;
+      case 'forward':
+        if (canForward) onForward();
+        break;
       case 'open-shortcuts':
         setHelpOpen(true);
         break;
@@ -220,7 +233,7 @@ export function AppShell({
   const attachShortcuts = (element: HTMLElement | null) => {
     if (!element) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (event.isComposing || event.defaultPrevented) return;
       const action = matchShortcut(useShortcuts.getState().bindings, event, 'global', platform);
       if (!action) return;
       event.preventDefault();

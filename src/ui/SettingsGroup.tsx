@@ -21,7 +21,7 @@ export function SettingsGroup({
         <SettingsGroupLabel action={action} description={description} title={title} />
       )}
       <Card
-        className="min-w-0 overflow-hidden py-0 shadow-hairline in-data-wallpaper:wallpaper-panel"
+        className="min-w-0 overflow-hidden py-0 shadow-hairline in-data-settings:bg-inset in-data-wallpaper:wallpaper-panel"
         variant="surface"
       >
         {children}
@@ -40,7 +40,7 @@ export function SettingsGroupLabel({
   title?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 has-[[role=switch]]:flex-nowrap">
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 in-data-settings:px-card-ui has-[[role=switch]]:flex-nowrap">
       <div className="flex min-w-0 items-center gap-1.5">
         <h2 className="text-ui-title-3 text-ink">{title ?? ''}</h2>
         {description && (

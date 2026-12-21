@@ -1,6 +1,5 @@
 import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useQuery } from '@tanstack/react-query';
-import { sessionPermissionLabels } from '../../../../core/protocol/agent';
 import { errorMessage } from '../../../../core/protocol/contract';
 import {
   sessionPreferencesSchema,
@@ -163,51 +162,6 @@ export function ConversationSection({
           value={data.subagentLimit}
           save={save}
         />
-        <ModelSetting
-          title={i18nT('settings.default_model')}
-          settingId="default-model"
-          fallback={i18nT('settings.follow_recently_used')}
-          description={i18nT('settings.sessions_with_selected_models')}
-          value={data.defaultModel}
-          disabled={isPending}
-          onChange={(defaultModel) => save({ defaultModel })}
-        />
-        <SettingRow
-          settingId="default-permission"
-          title={i18nT('settings.default_permissions')}
-          description={i18nT('settings.full_access_requires_separate')}
-        >
-          <Select
-            disabled={isPending}
-            value={data.permission}
-            onValueChange={(value) =>
-              save({ permission: sessionPreferencesSchema.shape.permission.parse(value) })
-            }
-          >
-            <SelectTrigger aria-label={i18nT('settings.default_permissions')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {sessionPreferencesSchema.shape.permission.options.map((mode) => (
-                <SelectItem key={mode} value={mode}>
-                  {i18nT(sessionPermissionLabels[mode])}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingRow>
-        <SettingRow
-          settingId="generateTitle"
-          title={i18nT('settings.automatically_generate_titles')}
-          description={i18nT('settings.use_the_model_to')}
-        >
-          <Switch
-            label={i18nT('settings.automatically_generate_titles')}
-            checked={data.generateTitle}
-            disabled={isPending}
-            onChange={(next) => save({ generateTitle: next })}
-          />
-        </SettingRow>
         <SettingRow
           settingId="nativeDelete"
           title={i18nT('settings.use_native_removal_tools')}

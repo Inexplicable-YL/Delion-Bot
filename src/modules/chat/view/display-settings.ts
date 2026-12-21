@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { z } from 'zod';
 
 const displaySettings = z.object({
+  projectSuggestions: z.boolean(),
   expandTrace: z.boolean(),
   showContext: z.boolean(),
   plainText: z.boolean(),
@@ -11,7 +12,13 @@ const displaySettings = z.object({
 
 export const useChatDisplay = create<z.infer<typeof displaySettings>>()(
   persist<z.infer<typeof displaySettings>>(
-    () => ({ expandTrace: false, showContext: true, plainText: false, changesCard: 'detailed' }),
+    () => ({
+      projectSuggestions: true,
+      expandTrace: false,
+      showContext: true,
+      plainText: false,
+      changesCard: 'detailed',
+    }),
     {
       name: 'nisyro.chat.display',
       merge: (stored, current) => ({

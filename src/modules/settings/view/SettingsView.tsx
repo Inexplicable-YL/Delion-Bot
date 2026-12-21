@@ -38,6 +38,8 @@ function locateSetting(node: HTMLDivElement, id: string) {
     if (!row && id === 'capability-subagent-limit')
       row = node.querySelector('[data-setting-id="capability-task"]:has([aria-checked="false"])');
     if (!row) return false;
+    const details = row.closest('details') ?? row.querySelector('details');
+    if (details) details.open = true;
     highlighted = row.matches('section') ? row.firstElementChild! : row;
     highlighted.scrollIntoView({ block: 'center' });
     highlighted.setAttribute('data-setting-highlight', '');
@@ -73,7 +75,7 @@ export function SettingsView({
   }>();
   const selected = target?.section === section ? target : undefined;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-app-gap bg-page md:flex-row">
       <SettingsNav
         selectedSetting={selected?.id}
         onSectionChange={(section, id) => {
@@ -86,7 +88,7 @@ export function SettingsView({
         }}
         value={section}
       />
-      <div className="relative isolate flex min-h-0 min-w-0 flex-1">
+      <div className="relative isolate flex min-h-0 min-w-0 flex-1 rounded-panel bg-surface in-data-wallpaper:bg-transparent">
         {(section === 'privacy' || section === 'terms') && (
           <div
             aria-hidden="true"
@@ -99,7 +101,7 @@ export function SettingsView({
           key={section}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
         >
-          <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
+          <div data-settings="" className="mx-auto w-full max-w-3xl px-app pb-10 pt-app">
             {section === 'general' && <GeneralSection navEntries={navEntries} />}
             {section === 'features' && <FeaturesSection />}
             {section === 'appearance' && (
