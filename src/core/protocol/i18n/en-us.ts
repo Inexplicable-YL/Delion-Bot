@@ -3827,6 +3827,7 @@ export const messages: Record<string, string> = {
   'shell.group_actions': 'Group actions',
   'shell.group_name': 'Group name',
   'shell.has_scheduled_tasks': 'Has automated tasks',
+  'shell.has_website': 'Has a deployed website',
   'shell.import_local_files': 'Import local files',
   'shell.information': 'Library',
   'shell.insert': 'Insert',

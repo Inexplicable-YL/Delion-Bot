@@ -3,7 +3,7 @@ import { defineView } from '../../../app/module';
 import { SitesPage } from './SitesPage';
 
 export { CredentialsPanel } from './CredentialsPanel';
-export { useSites } from './client';
+export { sitesQuery, useSites } from './client';
 export { SiteCard, useSiteLinks } from './SiteCard';
 export { SiteThumbnail } from './SiteThumbnail';
 

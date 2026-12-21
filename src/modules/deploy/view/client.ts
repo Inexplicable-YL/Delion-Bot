@@ -9,8 +9,13 @@ export const deployClient = createClient(deployContract, bridge);
 export const sitesKey = ['deploy', 'sites', 'list'] as const;
 export const credentialsKey = ['deploy', 'credentials', 'status'] as const;
 
+export const sitesQuery = {
+  queryKey: sitesKey,
+  queryFn: () => deployClient.sites(),
+};
+
 export function useSites() {
-  return useQuery({ queryKey: sitesKey, queryFn: () => deployClient.sites() });
+  return useQuery(sitesQuery);
 }
 
 export function useCredentialStatus() {

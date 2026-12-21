@@ -1,6 +1,6 @@
 import {
   PencilSquareIcon as SquarePen,
-  Squares2X2Icon as LayoutGrid,
+  RectangleGroupIcon as LayoutGrid,
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
 import { EmptyState } from '../../../ui/EmptyState';

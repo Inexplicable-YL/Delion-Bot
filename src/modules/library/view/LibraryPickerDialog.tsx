@@ -1,7 +1,7 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type KeyboardEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { MagnifyingGlassIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import { MagnifyingGlassIcon, TableCellsIcon } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { LibraryPickerProps } from '../../chat/view';
 import { ErrorText } from '../../../ui/Alert';
@@ -117,7 +117,7 @@ export function LibraryPickerDialog({ open, onOpenChange, onPick }: LibraryPicke
             size="sm"
             title={i18nT('library.grid_view')}
           >
-            <Squares2X2Icon />
+            <TableCellsIcon />
           </IconButton>
           <DialogClose aria-label={i18nT('library.close')} />
         </div>

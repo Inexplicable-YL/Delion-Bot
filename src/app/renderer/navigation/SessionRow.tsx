@@ -5,6 +5,7 @@ import {
   ClockIcon,
   CloudIcon as Cloud,
   FolderIcon as Folder,
+  Squares2X2Icon,
 } from '@heroicons/react/24/outline';
 import type { RunStatus } from '../../../core/protocol/agent';
 import { cn } from '../../../ui/cn';
@@ -13,6 +14,7 @@ import { useSessionRunStatus } from '../../../modules/chat/view';
 import { navSubRow, rowActions, rowStatus } from './nav-styles';
 import { SessionMenu } from './SessionMenu';
 import { useSessionSchedules } from './use-session-schedules';
+import { useSessionSites } from './use-session-sites';
 import { useNavigationStore } from './view';
 import { archivedSessionDragType, sessionDragType } from './session-dnd';
 import { t } from '../../../core/protocol/i18n';
@@ -59,6 +61,7 @@ export function SessionRow({
   const badge = useSessionRunStatus(session.id);
   const visual = badge === null ? null : badgeVisual[badge];
   const schedules = useSessionSchedules(session.id, !session.archived && !visual);
+  const sites = useSessionSites(session.id, !session.archived && !visual);
   const open = () => {
     if (session.archived)
       useNavigationStore.getState().requestChatRestore(session.id, projectId, title);
@@ -89,12 +92,23 @@ export function SessionRow({
                 className={cn('size-1.5 shrink-0 rounded-full', visual.className)}
               />
             )}
-            {!visual && !session.archived && schedules.length > 0 && (
-              <ClockIcon
-                className="size-4 shrink-0 text-ink-2"
-                role="img"
-                aria-label={t('shell.has_scheduled_tasks')}
-              />
+            {!visual && !session.archived && (
+              <>
+                {sites.length > 0 && (
+                  <Squares2X2Icon
+                    className="size-4 shrink-0 text-ink-2"
+                    role="img"
+                    aria-label={t('shell.has_website')}
+                  />
+                )}
+                {schedules.length > 0 && (
+                  <ClockIcon
+                    className="size-4 shrink-0 text-ink-2"
+                    role="img"
+                    aria-label={t('shell.has_scheduled_tasks')}
+                  />
+                )}
+              </>
             )}
             <span
               className={cn(

@@ -3499,6 +3499,7 @@ export const messages: Record<string, string> = {
   'shell.group_actions': '组操作',
   'shell.group_name': '分组名称',
   'shell.has_scheduled_tasks': '有自动化任务',
+  'shell.has_website': '有已部署的网站',
   'shell.import_local_files': '导入本地文件',
   'shell.information': '资料',
   'shell.insert': '插入',

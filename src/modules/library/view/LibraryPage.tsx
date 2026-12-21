@@ -8,7 +8,7 @@ import {
   ListBulletIcon,
   PlusIcon,
   RectangleStackIcon,
-  Squares2X2Icon,
+  TableCellsIcon,
 } from '@heroicons/react/24/outline';
 import { errorMessage } from '../../../core/protocol/contract';
 import { CHAT_TOKEN_CHARACTER } from '../../../core/protocol/chat-input';
@@ -542,7 +542,7 @@ export function LibraryPage({ host }: { host: LibraryHost }) {
                   <SegmentedControl
                     aria-label={i18nT('library.data_layout')}
                     compact
-                    icons={{ list: ListBulletIcon, grid: Squares2X2Icon }}
+                    icons={{ list: ListBulletIcon, grid: TableCellsIcon }}
                     labels={{ list: i18nT('library.list'), grid: i18nT('library.grid') }}
                     onChange={(next) => useLibraryPreferences.setState({ layout: next })}
                     options={layouts}
