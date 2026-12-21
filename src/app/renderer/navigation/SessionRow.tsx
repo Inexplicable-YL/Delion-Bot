@@ -12,7 +12,7 @@ import { IconButton } from '../../../ui/IconButton';
 import { useSessionRunStatus } from '../../../modules/chat/view';
 import { navSubRow, rowActions, rowStatus } from './nav-styles';
 import { SessionMenu } from './SessionMenu';
-import { useSessionSchedules } from './SessionSchedules';
+import { useSessionSchedules } from './use-session-schedules';
 import { useNavigationStore } from './view';
 import { archivedSessionDragType, sessionDragType } from './session-dnd';
 import { t } from '../../../core/protocol/i18n';

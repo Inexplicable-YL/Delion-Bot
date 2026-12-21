@@ -3927,7 +3927,6 @@ export const messages: Record<string, string> = {
   'shell.run_failed': 'Run failed',
   'shell.running': 'Running',
   'shell.save': 'Save',
-  'shell.scheduled_tasks_for_this': 'Automated tasks for this conversation',
   'shell.search_projects': 'Search projects',
   'shell.search_projects_2': 'Search projects…',
   'shell.section_navigation': 'Section navigation',

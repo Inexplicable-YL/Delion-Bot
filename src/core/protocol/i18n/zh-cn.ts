@@ -3599,7 +3599,6 @@ export const messages: Record<string, string> = {
   'shell.run_failed': '运行失败',
   'shell.running': '运行中',
   'shell.save': '保存',
-  'shell.scheduled_tasks_for_this': '此对话的自动化任务',
   'shell.search_projects': '搜索项目',
   'shell.search_projects_2': '搜索项目…',
   'shell.section_navigation': '分区导航',
