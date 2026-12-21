@@ -39,26 +39,26 @@ The first release uses its own data and workspace directories. It does not impor
 
 ### Connect a model
 
-You need a model provider to chat with the agent. You do not need a Nisyro account. If you skip this step during setup, open Settings → Model services (设置 → 模型服务) later.
+You need a model provider to chat with the agent. You do not need a Nisyro account. If you skip this step during setup, open Settings → Model services later.
 
-The interface is available in Simplified Chinese and English. Choose the language under Settings → General → Application (设置 → 通用 → 应用). The change applies immediately, including native menus, dialogs, and notifications.
+The interface is available in Simplified Chinese and English. Choose the language under Settings → General → Application. The change applies immediately, including native menus, dialogs, and notifications.
 
-- **Listed provider:** Enter your API key, choose a model, and select Save and finish (保存并完成).
-- **Custom endpoint:** Select 自定义, then enter a name, protocol, API URL, and key. Test the connection (检测连接), import models (导入模型), and choose one to save.
+- **Listed provider:** Enter your API key, choose a model, and select Save and finish.
+- **Custom endpoint:** Select Custom, then enter a name, protocol, API URL, and key. Select Test connection. Select Import models and choose one to save.
 
 Custom endpoints can use OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, or the Gemini API.
 
 ### Try a project
 
-1. Choose New project → Import existing folder (新建项目 → 导入已有文件夹) and open a familiar repository. For a single document, you can also start a chat (新建聊天) and attach the file.
+1. Choose New project → Import existing folder and open a familiar repository. For a single document, you can also select New chat and attach the file.
 2. Type `@` in the project chat and pick a file from the list. The example below uses a frontend project with pnpm. Substitute your own dependency manifest and build scripts.
-3. Select Plan mode (计划模式) from the permissions menu. Send this request and read the analysis before approving a plan.
+3. Select Plan mode from the permissions menu. Send this request and read the analysis before approving a plan.
 
 > Compare @README.md with @package.json. Where would someone following the setup instructions on a fresh checkout get stuck? List any missing steps, the evidence for each, and a proposed fix. Don’t edit anything yet.
 
-In the sample project, the `dev` script calls Vite, but the README skips installing dependencies. Select Split right (向右分屏), then open `README.md` from the file tree to compare the two as shown above.
+In the sample project, the `dev` script calls Vite, but the README skips installing dependencies. Select Split right, then open `README.md` from the file tree to compare the two as shown above.
 
-**Approving a plan switches the session to Auto-approve.** To confirm edits individually, switch to Ask for approval (请求批准) before sending the next request:
+**Approving a plan switches the session to Auto-approve.** To confirm edits individually, switch to Ask for approval before sending the next request:
 
 > Edit only the local development section of the README. Add the dependency installation step, keep the original startup command, and tell me how to verify the instructions in a fresh directory.
 
@@ -77,9 +77,9 @@ In the sample project, the `dev` script calls Vite, but the README skips install
 
 ### Project workspace and Git review
 
-Open code, Markdown, or images from Files (文件). Split the view to compare two files or keep the conversation beside the editor. Open the project terminal (打开项目终端) to run a build or repeat a test yourself. For debugging, open the project in an external editor from the title bar.
+Open code, Markdown, or images from Files. Split the view to compare two files or keep the conversation beside the editor. Select Open project terminal to run a build or repeat a test yourself. For debugging, open the project in an external editor from the title bar.
 
-Click a file in the agent’s change summary to see what changed during that turn. In a Git project, Changes (改动) shows the working tree, including uncommitted edits you or another tool made outside the chat.
+Click a file in the agent’s change summary to see what changed during that turn. In a Git project, Changes shows the working tree, including uncommitted edits you or another tool made outside the chat.
 
 ![README diff in the Git working tree. The added line on the right runs pnpm install --frozen-lockfile before pnpm dev](docs/screenshots/en-US/review.png)
 
@@ -93,11 +93,11 @@ In this example, only the local development section changed. For a second opinio
 
 **Pick up a long task.** Ask the agent to compare two test runs or find the instruction you gave earlier. It can look up saved output and read relevant passages after compaction. It also reuses matching file ranges and repeated output to keep more room for new work.
 
-**Ask a side question.** Try `/btw Why use --frozen-lockfile here?` A side chat (旁问) carries over the current context. Close it to discard the detour, or choose 保留为新会话 to keep it as a separate conversation.
+**Ask a side question.** Try `/btw Why use --frozen-lockfile here?` Side chat carries over the current context. Close it to discard the detour, or select Keep as new chat to keep it as a separate conversation.
 
 **Explore a different approach.** `/fork` creates a conversation from the latest reply. Try a minimal fix in one conversation and outline a complete onboarding guide in the other. Both chats still operate on the same project files. Use separate working directories if the edits need to stay independent.
 
-**Continue a long investigation.** Expand earlier messages or tool activity to see how the agent reached a conclusion. Try `/compact Keep verified commands, failure causes, and open questions` to summarize the thread. After compaction, ask the agent to find an earlier file edit, check a saved tool result, or search a background task log for an error. While the agent works, queue a follow-up or use Insert (插入) to change direction in the current turn.
+**Continue a long investigation.** Expand earlier messages or tool activity to see how the agent reached a conclusion. Try `/compact Keep verified commands, failure causes, and open questions` to summarize the thread. After compaction, ask the agent to find an earlier file edit, check a saved tool result, or search a background task log for an error. While the agent works, queue a follow-up or use Insert to change direction in the current turn.
 
 **Change direction.** If your inserted message is still pending after one second, the agent interrupts the current reply, foreground command, program, subagent, or wait for a task. Background tasks keep running. Changes already made stay in place. You can ask the agent to check recent model requests and tool calls if a task stalls.
 
@@ -120,10 +120,10 @@ Type `/` to see what’s available in the current chat. Reviews need a Git repos
 
 ### Documents and library
 
-- **Write and revise.** Save a reply as a note (保存为笔记) and keep editing it in Markdown. Switch to source mode, insert local images, or edit tables and checklists.
+- **Write and revise.** Select Save as note on a reply and keep editing it in Markdown. Switch to source mode, insert local images, or edit tables and checklists.
 - **Discuss one chart.** Select a region in a PDF preview and send the cropped image with a question: “Does the total in this chart agree with the last row of the table? Show the arithmetic.” Choose a model that accepts images.
 - **Preview or parse.** On Windows with Microsoft PowerPoint installed, export a `.pptx` to PDF for preview. If you ask the agent to extract content from a PDF or Office document with MinerU, first check that you can share the original with that service.
-- **Find earlier work.** Filter the library (资料) by source to find notes, uploads, and files generated in chats. Global search finds projects, chats, and settings. Revisit archived conversations under Settings → Archived chats (已归档对话).
+- **Find earlier work.** Filter the Library by source to find notes, uploads, and files generated in chats. Global search finds projects, chats, and settings. Revisit archived conversations under Settings → Archived conversations.
 - **Hand off a conversation.** Export the current branch as a ZIP. Check the text and attachments for private logs, screenshots, and internal links before sharing.
 
 ### Goals, background tasks, and subagents
@@ -137,11 +137,11 @@ Type `/` to see what’s available in the current chat. Reviews need a Git repos
 
 Goals can make repeated model calls and consume your provider quota. Use `/goal pause`, `/goal resume`, `/goal edit`, or `/goal clear` to control a goal. Resume it manually after restarting the app.
 
-Switching chats leaves running tasks in progress. Return to the original chat for progress, logs, and results. Under Settings → General (通用), enable desktop notifications for completed or failed tasks, approvals, and questions that need your input.
+Switching chats leaves running tasks in progress. Return to the original chat for progress, logs, and results. Under Settings → General, enable desktop notifications for completed or failed tasks, approvals, and questions that need your input.
 
 ### Automation
 
-Open Automated tasks → New task (自动化任务 → 新建任务). Here’s how to set up a weekday documentation check:
+Open Automated tasks → New task. Here’s how to set up a weekday documentation check:
 
 1. Enter a prompt: “Check Markdown files changed in the past day. List broken relative links with file names and line numbers. Report only.”
 2. Choose a project and destination. Start a new chat for each run to keep reports separate, reuse a thread to compare reports over time, or select an existing conversation.
@@ -150,36 +150,36 @@ Open Automated tasks → New task (自动化任务 → 新建任务). Here’s h
 
 ![Automation calendar with weekday link checks, daily route checks, and weekly and monthly tasks](docs/screenshots/en-US/calendar.png)
 
-The scheduler runs locally. **Keep the app running and the computer awake at the scheduled time.** When plugged in, you can enable Keep awake (保持唤醒) under General. Successful delivery means the request reached the chat. A tool that needs approval will still wait for you.
+The scheduler runs locally. **Keep the app running and the computer awake at the scheduled time.** When plugged in, you can enable Stay awake under General. Successful delivery means the request reached the chat. A tool that needs approval will still wait for you.
 
 ### Remote projects over SSH
 
 Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.
 
-1. Confirm that you can log in with SSH. Pick a host from `~/.ssh/config` in New remote project (新建远程项目), or enter the destination, port, and key path under Settings → Remote connections (远程连接).
+1. Confirm that you can log in with SSH. Pick a host from `~/.ssh/config` in New remote project, or enter the destination, port, and key path under Settings → Remote connection.
 2. Connect and select the remote project directory. Nisyro installs a helper on the host. SSH reads your credentials. File operations and commands run on the host, while chat history stays on your desktop.
-3. Start a development server on the host. Choose Open (打开) beside a listening port to create an SSH tunnel and visit the service in your local browser. Stop forwarding to close the tunnel.
+3. Start a development server on the host. Choose Open beside a listening port to create an SSH tunnel and visit the service in your local browser. Stop forwarding to close the tunnel.
 
 ### Skills, web access, and connectors
 
-| Task                                   | Setup                                                                                                                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Repeat a team workflow                 | Import a Skill under Settings → Skills (技能), then select it in chat. For example, keep the release checklist and report format together in a Skill.                     |
-| Find sources or read a known URL       | Configure a search service and select web search in the composer. `web_search` finds sources by keyword. `web_fetch` reads a specific URL.                                |
-| Use Model Context Protocol (MCP) tools | Open Connectors → Add custom connector (连接器 → 添加自定义连接器). Configure a local command or a remote MCP service and authorize it if needed.                         |
-| Access third-party apps                | Enable Composio or Pipedream under Connectors, configure your service account, and authorize individual apps. Check authorization records from the chat’s connector menu. |
+| Task                                   | Setup                                                                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Repeat a team workflow                 | Import a Skill under Settings → Skills, then select it in chat. For example, keep the release checklist and report format together in a Skill.                           |
+| Find sources or read a known URL       | Configure a search service and select web search in the composer. `web_search` finds sources by keyword. `web_fetch` reads a specific URL.                               |
+| Use Model Context Protocol (MCP) tools | Open Connector → Add custom connector. Configure a local command or a remote MCP service and authorize it if needed.                                                     |
+| Access third-party apps                | Enable Composio or Pipedream under Connector, configure your service account, and authorize individual apps. Check authorization records from the chat’s connector menu. |
 
 **Programmatic tool calling (PTC)** helps when a task produces more data than the model needs. For example, ask the agent to read several test reports, deduplicate errors, and return only failing tests and their files. With PTC enabled, the agent can combine tools in `run_code` and return the filtered results to the model. Each call follows the session permissions. A change to this setting takes effect in a new session or after the next successful compaction.
 
 ### Publish a static site
 
-Start from a personal homepage, event invitation, or product page under Website (网站). Selecting an example opens a draft request for you to edit and send. If you already have a frontend build, specify the output directory:
+Start from a personal homepage, event invitation, or product page under Website. Selecting an example opens a draft request for you to edit and send. If you already have a frontend build, specify the output directory:
 
 > Check the static pages and asset references in dist. Publish only that directory. First show me the file count, size, target platform, and whether this would replace an existing site.
 
 ![Five published example sites with thumbnails, URLs, hosting providers, deployment times, and Share and Manage buttons](docs/screenshots/en-US/sites.png)
 
-1. Add your Cloudflare, Netlify, Vercel, or EdgeOne credentials under Settings → Site publishing (网站发布). EdgeOne China and international accounts use separate tokens.
+1. Add your Cloudflare, Netlify, Vercel, or EdgeOne credentials under Settings → Website publishing. EdgeOne China and international accounts use separate tokens.
 2. Choose a static directory with an `index.html` at its root. Review the platform, file count, size, potential secrets, and any replacement before confirming. **Your hosting provider serves the uploaded files publicly.** Server-side rendering and serverless functions are unsupported.
 3. Copy the link from the site card in chat. Under Website, update the files, bind a custom domain, or check its status. Cloudflare, Netlify, and Vercel let you unpublish and restore a site. EdgeOne only offers deletion. See the [platform guide](docs/deploy.md) for setup and limits.
 
@@ -187,12 +187,12 @@ Start from a personal homepage, event invitation, or product page under Website 
 
 Nisyro stores chats, library items, and settings on your device without cloud sync. **Local storage does not mean offline inference.** Your model provider receives conversation context, including file contents and tool results the agent uses. Search services receive queries, and connectors send tool arguments to their services. **MinerU receives the original PDF or Office file when you request parsing.** Previewing a document in the app is a separate action.
 
-| Session mode                | What to expect                                                                                                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plan (计划模式)             | Investigate and propose a plan. Approving the plan switches to Auto-approve.                                                                                                          |
-| Ask for approval (请求批准) | Confirm network access, connector calls, and actions that make changes individually.                                                                                                  |
-| Auto-approve (自动批准)     | Allow reads, network access, new files and edits inside the working directory, connectors, and in-app actions. Deletions and edits outside the working directory still need approval. |
-| Full Access (完全访问)      | Confirm before enabling. Commands run with your local or SSH account permissions.                                                                                                     |
+| Session mode     | What to expect                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan mode        | Investigate and propose a plan. Approving the plan switches to Auto-approve.                                                                                                          |
+| Ask for approval | Confirm network access, connector calls, and actions that make changes individually.                                                                                                  |
+| Auto-approve     | Allow reads, network access, new files and edits inside the working directory, connectors, and in-app actions. Deletions and edits outside the working directory still need approval. |
+| Full access      | Confirm before enabling. Commands run with your local or SSH account permissions.                                                                                                     |
 
 Restricted modes limit writes but do not isolate all reads or network access. Protect backups of the application data directory: it contains chat history, attachments, and service settings. Search API keys and custom headers reside in the local database. See the [privacy terms](docs/privacy.md) for service-specific data flows and the [security policy](SECURITY.md) for private reports.
 
