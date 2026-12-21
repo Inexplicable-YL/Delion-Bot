@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { sessionPermissionLabels } from '../../../core/protocol/agent';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
 import { ErrorText } from '../../../ui/Alert';
-import { SettingsDetails } from './SettingsDetails';
+import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import { ModelSetting } from './agent/ConversationSection';
 import { capabilitiesClient } from './client';
 import { useChatDisplay } from '../../chat/view';
@@ -228,8 +228,14 @@ export function FeaturesSection() {
           />
         </SettingRow>
       </SettingsGroup>
-      <SettingsGroup settingId="advanced">
-        <SettingsDetails title={i18nT('settings.advanced_execution')}>
+      <details data-setting-id="advanced" className="group/details min-w-0">
+        <summary className="cursor-pointer list-none rounded-control px-card-ui focus-visible:shadow-focus group-open/details:mb-3">
+          <h2 className="flex items-center gap-2 text-ui-title-3 text-ink">
+            {i18nT('settings.advanced_execution')}
+            <ChevronRightIcon className="size-4 shrink-0 text-ink-2 transition-transform duration-fast group-open/details:rotate-90" />
+          </h2>
+        </summary>
+        <SettingsGroup>
           {number(
             'keepRecentTokens',
             i18nT('settings.keep_recent_content'),
@@ -287,8 +293,8 @@ export function FeaturesSection() {
             i18nT('settings.the_upper_limit_of'),
             i18nT('settings.the_unit_is_mib_2'),
           )}
-        </SettingsDetails>
-      </SettingsGroup>
+        </SettingsGroup>
+      </details>
     </div>
   );
 }

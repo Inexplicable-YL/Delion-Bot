@@ -7,7 +7,6 @@ import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
 import { Button } from '../../../ui/Button';
 import type { DesktopPreferences } from '../contract';
 import { Switch } from '../../../ui/Switch';
-import { SettingsDetails } from './SettingsDetails';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
@@ -18,7 +17,7 @@ import { t } from '../../../core/protocol/i18n';
 import { LocaleSetting } from './LocaleSetting';
 import { useSessionPreferences } from './agent/use-session-preferences';
 
-export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
+export function GeneralSection() {
   const queryClient = useQueryClient();
   const editor = useEditorSettings();
   const directory = useWorkspaceStore((state) => state.workspace.directory);
@@ -164,12 +163,7 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
             onChange={(next) => session.save({ notifyProgress: next })}
           />
         </SettingRow>
-        <SettingsDetails
-          settingId="notification-options"
-          title={t('settings.notification_options')}
-        >
-          <SystemNotifications />
-        </SettingsDetails>
+        <SystemNotifications />
       </SettingsGroup>
       {session.data && (
         <ConversationSection
@@ -202,7 +196,6 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
           />
         </SettingRow>
       </SettingsGroup>
-      {navEntries}
       <UpdateControl />
     </div>
   );

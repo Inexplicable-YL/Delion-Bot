@@ -17,7 +17,6 @@ const defaults = {
   shellSidebarCollapsed: false,
   workspaceSidebarWidth: 300,
   workspaceSidebarCollapsed: false,
-  hiddenNavEntries: [] as string[],
   projectNav: {} as Record<string, ProjectNavPreference>,
   chatList: {
     collapsed: false,
@@ -38,7 +37,6 @@ type PreferenceValues = typeof defaults;
 
 type PreferencesStore = PreferenceValues & {
   setPreference: <K extends keyof PreferenceValues>(key: K, value: PreferenceValues[K]) => void;
-  setNavEntryVisible: (id: string, visible: boolean) => void;
   patchProjectNav: (id: string, patch: ProjectNavPreference) => void;
   patchNavList: <K extends 'chatList' | 'projectList'>(
     key: K,
@@ -53,12 +51,6 @@ export const usePreferences = create<PreferencesStore>()(
     (set) => ({
       ...defaults,
       setPreference: (key, value) => set({ [key]: value }),
-      setNavEntryVisible: (id, visible) =>
-        set((state) => ({
-          hiddenNavEntries: visible
-            ? state.hiddenNavEntries.filter((item) => item !== id)
-            : [...new Set([...state.hiddenNavEntries, id])],
-        })),
       patchProjectNav: (id, patch) =>
         set((state) => ({
           projectNav: { ...state.projectNav, [id]: { ...state.projectNav[id], ...patch } },

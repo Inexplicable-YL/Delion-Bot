@@ -166,8 +166,8 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     navRow,
-                    'text-ink transition-colors duration-fast focus-visible:shadow-focus',
-                    active ? 'bg-selected' : 'hover:bg-hover',
+                    'transition-colors duration-base focus-visible:shadow-focus',
+                    active ? 'bg-selected text-ink' : 'text-ink-3 hover:bg-hover hover:text-ink-2',
                   )}
                   key={settingId ?? id}
                   onClick={() => onSectionChange(id, settingId)}

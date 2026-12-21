@@ -20,7 +20,6 @@ type SettingsViewProps = {
   onSectionChange: (section: SettingsSectionId) => void;
   views: ViewDefinition[];
   shellSections: Partial<Record<SettingsSectionId, ReactNode>>;
-  navEntries: ReactNode;
   fontSize: number;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
@@ -38,9 +37,9 @@ function locateSetting(node: HTMLDivElement, id: string) {
     if (!row && id === 'capability-subagent-limit')
       row = node.querySelector('[data-setting-id="capability-task"]:has([aria-checked="false"])');
     if (!row) return false;
-    const details = row.closest('details') ?? row.querySelector('details');
+    const details = row.closest('details');
     if (details) details.open = true;
-    highlighted = row.matches('section') ? row.firstElementChild! : row;
+    highlighted = row.matches('section, details') ? row.firstElementChild! : row;
     highlighted.scrollIntoView({ block: 'center' });
     highlighted.setAttribute('data-setting-highlight', '');
     return true;
@@ -60,7 +59,6 @@ export function SettingsView({
   onSectionChange,
   views,
   shellSections,
-  navEntries,
   fontSize,
   onFontSizeChange,
   onThemeChange,
@@ -101,8 +99,8 @@ export function SettingsView({
           key={section}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]"
         >
-          <div data-settings="" className="mx-auto w-full max-w-3xl px-app pb-10 pt-app">
-            {section === 'general' && <GeneralSection navEntries={navEntries} />}
+          <div data-settings="" className="mx-auto w-full max-w-3xl px-app pb-10 pt-8 md:pt-10">
+            {section === 'general' && <GeneralSection />}
             {section === 'features' && <FeaturesSection />}
             {section === 'appearance' && (
               <AppearanceSection
