@@ -155,7 +155,9 @@ export function agentEnvironment() {
       const [pi, agentsFiles, skills] = await Promise.all([
         loadPi(),
         project ? scopedProjectInstructions(project) : [],
-        project && skillToolEnabled ? scopedProjectSkills(project) : undefined,
+        project?.remote && skillToolEnabled
+          ? scopedProjectSkills(project)
+          : new Map<string, Skill>(),
       ]);
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
@@ -178,17 +180,6 @@ export function agentEnvironment() {
             disableModelInvocation,
           };
         });
-      const advertisedSkills = skillToolEnabled
-        ? [
-            ...(skills?.values() ?? []),
-            ...skillReferences(
-              listGlobalSkills().filter(
-                ({ enabled, name, disableModelInvocation }) =>
-                  enabled && !disableModelInvocation && !skills?.has(name),
-              ),
-            ),
-          ]
-        : [];
       const { fileKey } = scopedFileTools(meta, pi, mode, instructions?.check);
       const scripts = disabled.has('save_run_code_script')
         ? undefined
@@ -229,7 +220,7 @@ export function agentEnvironment() {
           const disabledSkills = effectiveDisabledSkills();
           for (const dir of remoteContext.skillPaths)
             for (const skill of pi.loadSkillsFromDir({ dir, source: 'user' }).skills)
-              if (!disabledSkills.has(skill.name) && !skills?.has(skill.name))
+              if (!disabledSkills.has(skill.name) && !skills.has(skill.name))
                 mirroredSkills.set(skill.name, skill);
         }
         const connectors = await mcpTools(owner.id, current);
@@ -359,9 +350,19 @@ ${content}
             path: path,
             content: content,
           })),
-          skillPrompt(window, branch, modelId) {
+          async skillPrompt(window, branch, modelId) {
+            if (!skillToolEnabled) return '';
+            if (project && !project.remote) {
+              const current = await scopedProjectSkills(project);
+              skills.clear();
+              for (const [name, skill] of current) skills.set(name, skill);
+            }
+            const global = listGlobalSkills().filter(
+              ({ enabled, name, disableModelInvocation }) =>
+                enabled && !disableModelInvocation && !skills.has(name),
+            );
             const skillPrompt = skillCatalogPrompt(
-              advertisedSkills,
+              [...skills.values(), ...skillReferences(global)],
               pi.formatSkillsForPrompt,
               window,
               branch,

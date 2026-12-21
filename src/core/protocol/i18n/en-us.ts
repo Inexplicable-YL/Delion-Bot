@@ -644,6 +644,7 @@ export const messages: Record<string, string> = {
   'connectors.reconnection_failed': 'Reconnection failed',
   'connectors.refresh_account': 'Refresh account',
   'connectors.remote_http': 'Remote HTTP',
+  'connectors.remote_sse': 'Remote SSE',
   'connectors.remove_header': 'Remove header {value0}',
   'connectors.request_number': ' Request ID {value0}.',
   'connectors.review_error_reports_and': 'Review error reports and performance issues.',
@@ -684,6 +685,8 @@ export const messages: Record<string, string> = {
     'This is a Composio user key. Copy the project key from Project Settings → API Keys.',
   'connectors.track_issues_projects_and': 'Track issues, projects, and sprints.',
   'connectors.type': 'Type',
+  'connectors.use_sse':
+    'For older MCP servers, enter the SSE endpoint URL. Only use this option if the server requires SSE.',
   'connectors.use_streamable_http_connections':
     'Use a Streamable HTTP connection. If an access token is needed, you can supply an Authorization header.',
   'connectors.value': 'Value',

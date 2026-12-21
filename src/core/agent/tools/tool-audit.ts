@@ -50,6 +50,7 @@ const knownErrors = new Set([
   'USER_STEERED',
   'INVALID_INPUT',
   'NOT_CONFIGURED',
+  'NOT_DISPATCHED',
   'UPSTREAM_ERROR',
   'TIMEOUT',
 ]);
