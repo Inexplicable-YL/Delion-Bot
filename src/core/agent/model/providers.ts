@@ -15,6 +15,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
   llmLimitError,
   llmModelSettings,
+  llmModelTimeouts,
   reasoningEffortLevels,
 } from '../../protocol/llm-models';
 import { llmCatalog, verifyModel } from '../pi';
@@ -38,6 +39,7 @@ const modelIdSchema = z.string().trim().min(1).max(200);
 const piProviderSchema = z.string().max(64).nullable().optional();
 const modelsSchema = z.array(modelIdSchema).min(1).max(LLM_MODEL_LIMIT);
 const effortLevelsSchema = z.array(z.enum(reasoningEffortLevels)).max(8).optional();
+const timeoutMsSchema = z.number().int().positive().max(2_147_483_647);
 const modelSettingsSchema = z
   .object({
     contextWindow: z.number().int().positive().optional(),
@@ -45,6 +47,9 @@ const modelSettingsSchema = z
     vision: z.boolean().optional(),
     effortLevels: effortLevelsSchema,
     effort: z.enum(reasoningEffortLevels).optional(),
+    firstEventTimeoutMs: timeoutMsSchema.optional(),
+    streamIdleTimeoutMs: timeoutMsSchema.optional(),
+    requestTimeoutMs: timeoutMsSchema.optional(),
   })
   .refine(
     (value) => !value.effort || !value.effortLevels || value.effortLevels.includes(value.effort),
@@ -132,7 +137,8 @@ async function builtinProviderFields(
     modelConfigs: Object.fromEntries(
       models.map((id) => {
         const model = vendor.models.find((item) => item.id === id)!;
-        const { contextWindow, maxOutputTokens, effort: preferred } = modelConfigs?.[id] ?? {};
+        const settings = modelConfigs?.[id] ?? {};
+        const { contextWindow, maxOutputTokens, effort: preferred } = settings;
         const limits = {
           ...(contextWindow ? { contextWindow } : {}),
           ...(maxOutputTokens ? { maxOutputTokens } : {}),
@@ -143,7 +149,15 @@ async function builtinProviderFields(
           preferred && model.effortLevels.includes(preferred)
             ? preferred
             : defaultEffort(model.effortLevels);
-        return [id, { ...limits, effortLevels: model.effortLevels, ...(effort ? { effort } : {}) }];
+        return [
+          id,
+          {
+            ...limits,
+            ...llmModelTimeouts(settings),
+            effortLevels: model.effortLevels,
+            ...(effort ? { effort } : {}),
+          },
+        ];
       }),
     ),
   };

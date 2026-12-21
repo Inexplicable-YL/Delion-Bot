@@ -39,9 +39,14 @@ import {
   reasoningEffortLevels,
   llmLimitError,
   llmModelSettings,
+  llmModelTimeouts,
   LLM_MODEL_LIMIT,
   LLM_DEFAULT_CONTEXT_WINDOW,
+  LLM_DEFAULT_FIRST_EVENT_TIMEOUT_MS,
   LLM_DEFAULT_OUTPUT_TOKENS,
+  LLM_DEFAULT_REQUEST_TIMEOUT_MS,
+  LLM_DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+  type LlmModelTimeouts,
 } from '../../../../core/protocol/llm-models';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
@@ -137,6 +142,105 @@ function TokenField({
   );
 }
 
+type TimeoutInputs = { firstEvent: string; idle: string; request: string };
+
+function parseTimeoutInput(value: string): number | undefined {
+  const text = value.trim();
+  if (!text) return undefined;
+  if (!/^\d+$/.test(text)) return Number.NaN;
+  const ms = Number(text) * 1000;
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 2_147_483_647 ? ms : Number.NaN;
+}
+
+function timeoutInputs(settings: LlmModelSettings): TimeoutInputs {
+  const seconds = (ms: number | undefined) => (ms ? String(ms / 1000) : '');
+  return {
+    firstEvent: seconds(settings.firstEventTimeoutMs),
+    idle: seconds(settings.streamIdleTimeoutMs),
+    request: seconds(settings.requestTimeoutMs),
+  };
+}
+
+function timeoutSettings(inputs: TimeoutInputs): LlmModelTimeouts | null {
+  const firstEvent = parseTimeoutInput(inputs.firstEvent);
+  const idle = parseTimeoutInput(inputs.idle);
+  const request = parseTimeoutInput(inputs.request);
+  if ([firstEvent, idle, request].some((value) => Number.isNaN(value))) return null;
+  return llmModelTimeouts({
+    ...(firstEvent && { firstEventTimeoutMs: firstEvent }),
+    ...(idle && { streamIdleTimeoutMs: idle }),
+    ...(request && { requestTimeoutMs: request }),
+  });
+}
+
+function TimeoutField({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-2 text-ui-body">
+      <label htmlFor={id}>{label}</label>
+      <Input
+        aria-label={label}
+        autoComplete="off"
+        id={id}
+        inputMode="numeric"
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
+function TimeoutFields({
+  value,
+  onChange,
+}: {
+  value: TimeoutInputs;
+  onChange: (value: TimeoutInputs) => void;
+}) {
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-2 text-ui-body">{i18nT('settings.request_time_limits')}</legend>
+      <div className="grid gap-3">
+        <TimeoutField
+          label={i18nT('settings.first_event_timeout')}
+          placeholder={i18nT('settings.default_2', {
+            value0: LLM_DEFAULT_FIRST_EVENT_TIMEOUT_MS / 1000,
+          })}
+          value={value.firstEvent}
+          onChange={(firstEvent) => onChange({ ...value, firstEvent })}
+        />
+        <TimeoutField
+          label={i18nT('settings.stream_idle_timeout')}
+          placeholder={i18nT('settings.default_2', {
+            value0: LLM_DEFAULT_STREAM_IDLE_TIMEOUT_MS / 1000,
+          })}
+          value={value.idle}
+          onChange={(idle) => onChange({ ...value, idle })}
+        />
+        <TimeoutField
+          label={i18nT('settings.request_timeout')}
+          placeholder={i18nT('settings.default_2', {
+            value0: LLM_DEFAULT_REQUEST_TIMEOUT_MS / 1000,
+          })}
+          value={value.request}
+          onChange={(request) => onChange({ ...value, request })}
+        />
+      </div>
+    </fieldset>
+  );
+}
+
 function defaultDetail(providers: LlmProviderView[]): Detail | null {
   const provider = providers.find(({ enabled }) => enabled) ?? providers[0];
   return provider ? { mode: 'edit', id: provider.id } : null;
@@ -173,6 +277,7 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
   const [effortLevels, setEffortLevels] = useState(settings.effortLevels ?? []);
   const [effort, setEffort] = useState(settings.effort ?? settings.effortLevels?.[0] ?? '');
   const [vision, setVision] = useState(settings.vision ?? false);
+  const [timeoutInput, setTimeoutInput] = useState(() => timeoutInputs(settings));
   const [error, setError] = useState<string | null>(null);
   const levels = reasoningEffortLevels.filter((level) => effortLevels.includes(level));
   const currentEffort = levels.includes(effort as (typeof levels)[number]) ? effort : levels[0];
@@ -191,10 +296,16 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
       setError(limitError);
       return;
     }
+    const timeouts = timeoutSettings(timeoutInput);
+    if (!timeouts) {
+      setError(i18nT('settings.the_time_limit_must_be'));
+      return;
+    }
     onSave({
       ...(context ? { contextWindow: context } : {}),
       ...(output ? { maxOutputTokens: output } : {}),
       ...(vision ? { vision: true } : {}),
+      ...timeouts,
       effortLevels: levels,
       ...(levels.length
         ? { effort: levels.includes(effort as (typeof levels)[number]) ? effort : levels[0] }
@@ -295,6 +406,7 @@ function CustomModelDialog({ model, settings, onClose, onSave }: ModelDialogProp
               </div>
             </fieldset>
           )}
+          <TimeoutFields value={timeoutInput} onChange={setTimeoutInput} />
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end gap-2">
             <Button onClick={onClose} variant="ghost">
@@ -327,6 +439,7 @@ function CatalogModelDialog({
   const [maxOutputTokens, setMaxOutputTokens] = useState(
     settings.maxOutputTokens?.toString() ?? '',
   );
+  const [timeoutInput, setTimeoutInput] = useState(() => timeoutInputs(settings));
   const [error, setError] = useState<string | null>(null);
   const context = parseTokenInput(contextWindow);
   const output = parseTokenInput(maxOutputTokens);
@@ -341,9 +454,15 @@ function CatalogModelDialog({
       setError(limitError);
       return;
     }
+    const timeouts = timeoutSettings(timeoutInput);
+    if (!timeouts) {
+      setError(i18nT('settings.the_time_limit_must_be'));
+      return;
+    }
     onSave({
       ...(context ? { contextWindow: context } : {}),
       ...(output ? { maxOutputTokens: output } : {}),
+      ...timeouts,
       effortLevels: levels,
       ...(effort ? { effort } : {}),
     });
@@ -413,6 +532,7 @@ function CatalogModelDialog({
           ) : (
             <p className="text-ui-body text-ink-2">{i18nT('settings.this_model_does_not')}</p>
           )}
+          <TimeoutFields value={timeoutInput} onChange={setTimeoutInput} />
           {error && <ErrorText>{error}</ErrorText>}
           <div className="flex justify-end gap-2">
             <Button onClick={onClose} variant="ghost">

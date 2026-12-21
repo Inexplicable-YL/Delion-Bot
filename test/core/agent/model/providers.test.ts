@@ -207,6 +207,41 @@ describe('LLM provider config', () => {
     ).rejects.toThrow('最大输出（384000）必须小于上下文窗口（200000）');
   });
 
+  it('keeps per-model request timeouts in the settings and the resolved model', async () => {
+    await saveLlmProvider({
+      name: 'custom',
+      api: 'openai-completions',
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'test-only',
+      models: ['slow-model'],
+      modelConfigs: {
+        'slow-model': {
+          firstEventTimeoutMs: 600000,
+          streamIdleTimeoutMs: 7200000,
+          requestTimeoutMs: 9000000,
+        },
+      },
+    });
+    const { model } = await resolveModel({
+      provider: config.providers[0]!,
+      model: 'slow-model',
+      effort: null,
+    });
+    expect(model).toMatchObject({
+      firstEventTimeoutMs: 600000,
+      streamIdleTimeoutMs: 7200000,
+      requestTimeoutMs: 9000000,
+    });
+    const builtin = await saveLlmProvider({
+      name: 'DeepSeek',
+      apiKey: 'test-only',
+      models: ['deepseek-v4-pro'],
+      piProvider: 'deepseek',
+      modelConfigs: { 'deepseek-v4-pro': { requestTimeoutMs: 900000 } },
+    });
+    expect(builtin.modelConfigs?.['deepseek-v4-pro']).toMatchObject({ requestTimeoutMs: 900000 });
+  });
+
   it('rejects invalid model limits and settings for models outside the list', async () => {
     await expect(
       saveLlmProvider({
@@ -229,6 +264,9 @@ describe('LLM provider config', () => {
     await expect(
       saveLlmProvider({ ...input, modelConfigs: { unknown: { contextWindow: 1000000 } } }),
     ).rejects.toThrow('模型配置必须属于模型列表');
+    await expect(
+      saveLlmProvider({ ...input, modelConfigs: { 'deepseek-v4-pro': { requestTimeoutMs: 0 } } }),
+    ).rejects.toThrow();
   });
   it('can add a provider after the old encrypted config becomes unreadable', async () => {
     loadMock.mockImplementation(() => {

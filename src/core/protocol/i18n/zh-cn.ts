@@ -2987,6 +2987,7 @@ export const messages: Record<string, string> = {
   'settings.find_files': '查找文件',
   'settings.first_detect_the_model':
     '先检测模型列表，再搜索添加；未提供列表接口时可手动输入模型 ID。',
+  'settings.first_event_timeout': '首个事件等待',
   'settings.first_retry_wait_time': '首次重试等待时间',
   'settings.focus_working_group': '聚焦工作组',
   'settings.folder': '文件夹',
@@ -3189,6 +3190,8 @@ export const messages: Record<string, string> = {
   'settings.request_approval': '请求批准',
   'settings.request_body_optional_use': '请求体（可选，填写后改用 POST）',
   'settings.request_header_format_error': '请求头格式错误（应为 Key: Value）：{value0}',
+  'settings.request_time_limits': '请求时限（秒）',
+  'settings.request_timeout': '请求总时限',
   'settings.reset': '重置',
   'settings.reset_layout': '布局重置',
   'settings.reset_zoom': '重置缩放',
@@ -3264,6 +3267,7 @@ export const messages: Record<string, string> = {
   'settings.stay_awake': '保持唤醒',
   'settings.stop_background_command_when': '停止回答时停止后台命令',
   'settings.stop_the_background_sub': '停止回答时停止后台子 Agent',
+  'settings.stream_idle_timeout': '流空闲时限',
   'settings.storage_details': '存储详情',
   'settings.storage_space': '存储空间',
   'settings.storage_usage': '存储占用',
@@ -3316,6 +3320,7 @@ export const messages: Record<string, string> = {
     '单位为 MiB，累计输出超过这个量时停止命令，后台日志也最多保存这么多。',
   'settings.the_unit_is_minutes':
     '单位为分钟，到时停止命令并记为失败，包括开发服务器。只对之后启动的命令生效。',
+  'settings.the_time_limit_must_be': '时限须为正整数秒',
   'settings.the_unit_is_seconds': '单位为秒，后续重试逐次延长。',
   'settings.the_upper_limit_must': '上限须为 1 到 16 的整数',
   'settings.the_upper_limit_of': '命令输出总量上限',

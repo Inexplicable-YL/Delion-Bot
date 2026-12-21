@@ -25,6 +25,9 @@ export interface LlmModelSettings {
   vision?: boolean;
   effortLevels?: string[];
   effort?: string;
+  firstEventTimeoutMs?: number;
+  streamIdleTimeoutMs?: number;
+  requestTimeoutMs?: number;
 }
 
 export interface LlmProviderView {

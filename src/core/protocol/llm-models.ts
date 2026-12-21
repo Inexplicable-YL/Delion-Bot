@@ -4,6 +4,23 @@ import type { LlmModelSettings } from './llm';
 export const LLM_MODEL_LIMIT = 64;
 export const LLM_DEFAULT_CONTEXT_WINDOW = 256000;
 export const LLM_DEFAULT_OUTPUT_TOKENS = 32000;
+export const LLM_DEFAULT_FIRST_EVENT_TIMEOUT_MS = 300_000;
+export const LLM_DEFAULT_STREAM_IDLE_TIMEOUT_MS = 3_600_000;
+export const LLM_DEFAULT_REQUEST_TIMEOUT_MS = 4_500_000;
+
+export type LlmModelTimeouts = Pick<
+  LlmModelSettings,
+  'firstEventTimeoutMs' | 'streamIdleTimeoutMs' | 'requestTimeoutMs'
+>;
+
+export function llmModelTimeouts(settings: LlmModelSettings): LlmModelTimeouts {
+  const { firstEventTimeoutMs, streamIdleTimeoutMs, requestTimeoutMs } = settings;
+  return {
+    ...(firstEventTimeoutMs && { firstEventTimeoutMs }),
+    ...(streamIdleTimeoutMs && { streamIdleTimeoutMs }),
+    ...(requestTimeoutMs && { requestTimeoutMs }),
+  };
+}
 
 export function llmLimitError(
   settings: Pick<LlmModelSettings, 'contextWindow' | 'maxOutputTokens'>,
