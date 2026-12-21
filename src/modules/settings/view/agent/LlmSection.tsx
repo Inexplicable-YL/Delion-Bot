@@ -1,5 +1,5 @@
 import { t as i18nT } from '../../../../core/protocol/i18n';
-import { type ReactNode, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BoltIcon as PlugZap,
@@ -11,6 +11,7 @@ import {
   TrashIcon as Trash2,
 } from '@heroicons/react/24/outline';
 import { StatusPill } from '../../../../ui/StatusPill';
+import { ToggleChip } from '../../../../ui/ToggleChip';
 import { Switch } from '../../../../ui/Switch';
 import { Button } from '../../../../ui/Button';
 import { Card } from '../../../../ui/Card';
@@ -89,33 +90,6 @@ function parseTokenInput(value: string): number | undefined {
   if (!match) return Number.NaN;
   const amount = Number(match[1]) * (tokenUnits[match[2] ?? ''] ?? 1);
   return Number.isSafeInteger(amount) && amount > 0 ? amount : Number.NaN;
-}
-
-function ToggleChip({
-  pressed,
-  onClick,
-  className,
-  children,
-}: {
-  pressed: boolean;
-  onClick: () => void;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      className={cn(
-        'rounded-control border border-line px-2 py-1 text-ui-subhead transition-colors',
-        pressed ? 'border-transparent bg-selected text-ink' : 'text-ink-2 hover:bg-hover-strong',
-        className,
-      )}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
 }
 
 function TokenField({

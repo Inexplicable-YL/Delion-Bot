@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../ui/Dialog';
-import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { ToggleChip } from '../../../ui/ToggleChip';
 import { Field } from '../../../ui/Field';
 import { capabilitiesClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -253,21 +253,37 @@ export function McpFormDialog({
                     <legend className="mb-2 text-ui-body">
                       {i18nT('connectors.authentication')}
                     </legend>
-                    <SegmentedControl
-                      aria-label={i18nT('connectors.authentication')}
-                      className="justify-self-start"
-                      options={['none', 'bearer', 'oauth'] as const}
-                      labels={{
-                        none: i18nT('connectors.auth_none'),
-                        bearer: i18nT('connectors.bearer_token'),
-                        oauth: 'OAuth',
+                    <div
+                      className="flex flex-wrap gap-1.5"
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                        event.preventDefault();
+                        const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+                        const index = buttons.findIndex((button) => button === event.target);
+                        const step = event.key === 'ArrowLeft' ? -1 : 1;
+                        const next = buttons.at((index + step) % buttons.length)!;
+                        next.focus();
+                        next.click();
                       }}
-                      value={authType}
-                      onChange={(value) => {
-                        setAuthType(value);
-                        setError(null);
-                      }}
-                    />
+                    >
+                      {(['none', 'bearer', 'oauth'] as const).map((type) => (
+                        <ToggleChip
+                          key={type}
+                          className="h-control-sm touch:h-control-lg px-3 text-ui-body"
+                          pressed={authType === type}
+                          onClick={() => {
+                            setAuthType(type);
+                            setError(null);
+                          }}
+                        >
+                          {type === 'none'
+                            ? i18nT('connectors.auth_none')
+                            : type === 'bearer'
+                              ? i18nT('connectors.bearer_token')
+                              : 'OAuth'}
+                        </ToggleChip>
+                      ))}
+                    </div>
                     {authType === 'bearer' && (
                       <Field label={i18nT('connectors.bearer_token')} hint={i18nT(secretHint)}>
                         <Input
