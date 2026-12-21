@@ -92,40 +92,42 @@ export function CacheUsage() {
   return (
     <>
       <SettingsGroup title={t('settings.this_device')}>
-        <SettingRow
-          settingId="storage-usage"
-          title={
-            usage
-              ? t('settings.nisyro_occupies', { size: format(total) })
-              : size.isError
-                ? t('settings.unable_to_count_storage')
-                : t('settings.counting')
-          }
-          description={t('settings.only_the_application_data')}
-        >
-          <div className="flex items-center gap-2">
-            {usage && (
-              <span className="text-ui-subhead text-ink-2">
-                {t('settings.calculated_at')}{' '}
-                {new Date(size.dataUpdatedAt).toLocaleTimeString(getLocale(), {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={size.isFetching}
-              onClick={() => void size.refetch()}
-            >
-              {size.isFetching ? t('settings.statistical') : t('settings.recount')}
-            </Button>
-          </div>
-        </SettingRow>
+        <div>
+          <SettingRow
+            settingId="storage-usage"
+            title={
+              usage
+                ? t('settings.nisyro_occupies', { size: format(total) })
+                : size.isError
+                  ? t('settings.unable_to_count_storage')
+                  : t('settings.counting')
+            }
+            description={t('settings.only_the_application_data')}
+          >
+            <div className="flex items-center gap-2">
+              {usage && (
+                <span className="text-ui-subhead text-ink-2">
+                  {t('settings.calculated_at')}{' '}
+                  {new Date(size.dataUpdatedAt).toLocaleTimeString(getLocale(), {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={size.isFetching}
+                onClick={() => void size.refetch()}
+              >
+                {size.isFetching ? t('settings.statistical') : t('settings.recount')}
+              </Button>
+            </div>
+          </SettingRow>
+        </div>
         {usage && (
-          <div className="py-3">
-            <div className="flex h-3 overflow-hidden rounded-full bg-fill" aria-hidden="true">
+          <div className="pb-3">
+            <div className="flex h-2.5 overflow-hidden rounded-full bg-fill" aria-hidden="true">
               <span className="bg-accent" style={{ flexGrow: usage.sessions }} />
               <span className="bg-warning" style={{ flexGrow: usage.cache }} />
               <span className="bg-ink-3" style={{ flexGrow: usage.other }} />

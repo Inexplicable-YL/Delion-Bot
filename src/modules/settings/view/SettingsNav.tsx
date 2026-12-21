@@ -90,7 +90,7 @@ export function SettingsNav({ value, selectedSetting, onSectionChange }: Setting
     : sectionGroups;
   const first = groups[0]?.items[0];
   return (
-    <div className="settings-sidebar flex min-h-0 min-w-0 shrink-0 flex-col gap-2 rounded-panel glass-thick p-app-inset md:w-56 lg:w-sidebar">
+    <div className="settings-sidebar flex min-h-0 min-w-0 shrink-0 flex-col gap-2 rounded-panel glass-thick p-app-inset in-data-wallpaper:z-raised md:w-56 lg:w-sidebar">
       <div className="relative shrink-0 p-1">
         <SearchInput
           ref={search}
