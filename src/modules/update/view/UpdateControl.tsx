@@ -13,7 +13,7 @@ export function UpdateControl() {
   const action = view.action;
 
   return (
-    <SettingsGroup settingId="app-update">
+    <SettingsGroup settingId="app-update" title={i18nT('settings.about')}>
       <SettingRow
         description={
           <span className="grid gap-0.5">
@@ -24,7 +24,7 @@ export function UpdateControl() {
           </span>
         }
         settingId="check-update"
-        title={i18nT('update.software_updates')}
+        title={i18nT('update.application_version')}
       >
         {view.progress !== null ? (
           <DownloadProgressRow

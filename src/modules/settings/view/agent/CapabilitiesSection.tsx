@@ -192,15 +192,11 @@ export function CapabilitiesSection() {
                       </div>
                     }
                     description={
-                      lockedReason ? (
-                        <span className="flex items-center gap-1.5">
-                          <Lock aria-hidden="true" className="size-4 shrink-0" />
-                          {i18nT('settings.resident_ability')}
-                          {lockedReason}
-                        </span>
-                      ) : ptc?.description ? (
-                        i18nT(ptc.description)
-                      ) : undefined
+                      lockedReason
+                        ? `${i18nT('settings.resident_ability')} ${lockedReason}`
+                        : ptc?.description
+                          ? i18nT(ptc.description)
+                          : undefined
                     }
                     key={group.id}
                     settingId={`capabilities-${group.id}`}

@@ -1,3 +1,4 @@
+import { QuestionMarkCircleIcon } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
 import { Card } from './Card';
 
@@ -10,7 +11,7 @@ export function SettingsGroup({
 }: {
   action?: ReactNode;
   children: ReactNode;
-  description?: ReactNode;
+  description?: string;
   settingId?: string;
   title?: ReactNode;
 }) {
@@ -35,14 +36,23 @@ export function SettingsGroupLabel({
   title,
 }: {
   action?: ReactNode;
-  description?: ReactNode;
+  description?: string;
   title?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 has-[[role=switch]]:flex-nowrap">
-      <div className="grid min-w-0 gap-1">
+      <div className="flex min-w-0 items-center gap-1.5">
         <h2 className="text-ui-title-3 text-ink">{title ?? ''}</h2>
-        {description && <p className="text-ui-callout text-ink-2">{description}</p>}
+        {description && (
+          <span
+            aria-label={description}
+            className="shrink-0 text-ink-2"
+            role="img"
+            title={description}
+          >
+            <QuestionMarkCircleIcon className="size-4" />
+          </span>
+        )}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

@@ -11,7 +11,7 @@ export function NavEntriesGroup() {
 
   return (
     <div className="grid gap-2">
-      <SettingsGroup settingId="nav-entries" title={t('shell.navigation_entries')}>
+      <SettingsGroup settingId="nav-entries" title={t('settings.preferences')}>
         {navEntries.map((entry) => (
           <SettingRow key={entry.id} settingId={`nav-entry-${entry.id}`} title={t(entry.label)}>
             <Switch

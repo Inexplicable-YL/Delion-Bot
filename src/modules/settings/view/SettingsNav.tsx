@@ -13,6 +13,7 @@ import {
   InformationCircleIcon as Info,
   PuzzlePieceIcon as Puzzle,
   ShieldCheckIcon as ShieldCheck,
+  SparklesIcon as Sparkles,
   Squares2X2Icon as LayoutGrid,
   SquaresPlusIcon as Blocks,
   SwatchIcon as Palette,
@@ -30,6 +31,7 @@ export type { SettingsSectionId };
 
 const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon }> = [
   { id: 'general', group: 'settings.preference', icon: SlidersHorizontal },
+  { id: 'features', group: 'settings.preference', icon: Sparkles },
   { id: 'appearance', group: 'settings.preference', icon: Palette },
   { id: 'shortcuts', group: 'settings.preference', icon: Keyboard },
   { id: 'commands', group: 'settings.preference', icon: BookOpenIcon },

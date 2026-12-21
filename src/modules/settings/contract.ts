@@ -29,6 +29,7 @@ export interface TaskNotificationPrefs {
 
 export type SettingsSectionId =
   | 'general'
+  | 'features'
   | 'appearance'
   | 'shortcuts'
   | 'storage'
@@ -46,6 +47,7 @@ export type SettingsSectionId =
 
 export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   general: 'settings.universal',
+  features: 'settings.features',
   appearance: 'settings.appearance',
   shortcuts: 'settings.shortcuts',
   storage: 'settings.storage_space',

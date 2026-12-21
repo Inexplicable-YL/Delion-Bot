@@ -4,6 +4,7 @@ import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
 import { CommandsSection } from './agent/CommandsSection';
+import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
 import { PrivacySection } from './PrivacySection';
@@ -99,6 +100,7 @@ export function SettingsView({
         >
           <div className="mx-auto w-full max-w-reading px-app pb-8 pt-app">
             {section === 'general' && <GeneralSection navEntries={navEntries} />}
+            {section === 'features' && <FeaturesSection />}
             {section === 'appearance' && (
               <AppearanceSection
                 fontSize={fontSize}
