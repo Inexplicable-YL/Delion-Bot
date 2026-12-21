@@ -20,7 +20,15 @@ describe('parseEnvText', () => {
 });
 
 describe('parseMcpForm', () => {
-  const blank = { name: 's', command: '', argsText: '', envText: '', url: '', headers: [] };
+  const blank = {
+    name: 's',
+    auth: { type: 'none' as const },
+    command: '',
+    argsText: '',
+    envText: '',
+    url: '',
+    headers: [],
+  };
   const stdio = { ...blank, transport: 'stdio' as const };
   const http = { ...blank, transport: 'http' as const };
 
@@ -61,6 +69,7 @@ describe('parseMcpForm', () => {
       ok: true,
       value: {
         transport,
+        auth: { type: 'none' },
         name: 's',
         url: 'https://a.com/mcp',
         headers: { Authorization: 'Bearer a:b', 'X-Flag': '' },
@@ -70,6 +79,29 @@ describe('parseMcpForm', () => {
       ok: false,
       error: '地址需以 http:// 或 https:// 开头',
     });
+  });
+
+  it('keeps a saved token on blank edits and rejects missing or conflicting credentials', () => {
+    const input = {
+      ...http,
+      url: 'https://example.com/mcp',
+      auth: { type: 'bearer' as const, token: '' },
+    };
+    expect(parseMcpForm(input, { isEdit: true }).ok).toBe(false);
+    const edited = parseMcpForm(input, { isEdit: true, hasSavedToken: true });
+    if (!edited.ok) throw new Error(edited.error);
+    expect(mcpUpdatePatch(edited.value)).toEqual({ name: 's', url: input.url });
+    input.auth.token = ' Bearer token-value ';
+    expect(parseMcpForm(input, { isEdit: false })).toMatchObject({
+      ok: true,
+      value: { auth: { type: 'bearer', token: 'token-value' } },
+    });
+    expect(
+      parseMcpForm(
+        { ...input, headers: [{ name: 'authorization', value: 'other' }] },
+        { isEdit: false },
+      ).ok,
+    ).toBe(false);
   });
 
   it('HTTP 标头有值时必须填写有效名称', () => {

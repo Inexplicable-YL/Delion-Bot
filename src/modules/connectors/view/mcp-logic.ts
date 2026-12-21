@@ -1,5 +1,6 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
 import type {
+  McpAuth,
   McpConnectionStatus,
   McpServerInput,
   McpServerPatch,
@@ -41,12 +42,16 @@ export interface McpFormInput {
   argsText: string;
   envText: string;
   url: string;
+  auth: McpAuth;
   headers: readonly { name: string; value: string }[];
 }
 
 export type McpFormParsed = { ok: true; value: McpServerInput } | { ok: false; error: string };
 
-export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }): McpFormParsed {
+export function parseMcpForm(
+  input: McpFormInput,
+  options: { isEdit: boolean; hasSavedToken?: boolean },
+): McpFormParsed {
   const name = input.name.trim();
   if (!name) return { ok: false, error: i18nT('connectors.name_cannot_be_empty') };
   if (/\s/.test(name)) return { ok: false, error: i18nT('connectors.name_cannot_contain_spaces') };
@@ -68,9 +73,25 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
         error: i18nT('connectors.please_fill_in_a'),
       };
     }
+    if (
+      input.auth.type !== 'none' &&
+      headers.some(([key]) => key.toLowerCase() === 'authorization')
+    )
+      return { ok: false, error: i18nT('connectors.auth_header_conflict') };
+    let auth: McpAuth | undefined = input.auth;
+    if (auth.type === 'bearer') {
+      const token = auth.token.trim().replace(/^Bearer\s+/i, '');
+      if ((!token && !options.hasSavedToken) || /\s/.test(token))
+        return { ok: false, error: i18nT('connectors.invalid_bearer') };
+      auth = token ? { type: 'bearer', token } : undefined;
+    } else if (auth.type === 'oauth') {
+      const clientId = auth.clientId?.trim();
+      const scope = auth.scope?.trim().replace(/\s+/g, ' ');
+      auth = { type: 'oauth', ...(clientId && { clientId }), ...(scope && { scope }) };
+    }
     return {
       ok: true,
-      value: { transport: input.transport, name, url, headers: Object.fromEntries(headers) },
+      value: { transport: input.transport, name, url, headers: Object.fromEntries(headers), auth },
     };
   }
   const command = input.command.trim();
@@ -88,6 +109,7 @@ export function mcpUpdatePatch(value: McpServerInput): McpServerPatch {
   const patch: McpServerPatch = { name: value.name };
   if (value.transport !== 'stdio') {
     if (value.url) patch.url = value.url;
+    if (value.auth) patch.auth = value.auth;
     if (Object.keys(value.headers).length > 0) patch.headers = value.headers;
     return patch;
   }

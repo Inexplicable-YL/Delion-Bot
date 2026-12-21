@@ -11,6 +11,7 @@ import {
   addMcpServer,
   executeMcpTool,
   listMcpServers,
+  mcpServerInputSchema,
   mcpServerPatchSchema,
   mcpToolDefinitions,
   provideManagedMcp,
@@ -535,6 +536,58 @@ describe('Remote MCP', () => {
     },
   );
 
+  it.each(['http', 'sse'] as const)(
+    'uses the selected %s credentials when saving and switching authentication',
+    async (transport) => {
+      const auth = {
+        type: 'oauth' as const,
+        clientId: 'desktop-client',
+        scope: 'files:read profile',
+      };
+      const open = vi.fn(async (link: string) => {
+        const params = new URL(link).searchParams;
+        expect(params.get('client_id')).toBe(auth.clientId);
+        expect(params.get('scope')).toBe(auth.scope);
+        const callback = new URL(params.get('redirect_uri')!);
+        callback.searchParams.set('state', params.get('state')!);
+        callback.searchParams.set('code', 'local-code');
+        await fetch(callback);
+      });
+      const [server] = await addMcpServer(
+        mcpServerInputSchema.parse({
+          name: 'secured',
+          transport,
+          url: transport === 'http' ? url : new URL('/sse', url).href,
+          auth,
+        }),
+        open,
+      );
+      expect(server).toMatchObject({ auth, status: 'connected' });
+      expect(open).toHaveBeenCalledOnce();
+      const id = server!.id;
+      const [bearer] = await updateMcpServer(
+        id,
+        mcpServerPatchSchema.parse({ auth: { type: 'bearer', token: 't' } }),
+        open,
+      );
+      expect(bearer?.auth).toEqual({ type: 'bearer' });
+      expect(bearer?.status).toBe('connected');
+      expect(hostPorts().secrets.read('mcp-oauth-' + id)).toBeNull();
+      await updateMcpServer(id, { headers: { 'X-Test': 'data' } });
+      await expect(executeMcpTool('mcp_secured_echo', { message: 'ok' })).resolves.toMatchObject({
+        ok: true,
+        result: { text: 'http:ok' },
+      });
+      const [anonymous] = await updateMcpServer(id, { auth: { type: 'none' } }, open);
+      expect(anonymous?.status).toBe('error');
+      expect(storedConfigs()[0]).toMatchObject({
+        auth: { type: 'none' },
+        headers: { 'X-Test': 'data' },
+      });
+      expect(open).toHaveBeenCalledOnce();
+    },
+  );
+
   it('带请求头连接、发现并调用工具；请求头只存在加密文件里', async () => {
     const [view] = await addMcpServer({
       name: 'remote',
@@ -543,7 +596,7 @@ describe('Remote MCP', () => {
       headers: { Authorization: 'Bearer t' },
     });
     expect(view).toMatchObject({ transport: 'http', status: 'connected', toolCount: 1 });
-    expect(JSON.stringify(view)).not.toContain('Bearer');
+    expect(view?.auth).toEqual({ type: 'bearer' });
     await expect(executeMcpTool('mcp_remote_echo', { message: 'hi' })).resolves.toMatchObject({
       ok: true,
       result: { text: 'http:hi' },

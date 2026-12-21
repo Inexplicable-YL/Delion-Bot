@@ -1,12 +1,13 @@
 import { t as i18nT } from '../protocol/i18n';
 import type {
   McpOAuthServerStore,
+  McpOAuthSettings,
   McpOAuthState,
   OAuthChallenge,
 } from '@earendil-works/pi-mcp/oauth';
 import { hostPorts } from '../ports';
 
-export function mcpOAuth(id: string, serverUrl: string) {
+export function mcpOAuth(id: string, serverUrl: string, settings: McpOAuthSettings = {}) {
   const namespace = 'mcp-oauth-' + id;
   const lifetime = new AbortController();
   const interactive = new AbortController();
@@ -34,7 +35,7 @@ export function mcpOAuth(id: string, serverUrl: string) {
       return result;
     },
   };
-  const client = { serverUrl, store, clientName: 'Nisyro', settings: {} };
+  const client = { serverUrl, store, clientName: 'Nisyro', settings };
   return {
     serverUrl,
     store,

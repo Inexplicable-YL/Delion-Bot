@@ -162,9 +162,14 @@ const capabilities = implement(capabilitiesContract, {
       });
     }),
   listMcpServers: () => listMcpServers(),
-  addMcpServer: (config) => invalidating(() => addMcpServer(mcpServerInputSchema.parse(config))),
+  addMcpServer: (config) =>
+    invalidating(() =>
+      addMcpServer(mcpServerInputSchema.parse(config), (url) => shell.openExternal(url)),
+    ),
   updateMcpServer: ({ id, patch }) =>
-    invalidating(() => updateMcpServer(id, mcpServerPatchSchema.parse(patch))),
+    invalidating(() =>
+      updateMcpServer(id, mcpServerPatchSchema.parse(patch), (url) => shell.openExternal(url)),
+    ),
   removeMcpServer: (id) => invalidating(() => removeMcpServer(id)),
   refreshMcpServer: (id) =>
     invalidating(() => refreshMcpServer(id, (url) => shell.openExternal(url))),

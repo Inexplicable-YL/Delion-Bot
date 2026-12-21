@@ -5,11 +5,12 @@ import { sseTransport } from './mcp-sse';
 import { toolTimeoutMs } from '../agent/tools/timeout';
 import type { CallToolResult, McpTransport, Tool } from '@earendil-works/pi-mcp';
 import { z } from 'zod';
-import type {
-  McpServerConfig,
-  McpServerInput,
-  McpServerPatch,
-  McpServerView,
+import {
+  mcpAuthSchema,
+  type McpServerConfig,
+  type McpServerInput,
+  type McpServerPatch,
+  type McpServerView,
 } from '../protocol/capabilities';
 import { mcpOAuth } from './mcp-oauth';
 import { hostPorts } from '../ports';
@@ -76,6 +77,7 @@ const mcpConfigSchema = z.discriminatedUnion('transport', [
     transport: z.enum(['http', 'sse']),
     url: urlField,
     headers: variablesField,
+    auth: mcpAuthSchema.optional(),
   }),
 ]);
 
@@ -92,6 +94,7 @@ export const mcpServerInputSchema = z.discriminatedUnion('transport', [
     transport: z.enum(['http', 'sse']),
     url: urlField,
     headers: variablesField.default({}),
+    auth: mcpAuthSchema.optional(),
   }),
 ]);
 
@@ -103,6 +106,7 @@ export const mcpServerPatchSchema = z.object({
   env: variablesField.optional(),
   url: urlField.optional(),
   headers: variablesField.optional(),
+  auth: mcpAuthSchema.optional(),
 });
 
 export type ManagedMcpServerConfig = McpServerConfig & { approvalId?: string };
@@ -126,10 +130,24 @@ function saveMcpServers(configs: unknown[]): void {
   hostPorts().secrets.write('mcp-servers', JSON.stringify(configs));
 }
 
+function authorizationHeader(headers: Record<string, string>) {
+  return Object.keys(headers).find((name) => name.toLowerCase() === 'authorization');
+}
+
 function readMcpConfigs(): McpServerConfig[] {
   const payload = hostPorts().secrets.read('mcp-servers');
   const parsed = z.array(mcpConfigSchema).safeParse(payload === null ? [] : JSON.parse(payload));
-  return parsed.success ? parsed.data : [];
+  if (!parsed.success) return [];
+  for (const config of parsed.data) {
+    if (config.transport === 'stdio' || config.auth) continue;
+    const key = authorizationHeader(config.headers);
+    const token = key && /^Bearer\s+(\S+)$/i.exec(config.headers[key]!)?.[1];
+    if (key && token) {
+      config.auth = { type: 'bearer', token };
+      delete config.headers[key];
+    } else config.auth = key ? { type: 'none' } : { type: 'oauth' };
+  }
+  return parsed.data;
 }
 
 function namespaceOf(name: string): string {
@@ -170,11 +188,12 @@ async function createTransport(
       inheritEnv: false,
     });
   const authProvider = await oauth?.provider();
-  if (config.transport === 'sse')
-    return sseTransport(new URL(config.url), config.headers, authProvider);
+  const headers = { ...config.headers };
+  if (config.auth?.type === 'bearer') headers.Authorization = 'Bearer ' + config.auth.token;
+  if (config.transport === 'sse') return sseTransport(new URL(config.url), headers, authProvider);
   return new sdk.StreamableHttpTransport({
     url: config.url,
-    headers: { ...config.headers },
+    headers,
     authProvider,
   });
 }
@@ -225,9 +244,10 @@ async function syncFromConfigs(): Promise<Set<string>> {
       config.enabled &&
       custom.includes(config) &&
       config.transport !== 'stdio' &&
-      !Object.keys(config.headers).some((key) => key.toLowerCase() === 'authorization')
+      config.auth?.type === 'oauth'
     ) {
-      if (entry.oauth?.serverUrl !== config.url) entry.oauth = mcpOAuth(config.id, config.url);
+      if (entry.oauth?.serverUrl !== config.url)
+        entry.oauth = mcpOAuth(config.id, config.url, config.auth);
     } else {
       void entry.oauth?.dispose();
       delete entry.oauth;
@@ -386,6 +406,9 @@ function serverView(entry: ManagedServer): McpServerView {
     id: entry.config.id,
     name: entry.config.name,
     transport: entry.config.transport,
+    ...(entry.config.transport !== 'stdio' && {
+      auth: entry.config.auth?.type === 'bearer' ? { type: 'bearer' as const } : entry.config.auth,
+    }),
     enabled: entry.config.enabled,
     status: entry.config.enabled ? entry.status : 'disconnected',
     toolCount: entry.config.enabled && entry.status === 'connected' ? entry.toolCount : null,
@@ -631,18 +654,35 @@ export async function listMcpServers(): Promise<McpServerView[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function addMcpServer(input: McpServerInput): Promise<McpServerView[]> {
+export async function addMcpServer(
+  input: McpServerInput,
+  open?: (url: string) => Promise<void>,
+): Promise<McpServerView[]> {
   const config = { id: randomUUID(), enabled: true, ...input };
   const configs = readMcpConfigs();
   if (configs.some((existing) => existing.name === config.name))
     throw new Error(i18nT('core.there_is_already_a', { value0: config.name }));
+  if (
+    config.transport !== 'stdio' &&
+    config.auth &&
+    config.auth.type !== 'none' &&
+    authorizationHeader(config.headers)
+  )
+    throw new Error(i18nT('connectors.auth_header_conflict'));
   saveMcpServers([...configs, mcpConfigSchema.parse(config)]);
   await syncFromConfigs();
-  await connectServer(findServer(config.id));
+  await connectServer(
+    findServer(config.id),
+    config.transport !== 'stdio' && config.auth?.type === 'oauth' ? open : undefined,
+  );
   return listMcpServers();
 }
 
-export async function updateMcpServer(id: string, patch: McpServerPatch): Promise<McpServerView[]> {
+export async function updateMcpServer(
+  id: string,
+  patch: McpServerPatch,
+  open?: (url: string) => Promise<void>,
+): Promise<McpServerView[]> {
   const configs = readMcpConfigs();
   const index = configs.findIndex((config) => config.id === id);
   if (index < 0) throw new Error(i18nT('core.mcp_server_does_not'));
@@ -650,6 +690,14 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
     throw new Error(i18nT('core.there_is_already_a', { value0: patch.name }));
   const previous = configs[index]!;
   const next = mcpConfigSchema.parse({ ...previous, ...patch, transport: previous.transport });
+  if (next.transport !== 'stdio') {
+    const authorization = authorizationHeader(next.headers);
+    if (authorization && patch.headers && !patch.auth) delete next.auth;
+    if (authorization && next.auth && next.auth.type !== 'none') {
+      if (patch.headers) throw new Error(i18nT('connectors.auth_header_conflict'));
+      delete next.headers[authorization];
+    }
+  }
   const configChanged =
     JSON.stringify({ ...next, enabled: previous.enabled }) !== JSON.stringify(previous);
   const existing = servers.get(id);
@@ -659,6 +707,7 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
     previous.transport !== 'stdio' &&
     next.transport !== 'stdio' &&
     (previous.url !== next.url ||
+      JSON.stringify(previous.auth) !== JSON.stringify(next.auth) ||
       JSON.stringify(previous.headers) !== JSON.stringify(next.headers));
   configs[index] = next;
   saveMcpServers(configs);
@@ -666,7 +715,12 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   if (oauthChanged) hostPorts().secrets.remove('mcp-oauth-' + id);
   await syncFromConfigs();
   const entry = findServer(id);
-  if (entry.config.enabled && (configChanged || patch.enabled === true)) await connectServer(entry);
+  const signIn = patch.auth?.type === 'oauth' ? open : undefined;
+  if (
+    entry.config.enabled &&
+    (configChanged || patch.enabled === true || (signIn && !entry.client))
+  )
+    await connectServer(entry, signIn);
   return listMcpServers();
 }
 

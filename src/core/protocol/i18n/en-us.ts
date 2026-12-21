@@ -519,6 +519,11 @@ export const messages: Record<string, string> = {
   'connectors.after_that_re_authorization': 'You will need to authorize again to use this account.',
   'connectors.all': 'All',
   'connectors.application_classification': 'App category',
+  'connectors.auth_header_conflict':
+    'Remove the custom Authorization header or set authentication to None.',
+  'connectors.auth_none': 'None',
+  'connectors.authentication': 'Authentication',
+  'connectors.bearer_token': 'Bearer token',
   'connectors.browse_and_export_design': 'Browse and export designs.',
   'connectors.browse_community_posts_and': 'Browse community posts and comments.',
   'connectors.cancel': 'Cancel',
@@ -588,6 +593,7 @@ export const messages: Record<string, string> = {
   'connectors.header_name': 'Header {value0} name',
   'connectors.header_value': 'Header {value0} value',
   'connectors.http_headers': 'HTTP headers',
+  'connectors.invalid_bearer': 'Enter a valid bearer token.',
   'connectors.issue_access_token': 'Issue access token',
   'connectors.leave_blank_to_leave': 'Leave blank to keep unchanged',
   'connectors.local_command_stdio': 'Local command (stdio)',
@@ -603,12 +609,17 @@ export const messages: Record<string, string> = {
   'connectors.name_cannot_contain_spaces': 'Name cannot contain spaces',
   'connectors.no_matching_app': 'No matching apps.',
   'connectors.not_connected': 'Not connected',
+  'connectors.oauth_client_id': 'Client ID (optional)',
+  'connectors.oauth_scope': 'Scope (optional)',
+  'connectors.oauth_sign_in':
+    'If the service requires authorization, your browser will open when you save.',
   'connectors.of': ' of ',
   'connectors.open_authorization_page': 'Open authorization page',
   'connectors.parameters_one_per_line': 'Parameters (one per line)',
   'connectors.paste_project_api_key': 'Paste the project API Key',
   'connectors.paste_the_oauth_client': 'Paste the OAuth Client ID',
   'connectors.paste_the_oauth_client_2': 'Paste the OAuth Client Secret',
+  'connectors.paste_token': 'Paste your access token',
   'connectors.pipedream_connector': 'Pipedream connector',
   'connectors.pipedream_did_not_find':
     'Pipedream could not find this project. Check the Project ID (HTTP 404).',
@@ -653,6 +664,7 @@ export const messages: Record<string, string> = {
   'connectors.saving': 'Saving…',
   'connectors.schedule_a_meeting_and':
     'Schedule meetings and view recordings and attendee details.',
+  'connectors.scope_placeholder': 'Separate scopes with spaces',
   'connectors.search_apps': 'Search apps',
   'connectors.search_channel_messages_and': 'Search channel messages and send notifications.',
   'connectors.search_pages_documents_and': 'Search pages, documents, and databases.',
@@ -688,7 +700,7 @@ export const messages: Record<string, string> = {
   'connectors.use_sse':
     'For older MCP servers, enter the SSE endpoint URL. Only use this option if the server requires SSE.',
   'connectors.use_streamable_http_connections':
-    'Use a Streamable HTTP connection. If an access token is needed, you can supply an Authorization header.',
+    'Enter the Streamable HTTP endpoint and choose how to authenticate.',
   'connectors.value': 'Value',
   'connectors.verify_and_save': 'Verify and save',
   'connectors.verifying': 'Verifying…',
@@ -1127,7 +1139,7 @@ export const messages: Record<string, string> = {
   'core.the_search_service_configuration':
     'The search service configuration does not exist and may have been deleted',
   'core.the_server_requires_authorization':
-    'The server requires authorization (HTTP 401). Check the request headers.',
+    'The server requires authorization (HTTP 401). Check the authentication method or credentials.',
   'core.the_session_has_no': 'The session has no records that can be branched yet',
   'core.the_upper_limit_after': '(Upper limit after reserving output: {value0})',
   'core.the_working_directory_has':

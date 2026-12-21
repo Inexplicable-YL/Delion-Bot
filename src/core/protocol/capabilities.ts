@@ -24,9 +24,21 @@ export interface SkillView {
 
 export type McpConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
+export const mcpAuthSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('none') }),
+  z.object({ type: z.literal('bearer'), token: z.string().trim().min(1).max(4000).regex(/^\S+$/) }),
+  z.object({
+    type: z.literal('oauth'),
+    clientId: z.string().trim().min(1).max(2000).optional(),
+    scope: z.string().trim().min(1).max(4000).optional(),
+  }),
+]);
+
+export type McpAuth = z.infer<typeof mcpAuthSchema>;
+
 export type McpTransportConfig =
   | { transport: 'stdio'; command: string; args: string[]; env: Record<string, string> }
-  | { transport: 'http' | 'sse'; url: string; headers: Record<string, string> };
+  | { transport: 'http' | 'sse'; url: string; headers: Record<string, string>; auth?: McpAuth };
 
 export type McpServerConfig = { id: string; name: string; enabled: boolean } & McpTransportConfig;
 
@@ -40,12 +52,14 @@ export interface McpServerPatch {
   env?: Record<string, string>;
   url?: string;
   headers?: Record<string, string>;
+  auth?: McpAuth;
 }
 
 export interface McpServerView {
   id: string;
   name: string;
   transport: McpTransportConfig['transport'];
+  auth?: Exclude<McpAuth, { type: 'bearer' }> | { type: 'bearer' };
   enabled: boolean;
   status: McpConnectionStatus;
   toolCount: number | null;

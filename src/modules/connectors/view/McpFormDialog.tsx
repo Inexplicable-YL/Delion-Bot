@@ -6,7 +6,11 @@ import { IconButton } from '../../../ui/IconButton';
 import { Input } from '../../../ui/Input';
 import { Textarea } from '../../../ui/Textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
-import type { McpServerView, McpTransportConfig } from '../../../core/protocol/capabilities';
+import type {
+  McpAuth,
+  McpServerView,
+  McpTransportConfig,
+} from '../../../core/protocol/capabilities';
 import { mcpUpdatePatch, parseMcpForm } from './mcp-logic';
 import { ErrorText } from '../../../ui/Alert';
 import {
@@ -18,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../ui/Dialog';
+import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { Field } from '../../../ui/Field';
 import { capabilitiesClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -59,15 +64,37 @@ export function McpFormDialog({
   const [argsText, setArgsText] = useState('');
   const [envText, setEnvText] = useState('');
   const [url, setUrl] = useState('');
-  const [headers, setHeaders] = useState([{ id: 'first', name: '', value: '' }]);
+  const savedAuth = isEdit ? editing.server.auth : undefined;
+  const [authType, setAuthType] = useState<McpAuth['type']>(savedAuth?.type ?? 'none');
+  const [token, setToken] = useState('');
+  const [clientId, setClientId] = useState(
+    savedAuth?.type === 'oauth' ? (savedAuth.clientId ?? '') : '',
+  );
+  const [scope, setScope] = useState(savedAuth?.type === 'oauth' ? (savedAuth.scope ?? '') : '');
+  const needsToken = transport !== 'stdio' && authType === 'bearer' && savedAuth?.type !== 'bearer';
+  const [headers, setHeaders] = useState<{ id: string; name: string; value: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     if (!window.nisyro || busy) return;
     const parsed = parseMcpForm(
-      { transport, name, command, argsText, envText, url, headers },
-      { isEdit },
+      {
+        transport,
+        name,
+        command,
+        argsText,
+        envText,
+        url,
+        headers,
+        auth:
+          authType === 'oauth'
+            ? { type: authType, clientId, scope }
+            : authType === 'bearer'
+              ? { type: authType, token }
+              : { type: authType },
+      },
+      { isEdit, hasSavedToken: savedAuth?.type === 'bearer' },
     );
     if (!parsed.ok) {
       setError(parsed.error);
@@ -222,10 +249,72 @@ export function McpFormDialog({
                       value={url}
                     />
                   </Field>
-                  <fieldset className="grid min-w-0 gap-2">
+                  <fieldset className="grid min-w-0 gap-4">
                     <legend className="mb-2 text-ui-body">
-                      {i18nT('connectors.http_headers')}
+                      {i18nT('connectors.authentication')}
                     </legend>
+                    <SegmentedControl
+                      aria-label={i18nT('connectors.authentication')}
+                      className="justify-self-start"
+                      options={['none', 'bearer', 'oauth'] as const}
+                      labels={{
+                        none: i18nT('connectors.auth_none'),
+                        bearer: i18nT('connectors.bearer_token'),
+                        oauth: 'OAuth',
+                      }}
+                      value={authType}
+                      onChange={(value) => {
+                        setAuthType(value);
+                        setError(null);
+                      }}
+                    />
+                    {authType === 'bearer' && (
+                      <Field label={i18nT('connectors.bearer_token')} hint={i18nT(secretHint)}>
+                        <Input
+                          type="password"
+                          autoComplete="new-password"
+                          required={needsToken}
+                          placeholder={
+                            needsToken
+                              ? i18nT('connectors.paste_token')
+                              : i18nT('connectors.leave_blank_to_leave')
+                          }
+                          value={token}
+                          onChange={(event) => setToken(event.target.value)}
+                        />
+                      </Field>
+                    )}
+                    {authType === 'oauth' && (
+                      <>
+                        <Field label={i18nT('connectors.oauth_client_id')}>
+                          <Input
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={clientId}
+                            onChange={(event) => setClientId(event.target.value)}
+                          />
+                        </Field>
+                        <Field
+                          label={i18nT('connectors.oauth_scope')}
+                          hint={i18nT('connectors.oauth_sign_in')}
+                        >
+                          <Input
+                            autoComplete="off"
+                            spellCheck={false}
+                            value={scope}
+                            placeholder={i18nT('connectors.scope_placeholder')}
+                            onChange={(event) => setScope(event.target.value)}
+                          />
+                        </Field>
+                      </>
+                    )}
+                  </fieldset>
+                  <fieldset className="grid min-w-0 gap-2">
+                    {headers.length > 0 && (
+                      <legend className="mb-2 text-ui-body">
+                        {i18nT('connectors.http_headers')}
+                      </legend>
+                    )}
                     {headers.map((header, index) => (
                       <div className="flex items-start gap-2" key={header.id}>
                         <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
@@ -260,21 +349,21 @@ export function McpFormDialog({
                             value={header.value}
                           />
                         </div>
-                        {headers.length > 1 && (
-                          <IconButton
-                            aria-label={i18nT('connectors.remove_header', {
-                              value0: index + 1,
-                            })}
-                            onClick={() =>
-                              setHeaders((rows) => rows.filter(({ id }) => id !== header.id))
-                            }
-                          >
-                            <TrashIcon />
-                          </IconButton>
-                        )}
+                        <IconButton
+                          aria-label={i18nT('connectors.remove_header', {
+                            value0: index + 1,
+                          })}
+                          onClick={() =>
+                            setHeaders((rows) => rows.filter(({ id }) => id !== header.id))
+                          }
+                        >
+                          <TrashIcon />
+                        </IconButton>
                       </div>
                     ))}
-                    <p className="text-ui-subhead text-ink-2">{i18nT(secretHint)}</p>
+                    {headers.length > 0 && (
+                      <p className="text-ui-subhead text-ink-2">{i18nT(secretHint)}</p>
+                    )}
                     <Button
                       className="justify-self-start"
                       onClick={() => {
@@ -299,7 +388,10 @@ export function McpFormDialog({
             </Button>
             <Button
               disabled={
-                busy || !name.trim() || (!isEdit && !(transport === 'stdio' ? command : url).trim())
+                busy ||
+                !name.trim() ||
+                (needsToken && !token.trim()) ||
+                (!isEdit && !(transport === 'stdio' ? command : url).trim())
               }
               type="submit"
               variant="accent"
