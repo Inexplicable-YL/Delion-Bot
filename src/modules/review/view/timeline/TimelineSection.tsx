@@ -120,7 +120,7 @@ export function TimelineSection({
             type="button"
           >
             <CollapseChevron className="text-ink-2" open={open} />
-            <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+            <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
               <span className="shrink-0 text-ui-callout text-ink">{title}</span>
               {subtitle && (
                 <span className="min-w-0 truncate text-ui-caption text-ink-2" title={subtitle}>
