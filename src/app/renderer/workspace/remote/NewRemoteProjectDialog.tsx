@@ -37,7 +37,13 @@ import {
 import { forgetRemoteProjects, projectsOfConnection } from './connection-projects';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
-import { Dialog, DialogContent, DialogTitle } from '../../../../ui/Dialog';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../../../../ui/Dialog';
 import { Field } from '../../../../ui/Field';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { t } from '../../../../core/protocol/i18n';
@@ -251,9 +257,12 @@ function NewRemoteProjectPanel({
 
   return (
     <>
-      <DialogTitle>
-        {mode.kind === 'form' ? t('shell.remote_connection') : t('shell.new_remote_project')}
-      </DialogTitle>
+      <DialogHeader>
+        <DialogTitle>
+          {mode.kind === 'form' ? t('shell.remote_connection') : t('shell.new_remote_project')}
+        </DialogTitle>
+        <DialogClose disabled={importing} />
+      </DialogHeader>
 
       {mode.kind === 'form' ? (
         <ConnectionForm

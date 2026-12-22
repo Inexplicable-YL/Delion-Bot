@@ -2270,6 +2270,8 @@ export const messages: Record<string, string> = {
   'remotes.connected': '已连接',
   'remotes.connecting': '正在连接…',
   'remotes.connecting_2': '连接中',
+  'remotes.delete': '删除',
+  'remotes.more_actions': '{value0} 的更多操作',
   'remotes.probe_command_rejected': '服务器拒绝了探测命令',
   'remotes.git_endpoint_hint':
     '此地址可能只支持 Git 操作。请检查主机、SSH 端口和用户名，使用能在远端 Linux 主机上执行命令的账号。',
@@ -2318,6 +2320,9 @@ export const messages: Record<string, string> = {
   'remotes.auth_default': '默认认证',
   'remotes.auth_key': '私钥认证',
   'remotes.auth_password': '密码认证',
+  'remotes.reconnect': '重新连接',
+  'remotes.settings': '设置',
+  'remotes.sign_out': '退出登录',
   'remotes.username': '远程用户名',
   'remotes.username_hint': '远程服务器上的账号，例如 ubuntu',
   'remotes.password': 'SSH 密码',

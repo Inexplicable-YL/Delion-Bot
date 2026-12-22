@@ -173,6 +173,7 @@ export const remotesContract = defineContract(
       input: z.object({ remoteId, taskId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }),
       output: z.void(),
     },
+    disconnect: { input: remoteId, output: z.void() },
     retry: { input: remoteId, output: z.custom<RemoteChannelState>() },
     importProject: {
       input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),

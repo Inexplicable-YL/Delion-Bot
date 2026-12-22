@@ -10,9 +10,11 @@ import { showToast } from '../../../ui/Toast';
 import { Spinner } from '../../../ui/Spinner';
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -81,7 +83,10 @@ export function ConnectionDialog({
       {panel === 'picker' ? (
         <DialogContent className="grid max-h-dialog max-w-lg grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden p-5">
           <div className="grid gap-1">
-            <DialogTitle>{i18nT('remotes.new_connection')}</DialogTitle>
+            <DialogHeader>
+              <DialogTitle>{i18nT('remotes.new_connection')}</DialogTitle>
+              <DialogClose disabled={busy} />
+            </DialogHeader>
             <DialogDescription>{i18nT('remotes.detected_ssh_hosts')}</DialogDescription>
           </div>
           <div className="grid max-h-80 min-h-0 content-start gap-2 overflow-y-auto">
@@ -161,9 +166,12 @@ export function ConnectionDialog({
           aria-describedby={undefined}
           className="grid max-h-dialog max-w-lg grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden p-5"
         >
-          <DialogTitle>
-            {connection ? i18nT('remotes.edit_connection') : i18nT('remotes.new_connection')}
-          </DialogTitle>
+          <DialogHeader>
+            <DialogTitle>
+              {connection ? i18nT('remotes.edit_connection') : i18nT('remotes.new_connection')}
+            </DialogTitle>
+            <DialogClose />
+          </DialogHeader>
           <ConnectionForm
             connection={connection}
             onBack={onClose}

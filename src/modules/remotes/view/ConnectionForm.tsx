@@ -64,7 +64,6 @@ export function ConnectionForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState(false);
-  const [removeError, setRemoveError] = useState<string | null>(null);
 
   const destination = method === 'password' ? `${username.trim()}@${host.trim()}` : host.trim();
   const canReusePassword =
@@ -123,22 +122,6 @@ export function ConnectionForm({
       onSaved(saved);
     } catch (cause) {
       setError(errorMessage(cause));
-    }
-    setBusy(false);
-  };
-
-  const remove = async () => {
-    if (!window.nisyro || !connection || busy) return;
-    setBusy(true);
-    setRemoveError(null);
-    try {
-      await remotesClient.remove(connection.id);
-      await refreshRemoteConnections(queryClient);
-      await onProjectsRemoved?.();
-      setRemoveConfirm(false);
-      if (onRemoved) onRemoved(connection.id);
-    } catch (cause) {
-      setRemoveError(errorMessage(cause));
     }
     setBusy(false);
   };
@@ -264,26 +247,16 @@ export function ConnectionForm({
         )}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
-      {connection && onRemoved && (
-        <ConfirmDialog
-          busy={busy}
-          confirmLabel={i18nT('remotes.confirm_deletion')}
-          description={
-            projects.length
-              ? i18nT('remotes.deleting_the_connection_will', { value0: projects.length })
-              : i18nT('remotes.delete_connection_just_add')
-          }
-          destructive
-          error={removeError}
-          onConfirm={() => void remove()}
-          onOpenChange={(open) => {
-            if (!busy) {
-              setRemoveConfirm(open);
-              setRemoveError(null);
-            }
+      {removeConfirm && connection && onRemoved && (
+        <RemoveConnectionDialog
+          connection={connection}
+          projectCount={projects.length}
+          onProjectsRemoved={onProjectsRemoved}
+          onClose={() => setRemoveConfirm(false)}
+          onRemoved={(id) => {
+            setRemoveConfirm(false);
+            onRemoved(id);
           }}
-          open={removeConfirm}
-          title={i18nT('remotes.delete_connection')}
         />
       )}
       <div className="flex shrink-0 items-center justify-between gap-2 px-1 pb-1">
@@ -319,5 +292,57 @@ export function ConnectionForm({
         </div>
       </div>
     </form>
+  );
+}
+
+export function RemoveConnectionDialog({
+  connection,
+  projectCount,
+  onClose,
+  onRemoved,
+  onProjectsRemoved,
+}: {
+  connection: RemoteConnection;
+  projectCount: number;
+  onClose: () => void;
+  onRemoved: (id: string) => void;
+  onProjectsRemoved?: () => Promise<void> | void;
+}) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await remotesClient.remove(connection.id);
+      await refreshRemoteConnections(queryClient);
+      await onProjectsRemoved?.();
+      onRemoved(connection.id);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    setBusy(false);
+  };
+
+  return (
+    <ConfirmDialog
+      busy={busy}
+      confirmLabel={i18nT('remotes.confirm_deletion')}
+      description={
+        projectCount
+          ? i18nT('remotes.deleting_the_connection_will', { value0: projectCount })
+          : i18nT('remotes.delete_connection_just_add')
+      }
+      destructive
+      error={error}
+      onConfirm={() => void remove()}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+      open
+      title={i18nT('remotes.delete_connection')}
+    />
   );
 }

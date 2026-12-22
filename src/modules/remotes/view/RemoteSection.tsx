@@ -1,13 +1,34 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
 import { useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CloudIcon as Cloud, PlusIcon as Plus } from '@heroicons/react/24/outline';
+import {
+  ArrowPathIcon,
+  ArrowRightStartOnRectangleIcon,
+  CloudIcon as Cloud,
+  Cog6ToothIcon,
+  EllipsisHorizontalIcon,
+  FolderPlusIcon,
+  PlusIcon as Plus,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import type { RemoteConnection } from '../contract';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
+import { IconButton } from '../../../ui/IconButton';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  useAfterMenuClose,
+} from '../../../ui/DropdownMenu';
+import { showToast } from '../../../ui/Toast';
+import { errorMessage } from '../../../core/protocol/contract';
+import { remotesClient } from './client';
 import { remoteAccent } from './remote-color';
 import { ConnectionDialog } from './ConnectionDialog';
-import type { ConnectionProject } from './ConnectionForm';
+import { RemoveConnectionDialog, type ConnectionProject } from './ConnectionForm';
 import { channelDot, remoteConnectionsQuery, useRemoteChannels } from './remote-state';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { SettingRow } from '../../../ui/SettingRow';
@@ -33,7 +54,9 @@ export function RemoteSection({
   const channels = useRemoteChannels();
   const [editing, setEditing] = useState<Editing>(null);
   const [projectFor, setProjectFor] = useState<string | null>(null);
-  const projects = useProjects(editing?.connection?.id);
+  const [removing, setRemoving] = useState<RemoteConnection | null>(null);
+  const projects = useProjects(removing?.id ?? editing?.connection?.id);
+  const menu = useAfterMenuClose();
 
   const newConnection = (
     <Button onClick={() => setEditing({})} size="sm" variant="secondary">
@@ -66,6 +89,8 @@ export function RemoteSection({
             {connections.map((connection) => {
               const channel = channels[connection.host];
               const dot = channelDot(channel);
+              const active = channel && channel.state !== 'unavailable';
+              const more = i18nT('remotes.more_actions', { value0: connection.label });
               const target = `${connection.host}${connection.port === null ? '' : `:${connection.port}`}`;
               return (
                 <SettingRow
@@ -84,7 +109,7 @@ export function RemoteSection({
                   leading={
                     <span
                       aria-hidden="true"
-                      className="grid size-8 shrink-0 place-items-center rounded-card"
+                      className="grid size-8 shrink-0 place-items-center rounded-chip"
                       style={{ background: remoteAccent(connection.id, 'bg') }}
                     >
                       <Cloud
@@ -95,31 +120,64 @@ export function RemoteSection({
                     </span>
                   }
                   settingId={`remote-${connection.id}`}
-                  title={connection.label}
-                >
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <span className="flex items-center gap-1.5 text-ui-subhead text-ink-2">
+                  title={
+                    <span className="flex items-center gap-2">
                       <span
-                        aria-hidden="true"
-                        className={cn('size-1.5 shrink-0 rounded-full', dot.className)}
+                        role="img"
+                        aria-label={dot.label}
+                        title={dot.label}
+                        className={cn('size-2 shrink-0 rounded-full', dot.className)}
                       />
-                      {dot.label}
+                      <span className="truncate" title={connection.label}>
+                        {connection.label}
+                      </span>
                     </span>
-                    <Button
+                  }
+                >
+                  <div className="flex items-center gap-2">
+                    <IconButton
+                      aria-label={i18nT('remotes.new_project')}
+                      title={i18nT('remotes.new_project')}
                       onClick={() => setProjectFor(connection.id)}
-                      size="sm"
-                      variant="secondary"
                     >
-                      {i18nT('remotes.new_project')}
-                    </Button>
-                    <Button
-                      className="text-ink-2 hover:text-ink"
-                      onClick={() => setEditing({ connection })}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      {i18nT('remotes.edit')}
-                    </Button>
+                      <FolderPlusIcon />
+                    </IconButton>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton aria-label={more} title={more}>
+                          <EllipsisHorizontalIcon />
+                        </IconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
+                        <DropdownMenuItem
+                          onSelect={() => menu.defer(() => setEditing({ connection }))}
+                        >
+                          <Cog6ToothIcon />
+                          {i18nT('remotes.settings')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            const request = active
+                              ? remotesClient.disconnect(connection.id)
+                              : remotesClient.retry(connection.id);
+                            void request.catch((cause: unknown) => {
+                              showToast({ variant: 'error', title: errorMessage(cause) });
+                            });
+                          }}
+                        >
+                          {active ? <ArrowRightStartOnRectangleIcon /> : <ArrowPathIcon />}
+                          {i18nT(active ? 'remotes.sign_out' : 'remotes.reconnect')}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => menu.defer(() => setRemoving(connection))}
+                        >
+                          <TrashIcon />
+                          {i18nT('remotes.delete')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </SettingRow>
               );
@@ -134,6 +192,15 @@ export function RemoteSection({
           onClose={() => setEditing(null)}
           onProjectsRemoved={onProjectsRemoved}
           projects={projects}
+        />
+      )}
+      {removing && (
+        <RemoveConnectionDialog
+          connection={removing}
+          projectCount={projects.length}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => setRemoving(null)}
+          onProjectsRemoved={onProjectsRemoved}
         />
       )}
       <NewProjectDialog

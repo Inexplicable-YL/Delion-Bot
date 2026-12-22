@@ -2516,6 +2516,8 @@ export const messages: Record<string, string> = {
   'remotes.connected': 'Connected',
   'remotes.connecting': 'Connecting…',
   'remotes.connecting_2': 'Connecting',
+  'remotes.delete': 'Delete',
+  'remotes.more_actions': 'More actions for {value0}',
   'remotes.probe_command_rejected': 'The server rejected the setup command',
   'remotes.git_endpoint_hint':
     'This address may only support Git operations. Check the host, SSH port and username. Use an account that can run commands on the remote Linux host.',
@@ -2567,6 +2569,9 @@ export const messages: Record<string, string> = {
   'remotes.auth_default': 'Default',
   'remotes.auth_key': 'Private key',
   'remotes.auth_password': 'Password',
+  'remotes.reconnect': 'Reconnect',
+  'remotes.settings': 'Settings',
+  'remotes.sign_out': 'Sign out',
   'remotes.username': 'Remote username',
   'remotes.username_hint': 'Account on the server, e.g. ubuntu',
   'remotes.password': 'SSH password',

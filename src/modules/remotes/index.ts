@@ -1,6 +1,12 @@
 import { posix } from 'node:path';
 import { defineModule } from '../../app/module';
-import { helperSession, helperStates, onHelperState, retryHelper } from '../../core/remote/helper';
+import {
+  closeHelper,
+  helperSession,
+  helperStates,
+  onHelperState,
+  retryHelper,
+} from '../../core/remote/helper';
 import { onRemoteChange } from '../../core/remote/events';
 import { emit } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -31,7 +37,12 @@ import {
   uploadRemote,
   watchRemote,
 } from './main/project-files';
-import { closeRemotePort, openRemotePort, remotePortsState } from './main/ports';
+import {
+  closeTargetPortTunnels,
+  closeRemotePort,
+  openRemotePort,
+  remotePortsState,
+} from './main/ports';
 
 export { registerRemoteProjectCleanup } from './main/api';
 export { remoteById, remoteJoin, targetOf, withinRemoteRoot } from './main/api';
@@ -70,6 +81,11 @@ export const remotesModule = defineModule({
     helperStates,
     tasks: (id) => helperSession(targetById(id)).listTasks(),
     cancelTask: ({ remoteId, taskId }) => helperSession(targetById(remoteId)).cancelTask(taskId),
+    disconnect: (id) => {
+      const target = targetById(id);
+      closeTargetPortTunnels(target);
+      closeHelper(target);
+    },
     retry: (id) => retryHelper(targetById(id)),
     importProject: ({ remoteId, path, name }) => importRemoteProject(remoteId, path, name),
     listDirectory: ({ projectId, path }) => listRemote(projectId, path),

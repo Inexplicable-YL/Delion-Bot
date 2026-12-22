@@ -44,6 +44,12 @@ export function closeRemotePort(target: RemoteTarget, remotePort: number): void 
   entry.tunnel.close();
 }
 
+export function closeTargetPortTunnels(target: RemoteTarget): void {
+  const prefix = `${targetKey(target)}#`;
+  for (const entry of tunnels.values())
+    if (entry.key.startsWith(prefix)) closeRemotePort(target, entry.remotePort);
+}
+
 export function closeAllPortTunnels(): void {
   for (const entry of tunnels.values()) entry.tunnel.close();
   tunnels.clear();
