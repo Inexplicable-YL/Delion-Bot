@@ -1,17 +1,12 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { cn } from './cn';
 
 export function ToggleChip({
   pressed,
-  onClick,
   className,
   children,
-}: {
-  pressed: boolean;
-  onClick: () => void;
-  className?: string;
-  children: ReactNode;
-}) {
+  ...props
+}: ComponentProps<'button'> & { pressed: boolean }) {
   return (
     <button
       type="button"
@@ -21,7 +16,7 @@ export function ToggleChip({
         pressed ? 'border-transparent bg-selected text-ink' : 'text-ink-2 hover:bg-hover-strong',
         className,
       )}
-      onClick={onClick}
+      {...props}
     >
       {children}
     </button>

@@ -8,6 +8,7 @@ import {
   personalization,
   savePersonalization,
 } from '../../core/agent/prompt/instruction';
+import { hookHistory, hookSettings } from '../../core/agent/hooks/runner';
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -67,6 +68,13 @@ export const settingsModule = defineModule({
         .catch((error: unknown) => console.error(i18nT('settings.failed_to_clear_network'), error));
   },
   ipc: implement(settingsContract, {
+    hooks: hookSettings,
+    setHooks: (settings) => {
+      writeSetting('agent-hooks', JSON.stringify(settings));
+      return settings;
+    },
+    hookHistory,
+    clearHookHistory: () => writeSetting('agent-hook-history', '[]'),
     locale: savedLocale,
     setLocale: (next) => {
       writeSetting('locale', next);

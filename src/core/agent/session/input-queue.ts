@@ -18,8 +18,11 @@ export async function steerRun(
 ) {
   addPendingInput(id, { id: inputId, input });
   try {
-    const { prompt, images } = composePrompt(input, row(id), run.id, inputId);
-    await entry.session.steer(prompt, images.length ? images : undefined);
+    const { prompt, images, userText } = composePrompt(input, row(id), run.id, inputId);
+    const context = await entry.hooks?.submit(userText, 'steer');
+    if (entry.run !== run || run.cancelled || run.finishing)
+      throw new Error(i18nT('core.please_wait_for_the'));
+    await entry.session.steer(prompt + (context ?? ''), images.length ? images : undefined);
     run.steers.push({ prompt, input, inputId });
   } catch (error) {
     removePendingInput(id, inputId);

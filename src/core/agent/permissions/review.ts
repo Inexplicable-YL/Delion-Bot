@@ -62,6 +62,24 @@ export async function authorize(
 ): Promise<Approval> {
   const { session, signal, grant } = request;
   if (signal.aborted) return { approved: false, reason: 'cancelled' };
+  const hooks = live.get(session)?.hooks;
+  if (hooks) {
+    const { signal: _, session: _owner, grant: _ignored, ...input } = request;
+    const verdict = await hooks.emit(
+      'PermissionRequest',
+      {
+        tool_name:
+          request.kind === 'command'
+            ? 'bash'
+            : request.kind === 'file'
+              ? request.action
+              : request.title,
+        tool_input: input,
+      },
+      signal,
+    );
+    if (verdict.block) return { approved: false, reason: 'rejected', note: verdict.block };
+  }
   if (grant && hasGrant(row(session), grant)) {
     recordPermission('grant');
     return { approved: true };

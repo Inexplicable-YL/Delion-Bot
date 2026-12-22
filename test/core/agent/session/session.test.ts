@@ -1392,3 +1392,34 @@ it.each(['approval', 'auto-approval', 'full'] as const)(
     ).rejects.toThrow('No such background task');
   },
 );
+it('rejects a blocked user submission before dispatching the prompt or generating a title', async () => {
+  state.configured = true;
+  const id = (await newSession(null)).sessionId!;
+  state.db!.prepare("INSERT INTO workspace_settings VALUES ('agent-hooks',?)").run(
+    JSON.stringify({
+      enabled: true,
+      rules: [
+        {
+          id: crypto.randomUUID(),
+          name: 'check',
+          enabled: true,
+          event: 'UserPromptSubmit',
+          matcher: '',
+          condition: 'private*',
+          directory: '',
+          action: 'block',
+          value: 'blocked',
+          shell: 'native',
+          args: [],
+          timeout: 5,
+          onError: 'block',
+        },
+      ],
+    }),
+  );
+  await expect(
+    askSession(id, { text: 'private draft', attachments: [], comments: [], context: [] }),
+  ).rejects.toThrow('blocked');
+  expect(state.prompts).toHaveLength(0);
+  expect(summarizeSessionTitle).not.toHaveBeenCalled();
+});

@@ -158,6 +158,8 @@ Open Automated tasks → New task. Here’s how to set up a weekday documentatio
 
 The scheduler runs locally. **Keep the app running and the computer awake at the scheduled time.** When plugged in, you can enable Stay awake under General. Successful delivery means the request reached the chat. A tool that needs approval will still wait for you.
 
+**Run a rule when an event occurs.** In [Settings → Plug-in → Hooks](docs/hooks.md), choose all local sessions, general chats, or one project. For example, you can require approval before the agent runs `git push` in a specific project. Imported rules start disabled. Review commands before enabling them: they run with your operating system permissions.
+
 ### Remote projects over SSH
 
 Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.

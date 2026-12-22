@@ -16,6 +16,8 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
   return { api, bridge, invoke };
 });
+import { HooksSection } from '../../../../src/modules/settings/view/agent/HooksSection';
+import { importHookRules } from '../../../../src/modules/settings/view/hook-import';
 import { LlmSection } from '../../../../src/modules/settings/view/agent/LlmSection';
 import { GeneralSection } from '../../../../src/modules/settings/view/GeneralSection';
 import { SettingsNav } from '../../../../src/modules/settings/view/SettingsNav';
@@ -72,6 +74,47 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   expect(toggle.getAttribute('aria-checked')).toBe('true');
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(1, true);
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(2, true);
+});
+
+it('reviews a disabled command before enabling it and only toggles the selected rule', async () => {
+  const command = importHookRules(
+    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo review' }] }] } }),
+    false,
+  )[0]!;
+  const notice = {
+    ...command,
+    id: crypto.randomUUID(),
+    name: 'notice',
+    action: 'notice' as const,
+    enabled: true,
+  };
+  const chat = { ...notice, id: crypto.randomUUID(), scope: 'chat' as const };
+  const settings = { enabled: true, rules: [command, notice, chat] };
+  const save = vi.fn((input: unknown) => input);
+  api['settings:setHooks'] = save;
+  vi.stubGlobal('nisyro', { bridge });
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(['settings', 'hooks'], settings);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <HooksSection />
+      </QueryClientProvider>,
+    ),
+  );
+  const switches = container.querySelectorAll<HTMLButtonElement>('[role="switch"]');
+  await act(async () => switches[0]!.click());
+  expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(save).not.toHaveBeenCalled();
+  expect(switches[0]!.getAttribute('aria-checked')).toBe('false');
+  await act(async () => switches[1]!.click());
+  expect(save).toHaveBeenCalledWith({
+    enabled: true,
+    rules: [command, { ...notice, enabled: false }, chat],
+  });
 });
 
 function button(text: string): HTMLButtonElement {

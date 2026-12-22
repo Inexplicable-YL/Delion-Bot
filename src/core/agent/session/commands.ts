@@ -205,7 +205,10 @@ export async function deleteSession(id: string) {
   const entry = live.get(id);
   if (entry) {
     const done = entry.run?.done;
-    if (entry.run) entry.run.cancelled = true;
+    if (entry.run) {
+      entry.run.cancelled = true;
+      entry.hooks?.cancel();
+    }
     await entry.session.abort();
     await done;
     disposeLive(id, entry);
