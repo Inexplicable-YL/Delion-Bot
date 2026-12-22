@@ -439,14 +439,11 @@ function HookEditor({
         {command && <p className="mt-3 text-ui-subhead text-ink-2">{label('trust')}</p>}
         {error ? (
           <ErrorText>{errorMessage(error)}</ErrorText>
-        ) : missingProject ? (
-          <ErrorText>
-            {label(
-              draft.projectId ? 'project_missing' : projects.size ? 'pick_project' : 'no_projects',
-            )}
-          </ErrorText>
         ) : (
-          !parsed.success && draft.name && draft.value && <ErrorText>{label('invalid')}</ErrorText>
+          !missingProject &&
+          !parsed.success &&
+          draft.name &&
+          draft.value && <ErrorText>{label('invalid')}</ErrorText>
         )}
         <DialogFooter className="items-center">
           <div
@@ -462,9 +459,13 @@ function HookEditor({
                     <ToggleChip
                       pressed={draft.scope === scope}
                       className="inline-flex min-w-0 items-center gap-1"
-                      title={project?.path ?? label('pick_project')}
+                      title={
+                        project?.path ?? label(draft.projectId ? 'project_missing' : 'pick_project')
+                      }
                     >
-                      <span className="max-w-28 truncate">{project?.name ?? label(scope)}</span>
+                      <span className="max-w-28 truncate">
+                        {project?.name ?? label(missingProject ? 'pick_project' : scope)}
+                      </span>
                       <ChevronDownIcon aria-hidden className="size-3.5 shrink-0" />
                     </ToggleChip>
                   </DropdownMenuTrigger>

@@ -3246,7 +3246,7 @@ export const messages: Record<string, string> = {
   'settings.hook_global': '全局',
   'settings.hook_chat': '随聊',
   'settings.hook_project': '项目',
-  'settings.hook_pick_project': '选择本地项目',
+  'settings.hook_pick_project': '选择项目...',
   'settings.hook_no_projects': '暂无本地项目',
   'settings.hook_project_missing': '原项目不可用，请重新选择',
   'settings.hook_filters': '高级设置',

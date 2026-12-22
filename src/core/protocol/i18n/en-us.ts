@@ -3562,7 +3562,7 @@ export const messages: Record<string, string> = {
   'settings.hook_global': 'Global',
   'settings.hook_chat': 'General chats',
   'settings.hook_project': 'Project',
-  'settings.hook_pick_project': 'Select a local project',
+  'settings.hook_pick_project': 'Select a project...',
   'settings.hook_no_projects': 'No local projects',
   'settings.hook_project_missing': 'Project unavailable. Select another project.',
   'settings.hook_filters': 'Advanced settings',
