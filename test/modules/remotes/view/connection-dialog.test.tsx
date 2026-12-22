@@ -6,15 +6,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => {
   const procedures = new Map<string, (input: unknown) => Promise<unknown>>();
-  window.nisyro = {
+  const nisyro = {
     platform: 'win32',
     bridge: {
       invoke: async (channel: string, input: unknown) =>
         procedures.get(channel)?.(input) ?? Promise.resolve(undefined),
       subscribe: () => () => {},
     },
-  } as unknown as NonNullable<typeof window.nisyro>;
-  return { procedures };
+  };
+  vi.stubGlobal('nisyro', nisyro);
+  return { procedures, nisyro };
 });
 
 import { ConnectionDialog } from '../../../../src/modules/remotes/view/ConnectionDialog';
@@ -37,6 +38,7 @@ function button(text: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('nisyro', bridge.nisyro);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
