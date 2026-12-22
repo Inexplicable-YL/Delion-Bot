@@ -1,4 +1,7 @@
 import { t as i18nT } from '../protocol/i18n';
+import { validateToolArguments } from '@earendil-works/pi-ai';
+import type { SessionHooks } from './hooks/runner';
+import { requestApproval } from '../ports';
 import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
@@ -83,6 +86,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  hooks?: SessionHooks;
   requestView?: RequestView;
   auditSessionId?: string;
   meter?: RequestMeter;
@@ -347,11 +351,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           () => (input.retryAfterLimit?.() ?? defaultSessionPreferences.retryAfterLimit) * 1000,
         );
         guardRunaway(api, (toolName) => input.onRunaway?.(toolName));
-        const { beforeTool, afterTool } = input;
+        const { beforeTool, afterTool, hooks } = input;
+        const toolContexts = new Map<string, string>();
+        api.on('agent_end', () => toolContexts.clear());
         const readFiles = new Set<string>();
         const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
         let pendingCheckpoint = '';
-        api.on('session_compact', ({ fromExtension }) => {
+        api.on('session_compact', async ({ fromExtension, reason, compactionEntry }) => {
           if (!fromExtension && pendingCheckpoint)
             sessionManager.appendCustomMessageEntry('nisyro-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
@@ -359,6 +365,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           refreshScripts = true;
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
+          await hooks?.emit('PostCompact', { trigger: reason, summary: compactionEntry.summary });
+        });
+        api.on('session_compact_failed', async ({ reason, errorMessage }) => {
+          await hooks?.emit('CompactFailed', { trigger: reason, error: errorMessage });
         });
         api.on('before_agent_start', async ({ systemPromptOptions }, context) => {
           if (scopedResources) {
@@ -372,12 +382,17 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           refreshScripts = true;
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());
+          const content = hooks?.takeContext();
+          if (content)
+            return { message: { customType: 'nisyro-hook-context', display: false, content } };
         });
         api.on('session_tree', () => {
           segments.clear();
           readFiles.clear();
         });
         api.on('session_before_compact', async (event) => {
+          const verdict = await hooks?.emit('PreCompact', { trigger: event.reason }, event.signal);
+          if (verdict?.block) return { cancel: true };
           pendingCheckpoint = '';
           const plan = await planCompaction(
             event.reason === 'threshold' && input.preferLocalCompaction?.()
@@ -411,6 +426,47 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
                 : `${toolName} did not run. Use run_code with return await tools[${JSON.stringify(toolName)}](args).`,
             };
           }
+          if (hooks) {
+            const verdict = await hooks.emit(
+              'PreToolUse',
+              { tool_name: toolName, tool_input: args, tool_use_id: toolCallId },
+              hooks.signal,
+            );
+            if (verdict.block) {
+              audit?.deny(toolCallId);
+              return { block: true, reason: verdict.block, terminate: verdict.halt };
+            }
+            if (verdict.input) {
+              const definition = api.getAllTools().find((tool) => tool.name === toolName);
+              if (!definition) return { block: true, reason: `Unknown tool: ${toolName}` };
+              const updated = validateToolArguments(definition, {
+                type: 'toolCall',
+                name: toolName,
+                id: toolCallId,
+                arguments: verdict.input,
+              }) as Record<string, unknown>;
+              for (const key of Object.keys(args)) Reflect.deleteProperty(args, key);
+              for (const [key, value] of Object.entries(updated))
+                Object.defineProperty(args, key, {
+                  value,
+                  enumerable: true,
+                  configurable: true,
+                  writable: true,
+                });
+            }
+            if (verdict.ask) {
+              const approval = await requestApproval({
+                kind: 'tool',
+                session: hooks.parentId ?? hooks.sessionId,
+                signal: hooks.signal,
+                title: toolName,
+                reason: verdict.ask,
+                fields: [{ label: toolName, value: JSON.stringify(args) }],
+              });
+              if (!approval.approved) return { block: true, reason: approval.note || verdict.ask };
+            }
+            if (verdict.context) toolContexts.set(toolCallId, verdict.context);
+          }
           if (toolName === 'edit' && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key === null || !readFiles.has(key))
@@ -429,7 +485,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           const reason = await beforeTool?.({ toolName, toolCallId, input: args });
           return reason ? { block: true, reason } : undefined;
         });
-        api.on('tool_result', async ({ toolName, toolCallId, input: args, isError }) => {
+        api.on('tool_result', async ({ toolName, toolCallId, input: args, isError, content }) => {
           pendingCalls.delete(toolCallId);
           if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
           if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
@@ -437,6 +493,27 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             if (key !== null) readFiles.add(key);
           }
           await afterTool?.(toolCallId);
+          if (!hooks) return;
+          const previous = toolContexts.get(toolCallId);
+          toolContexts.delete(toolCallId);
+          const verdict = await hooks.emit(
+            isError ? 'PostToolUseFailure' : 'PostToolUse',
+            {
+              tool_name: toolName,
+              tool_input: args,
+              tool_use_id: toolCallId,
+              tool_response: content.filter((block) => block.type === 'text'),
+            },
+            hooks.signal,
+          );
+          if (!previous && !verdict.context && verdict.result === undefined) return;
+          const result =
+            verdict.result === undefined
+              ? [...content]
+              : [{ type: 'text' as const, text: verdict.result }];
+          for (const text of [previous, verdict.context])
+            if (text) result.push({ type: 'text', text });
+          return { content: result };
         });
       },
     ],

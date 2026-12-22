@@ -9,6 +9,7 @@ import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
 import { PrivacySection } from './PrivacySection';
+import { HooksSection } from './agent/HooksSection';
 import { SkillsSection } from './agent/SkillsSection';
 import { StorageSection } from './StorageSection';
 import { TermsSection } from './TermsSection';
@@ -118,6 +119,7 @@ export function SettingsView({
             {section === 'capabilities' && <CapabilitiesSection />}
             {section === 'commands' && <CommandsSection />}
             {section === 'skills' && <SkillsSection />}
+            {section === 'hooks' && <HooksSection />}
             {section === 'review' && <CodeReviewSection />}
             {section === 'about' && <AboutSection />}
             {section === 'privacy' && <PrivacySection />}

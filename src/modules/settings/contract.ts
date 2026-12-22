@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hookRunSchema, hookSettingsSchema } from '../../core/protocol/hook-preferences';
 import { defineContract } from '../../core/protocol/contract';
 import {
   personalizationSchema,
@@ -37,6 +38,7 @@ export type SettingsSectionId =
   | 'capabilities'
   | 'commands'
   | 'skills'
+  | 'hooks'
   | 'mcp'
   | 'workspace'
   | 'review'
@@ -57,6 +59,7 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   capabilities: 'settings.built_in_capabilities',
   commands: 'settings.personalization',
   skills: 'settings.skills',
+  hooks: 'settings.hooks',
   mcp: 'MCP',
   workspace: 'settings.workspace',
   review: 'settings.code_review',
@@ -128,6 +131,10 @@ export const keybindingOverridesSchema = z.record(
 export const settingsContract = defineContract('settings', {
   locale: { input: z.undefined(), output: localeSchema },
   setLocale: { input: localeSchema, output: localeSchema },
+  hooks: { input: z.undefined(), output: hookSettingsSchema },
+  setHooks: { input: hookSettingsSchema, output: hookSettingsSchema },
+  hookHistory: { input: z.undefined(), output: z.array(hookRunSchema) },
+  clearHookHistory: { input: z.undefined(), output: z.void() },
   personalization: { input: z.undefined(), output: personalizationSchema },
   setPersonalization: { input: personalizationSchema.partial(), output: personalizationSchema },
   appearance: { input: z.undefined(), output: appearanceSchema },

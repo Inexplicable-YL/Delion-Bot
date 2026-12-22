@@ -1,4 +1,5 @@
 import { t as i18nT } from '../../protocol/i18n';
+import { SessionHooks } from '../hooks/runner';
 import { modelError } from '../stream/stream-failure';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -225,7 +226,16 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const { permissions } = options;
   signal.throwIfAborted();
   const requestView = options.requestView ?? {};
+  const hooks = remote
+    ? undefined
+    : new SessionHooks(id, cwd, meta.parent_id, () => ({
+        model: live.get(id)?.session.model?.id ?? selection.model,
+        permission_mode: readPermissionMode(id),
+        transcript_path: live.get(id)?.session.sessionFile ?? null,
+        project_id: meta.project_id,
+      }));
   const session = await openPiSession({
+    hooks,
     auditSessionId: id,
     meter: goalMeter(id, meta.parent_id),
     preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
@@ -306,6 +316,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
+    hooks,
     requestView,
     goal: restoredGoal(session.sessionManager),
     session,
@@ -383,6 +394,7 @@ export function disposeLive(id: string, entry: Live): void {
   void disposeSessionTasks(id).catch((error: unknown) =>
     console.error(i18nT('core.failed_to_recycle_session'), error),
   );
+  void entry.hooks?.end()?.catch((error: unknown) => console.error(error));
   entry.unsubscribe();
   live.delete(id);
   liveProjection.delete(id);
@@ -404,17 +416,22 @@ async function drainSessions(timeoutMs: number) {
   const openings = [...openingSessions.values()];
   for (const { cancel } of openings) cancel.abort();
   const entries = [...live];
-  const running = entries.flatMap(([, entry]) => (entry.run ? [entry.run] : []));
   for (const [, entry] of entries) {
     clearTimeout(entry.questionTimer);
     if (!entry.run && !entry.session.isCompacting) continue;
-    if (entry.run) entry.run.cancelled = true;
+    if (entry.run) {
+      entry.run.cancelled = true;
+      entry.hooks?.cancel();
+    }
     if (entry.session.isCompacting) entry.session.abortCompaction();
     void entry.session.abort();
   }
   const settled = Promise.allSettled([
     stopAllTasks(),
-    ...running.map((run) => run.done),
+    ...entries.map(async ([, entry]) => {
+      await entry.run?.done;
+      await entry.hooks?.end();
+    }),
     ...openings.map(({ opening, cancel }) =>
       opening.catch((error: unknown) => {
         if (error !== cancel.signal.reason) throw error;
@@ -503,11 +520,13 @@ export async function runSubagent(
           }
         };
       try {
-        status = await runTurn(id, entry, turnId, [], () =>
-          entry.session.prompt(
-            `${encodeMeta({ turnId, body, inputIds: pending.map(([sourceId]) => sourceId) })}${instruction}${body}`,
-          ),
-        );
+        status = await runTurn(id, entry, turnId, [], async () => {
+          const result = await entry.hooks?.submit(body, 'subagent');
+          if (entry.run?.cancelled) return;
+          await entry.session.prompt(
+            `${encodeMeta({ turnId, body, inputIds: pending.map(([sourceId]) => sourceId) })}${instruction}${body}${result ?? ''}`,
+          );
+        });
       } finally {
         if (inbox) inbox.steering = false;
       }
@@ -546,6 +565,7 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
   clearTimeout(entry?.questionTimer);
   const draft = withdrawQueued(id);
+  entry?.hooks?.cancel();
   if (entry?.run) {
     entry.run.cancelled = true;
     const { stopCommands, stopSubagents } = sessionPreferences();
@@ -562,7 +582,10 @@ export function stopArchivedRun(id: string): void {
   const entry = live.get(id);
   if (!entry) return;
   clearTimeout(entry.questionTimer);
-  if (entry.run) entry.run.cancelled = true;
+  if (entry.run) {
+    entry.run.cancelled = true;
+    entry.hooks?.cancel();
+  }
   entry.session.abortCompaction();
   void entry.session.abort();
 }
@@ -726,6 +749,16 @@ export async function askSession(
     input.replaceLastUser ? undefined : unfinishedTurn(entry),
     inputId,
   );
+  let context = '';
+  if (entry.hooks?.handlesInput()) {
+    await entry.hooks.begin(
+      turnId,
+      entry.session.messages.some((message) => message.role === 'user'),
+    );
+    context = await entry.hooks.submit(userText, delivery ? 'schedule' : 'direct');
+    delivery?.signal.throwIfAborted();
+    if (entry.run || live.get(id) !== entry) throw new Error(i18nT('core.please_wait_for_the'));
+  }
   if (input.replaceLastUser) {
     const branch = entry.session.sessionManager.getBranch();
     const lastUser = [...branch]
@@ -810,7 +843,8 @@ export async function askSession(
         }
       });
       try {
-        await entry.session.prompt(prompt, images.length ? { images } : undefined);
+        if (entry.run?.cancelled) return;
+        await entry.session.prompt(prompt + context, images.length ? { images } : undefined);
         if (receiptError) throw receiptError;
       } finally {
         unsubscribe();
@@ -969,6 +1003,10 @@ async function runTurn(
           captureError = error instanceof Error ? error.message : String(error);
         },
       );
+    await entry.hooks?.begin(
+      turnId,
+      entry.session.messages.some((message) => message.role === 'user'),
+    );
     if (autoCompact && model && !run.cancelled) await compactAboveSessionThreshold(entry, window);
     if (run.cancelled) status = 'stopped';
     else await start();
@@ -1001,6 +1039,38 @@ async function runTurn(
         },
         { triggerTurn: true },
       );
+    for (
+      let round = 0;
+      entry.hooks && !run.cancelled && !run.runaway && !run.goalLimited;
+      round++
+    ) {
+      const reply = latest();
+      if (
+        reply?.role !== 'assistant' ||
+        reply.stopReason !== 'stop' ||
+        emptyReply(reply) ||
+        reply.content.some((block) => block.type === 'toolCall')
+      )
+        break;
+      const verdict = await entry.hooks.emit(
+        child ? 'SubagentStop' : 'Stop',
+        {
+          last_assistant_message: textOf(reply.content.filter((block) => block.type === 'text')),
+          stop_hook_active: round > 0,
+        },
+        entry.hooks.signal,
+      );
+      if (!verdict.followUp || round >= 2 || run.cancelled) break;
+      await entry.session.sendCustomMessage(
+        {
+          customType: 'nisyro-hook-follow-up',
+          display: false,
+          content: verdict.followUp.slice(0, 8192),
+          details: { turnId },
+        },
+        { triggerTurn: true },
+      );
+    }
     const last = latest();
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
@@ -1037,10 +1107,16 @@ async function runTurn(
       }
     }
   } catch (error) {
-    status = 'failed';
+    status = run.cancelled ? 'stopped' : 'failed';
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
+    if (status !== 'completed' && entry.hooks) {
+      run.finishing = true;
+      await entry.hooks
+        .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', { status, error: failure })
+        .catch((error: unknown) => console.error(error));
+    }
     reconcilePendingInputs(id);
     settleTurn(
       id,

@@ -15,8 +15,10 @@ import type { ReplyStream } from './stream';
 import { resolveModel } from '../model/model-runtime';
 import { modelChoice, requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
+import type { SessionHooks } from '../hooks/runner';
 
 export interface Live {
+  hooks?: SessionHooks;
   requestView?: RequestView;
   questionTimer?: NodeJS.Timeout;
   goal?: Goal;
