@@ -74,22 +74,15 @@ export function RemoteSection({
             return (
               <SettingRow
                 description={
-                  <>
-                    <span className="block truncate" title={target}>
-                      {target} ·{' '}
-                      {connection.keyPath ??
-                        i18nT(
-                          connection.rememberPassword === undefined
-                            ? 'remotes.ssh_default'
-                            : 'remotes.auth_password',
-                        )}
-                    </span>
-                    {channel?.state === 'unavailable' && (
-                      <span className="block wrap-anywhere text-danger" role="alert">
-                        {channel.reason}
-                      </span>
-                    )}
-                  </>
+                  <span className="block truncate" title={target}>
+                    {target} ·{' '}
+                    {connection.keyPath ??
+                      i18nT(
+                        connection.rememberPassword === undefined
+                          ? 'remotes.ssh_default'
+                          : 'remotes.auth_password',
+                      )}
+                  </span>
                 }
                 key={connection.id}
                 leading={

@@ -44,7 +44,6 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  bridge.procedures.set('remotes:remove', async () => undefined);
 });
 
 afterEach(async () => {
@@ -54,29 +53,40 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('连接名下没有已知项目时也刷新并清理工作区', async () => {
-  const onProjectsRemoved = vi.fn(async () => {});
-  const onRemoved = vi.fn();
-  await act(async () =>
-    root.render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ConnectionForm
-          connection={connection}
-          onBack={() => {}}
-          onOpenProject={() => {}}
-          onProjectsRemoved={onProjectsRemoved}
-          onRemoved={onRemoved}
-          onSaved={() => {}}
-          projects={[]}
-        />
-      </QueryClientProvider>,
-    ),
-  );
-  await act(async () => button('删除连接').click());
-  await act(async () => button('确认删除').click());
-  expect(onProjectsRemoved).toHaveBeenCalledTimes(1);
-  expect(onRemoved).toHaveBeenCalledWith('c1');
-});
+it.each([{ projects: [] }, { projects: [{ id: 'p1', name: 'demo' }] }])(
+  'requires confirmation before removing a connection with $projects',
+  async ({ projects }) => {
+    const remove = vi.fn(async () => undefined);
+    bridge.procedures.set('remotes:remove', remove);
+    const onProjectsRemoved = vi.fn(async () => {});
+    const onRemoved = vi.fn();
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ConnectionForm
+            connection={connection}
+            onBack={() => {}}
+            onOpenProject={() => {}}
+            onProjectsRemoved={onProjectsRemoved}
+            onRemoved={onRemoved}
+            onSaved={() => {}}
+            projects={projects}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+    await act(async () => button('删除连接').click());
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog).not.toBeNull();
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button')!.click());
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => button('删除连接').click());
+    await act(async () => button('确认删除').click());
+    expect(remove).toHaveBeenCalledExactlyOnceWith(connection.id);
+    expect(onProjectsRemoved).toHaveBeenCalledTimes(1);
+    expect(onRemoved).toHaveBeenCalledWith('c1');
+  },
+);
 
 it('submits only the selected authentication fields when switching from a key to a password', async () => {
   const save = vi.fn(async () => connection);

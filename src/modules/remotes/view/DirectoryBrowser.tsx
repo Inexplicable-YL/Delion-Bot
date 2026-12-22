@@ -9,7 +9,8 @@ import {
   HomeIcon as House,
 } from '@heroicons/react/24/outline';
 import { Card } from '../../../ui/Card';
-import { Checkbox } from '../../../ui/Checkbox';
+import { Button } from '../../../ui/Button';
+import { Switch } from '../../../ui/Switch';
 import { Input } from '../../../ui/Input';
 import { SearchInput } from '../../../ui/SearchInput';
 import { Skeleton } from '../../../ui/Skeleton';
@@ -152,12 +153,11 @@ export function DirectoryBrowser({
   };
 
   return (
-    <Card className="grid min-h-0 grid-cols-1 grid-rows-[auto_auto_1fr_auto]">
-      <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
+    <Card className="grid min-h-0 grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto]">
+      <div className="flex items-center gap-1.5 border-b border-line px-2 py-0.5">
         <IconButton
           size="sm"
           aria-label={i18nT('remotes.home_directory')}
-
           disabled={!home}
           onClick={() => home && onNavigate(home)}
           title={i18nT('remotes.home_directory')}
@@ -168,7 +168,7 @@ export function DirectoryBrowser({
           <Input
             aria-label={i18nT('remotes.remote_path')}
             autoFocus
-            className="h-7 font-mono text-ui-subhead"
+            className="min-w-0 flex-1"
             onBlur={() => setEditing(false)}
             onChange={(event) => edit({ typed: event.target.value })}
             onKeyDown={(event) => {
@@ -183,12 +183,13 @@ export function DirectoryBrowser({
                 setEditing(false);
               }
             }}
+            size="sm"
             value={typed}
           />
         ) : (
           <button
             aria-label={i18nT('remotes.edit_path')}
-            className="flex h-7 min-w-0 flex-1 items-center overflow-hidden rounded-chip px-1 text-left font-mono text-ui-subhead hover:bg-hover"
+            className="flex h-control-xs min-w-0 flex-1 items-center overflow-hidden rounded-control px-1 text-left text-ui-body hover:bg-hover touch:h-control-lg"
             onClick={() => setEditing(true)}
             title={i18nT('remotes.click_to_enter_path', {
               value0: path,
@@ -224,6 +225,7 @@ export function DirectoryBrowser({
           className="w-32 shrink-0"
           onChange={(event) => edit({ filter: event.target.value })}
           placeholder={i18nT('remotes.filter')}
+          size="sm"
           value={filter}
         />
       </div>
@@ -234,7 +236,7 @@ export function DirectoryBrowser({
           <span className="shrink-0 text-ink-2">{i18nT('remotes.recently')}</span>
           {recent.map((item) => (
             <button
-              className="shrink-0 rounded-chip bg-hover px-1.5 py-0.5 font-mono text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
+              className="max-w-full shrink-0 truncate rounded-pill bg-inset px-2.5 py-1 font-mono text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
               key={item}
               onClick={() => onNavigate(item)}
               title={item}
@@ -251,7 +253,7 @@ export function DirectoryBrowser({
       <ul
         aria-busy={loading}
         aria-label={i18nT('remotes.remote_directory')}
-        className="min-h-48 overflow-y-auto py-1 outline-none focus-visible:bg-hover/40"
+        className="h-48 min-h-0 max-h-full overflow-y-auto py-1 outline-none focus-visible:bg-hover/40"
         onKeyDown={onListKey}
         role="listbox"
         tabIndex={0}
@@ -263,7 +265,7 @@ export function DirectoryBrowser({
               <Input
                 aria-label={i18nT('remotes.new_folder_name')}
                 autoFocus
-                className="h-7 text-ui-subhead"
+                className="text-ui-callout"
                 onChange={(event) => edit({ creating: event.target.value })}
                 onKeyDown={(event) => {
                   event.stopPropagation();
@@ -303,7 +305,7 @@ export function DirectoryBrowser({
           >
             <button
               className={cn(
-                'flex h-7 w-full min-w-0 items-center gap-2 px-3 text-left text-ui-body transition-colors duration-fast',
+                'flex h-control-sm w-full min-w-0 items-center gap-2 px-3 text-left text-ui-body transition-colors duration-fast',
                 entry.path === selected
                   ? 'bg-selected text-ink'
                   : 'text-ink-2 hover:bg-hover hover:text-ink',
@@ -334,13 +336,14 @@ export function DirectoryBrowser({
         {!cached &&
           loading &&
           [0, 1, 2, 3].map((index) => (
-            <li className="flex h-7 items-center gap-2 px-3" key={index}>
+            <li className="flex h-control-sm items-center gap-2 px-3" key={index}>
               <Skeleton className="size-4" />
               <Skeleton className="h-2.5 rounded-full" style={{ width: `${40 + index * 12}%` }} />
             </li>
           ))}
         {cached && directories.length === 0 && (
-          <li className="px-3 py-2 text-ui-subhead text-ink-2">
+          <li className="grid justify-items-center gap-2 px-3 py-6 text-center text-ui-callout text-ink-2">
+            <Folder aria-hidden="true" className="size-6 text-ink-3" />
             {filter
               ? i18nT('remotes.no_matching_directory')
               : i18nT('remotes.there_are_no_subdirectories')}
@@ -353,22 +356,24 @@ export function DirectoryBrowser({
         )}
       </ul>
 
-      <div className="flex items-center justify-between border-t border-line px-2.5 py-1.5 text-ui-subhead text-ink-2">
-        <span className="flex-1" />
-        <button
-          className="mr-3 flex items-center gap-1 rounded-chip px-1 py-0.5 hover:bg-hover hover:text-ink"
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-0.5">
+        <Button
+          className="text-ui-body font-normal"
+          size="sm"
+          variant="ghost"
           onClick={() => edit({ creating: '' })}
           type="button"
         >
           <FolderPlus className="size-4" />
           {i18nT('remotes.new_folder')}
-        </button>
-        <label className="flex items-center gap-1.5">
-          <Checkbox
-            checked={showHidden}
-            onChange={(event) => setShowHidden(event.target.checked)}
-          />
+        </Button>
+        <label className="flex cursor-pointer items-center gap-2 text-ui-body text-ink-2">
           {i18nT('remotes.show_hidden_directories')}
+          <Switch
+            checked={showHidden}
+            label={i18nT('remotes.show_hidden_directories')}
+            onChange={setShowHidden}
+          />
         </label>
       </div>
     </Card>

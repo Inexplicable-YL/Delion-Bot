@@ -6,6 +6,7 @@ import type { RemoteConnection, SshConfigHost } from '../contract';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { ErrorText } from '../../../ui/Alert';
+import { showToast } from '../../../ui/Toast';
 import { Spinner } from '../../../ui/Spinner';
 import {
   Dialog,
@@ -73,7 +74,7 @@ export function ConnectionDialog({
       }}
     >
       {panel === 'picker' ? (
-        <DialogContent className="grid max-h-dialog max-w-lg grid-cols-1 gap-4 p-5">
+        <DialogContent className="grid max-h-dialog max-w-lg grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden p-5">
           <div className="grid gap-1">
             <DialogTitle>{i18nT('remotes.new_connection')}</DialogTitle>
             <DialogDescription>{i18nT('remotes.detected_ssh_hosts')}</DialogDescription>
@@ -131,27 +132,29 @@ export function ConnectionDialog({
               })
             )}
           </div>
-          {error && <ErrorText>{error}</ErrorText>}
-          <DialogFooter className="mt-0 items-center justify-between">
-            <Button onClick={() => setPanel('form')} size="sm" variant="ghost">
-              <Plus />
-              {i18nT('remotes.manual_add')}
-            </Button>
-            <div className="flex items-center gap-2">
-              <Button disabled={busy} onClick={onClose} size="sm" variant="secondary">
-                {i18nT('remotes.cancel')}
+          <div className="grid gap-4">
+            {error && <ErrorText>{error}</ErrorText>}
+            <DialogFooter className="mt-0 items-center justify-between">
+              <Button onClick={() => setPanel('form')} size="sm" variant="ghost">
+                <Plus />
+                {i18nT('remotes.manual_add')}
               </Button>
-              <Button disabled={!chosen || busy} onClick={() => void addChosen()} size="sm">
-                {busy && <Spinner />}
-                {i18nT('remotes.add')}
-              </Button>
-            </div>
-          </DialogFooter>
+              <div className="flex items-center gap-2">
+                <Button disabled={busy} onClick={onClose} size="sm" variant="secondary">
+                  {i18nT('remotes.cancel')}
+                </Button>
+                <Button disabled={!chosen || busy} onClick={() => void addChosen()} size="sm">
+                  {busy && <Spinner />}
+                  {i18nT('remotes.add')}
+                </Button>
+              </div>
+            </DialogFooter>
+          </div>
         </DialogContent>
       ) : (
         <DialogContent
           aria-describedby={undefined}
-          className="grid max-h-dialog max-w-lg grid-cols-1 gap-4 p-5"
+          className="grid max-h-dialog max-w-lg grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden p-5"
         >
           <DialogTitle>
             {connection ? i18nT('remotes.edit_connection') : i18nT('remotes.new_connection')}
@@ -162,7 +165,14 @@ export function ConnectionDialog({
             onOpenProject={onOpenProject}
             onProjectsRemoved={onProjectsRemoved}
             onRemoved={onClose}
-            onSaved={onClose}
+            onSaved={(saved) => {
+              if (connection) {
+                void remotesClient.retry(saved.id).catch((cause: unknown) => {
+                  showToast({ variant: 'error', title: errorMessage(cause) });
+                });
+              }
+              onClose();
+            }}
             projects={projects}
             showBack={false}
           />

@@ -2516,6 +2516,9 @@ export const messages: Record<string, string> = {
   'remotes.connected': 'Connected',
   'remotes.connecting': 'Connecting…',
   'remotes.connecting_2': 'Connecting',
+  'remotes.probe_command_rejected': 'The server rejected the setup command',
+  'remotes.git_endpoint_hint':
+    'This address may only support Git operations. Check the host, SSH port and username. Use an account that can run commands on the remote Linux host.',
   'remotes.connection_failed': 'Connection failed',
   'remotes.connection_name': 'Connection name',
   'remotes.delete_connection': 'Delete connection',
@@ -2587,7 +2590,7 @@ export const messages: Record<string, string> = {
   'remotes.remote_connection_does_not': 'Remote connection does not exist',
   'remotes.remote_directory': 'Remote directory',
   'remotes.remote_path': 'Remote path',
-  'remotes.remote_port': 'Remote port',
+  'remotes.remote_port': 'Preview remote ports',
   'remotes.retry': 'Retry',
   'remotes.save': 'Save',
   'remotes.save_and_connect': 'Save and connect',
@@ -2608,9 +2611,9 @@ export const messages: Record<string, string> = {
   'remotes.the_folder_name_is': 'The folder name is invalid',
   'remotes.the_listening_port_was': 'No listening ports were found.',
   'remotes.the_port_being_monitored':
-    'A listening port on the remote host. “Open” creates an SSH tunnel and opens it in the browser; stopping closes the tunnel.',
+    'Open a port in your browser through an SSH tunnel. Stopping forwarding leaves the remote service running.',
   'remotes.the_port_needs_to': 'The port must be an integer from 1 to {value0}',
-  'remotes.the_process_has_exited': '(Process exited)',
+  'remotes.the_process_has_exited': 'Process exited',
   'remotes.the_remote_directory_does': 'Remote directory does not exist: {value0}',
   'remotes.the_remote_path_belongs':
     'The remote path belongs to multiple projects, so its owner cannot be determined',

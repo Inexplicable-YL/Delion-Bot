@@ -421,38 +421,14 @@ export function WorkbenchExplorer({
               )}
             >
               {!showChanges && remoteRoot && rootId && (
-                <>
-                  <Button
-                    aria-label={t('shell.remote_ports')}
-                    className="hover:bg-hover-strong"
-                    onClick={() => setPortsForProject(rootId)}
-                    size="icon-xs"
-                    title={t('shell.remote_ports')}
-                    variant="ghost"
-                  >
-                    <Globe />
-                  </Button>
-                  <Button
-                    aria-label={t('shell.upload_local_files')}
-                    className="hover:bg-hover-strong"
-                    onClick={() => {
-                      const directory = root?.path;
-                      if (!directory) return;
-                      void runEntryWork(async () => {
-                        await remotesClient.uploadFiles({
-                          projectId: rootId,
-                          directory,
-                          paths: null,
-                        });
-                      });
-                    }}
-                    size="icon-xs"
-                    title={t('shell.upload_local_files_to')}
-                    variant="ghost"
-                  >
-                    <Upload />
-                  </Button>
-                </>
+                <IconButton
+                  aria-label={t('shell.remote_ports')}
+                  onClick={() => setPortsForProject(rootId)}
+                  size="sm"
+                  title={t('shell.remote_ports')}
+                >
+                  <Globe />
+                </IconButton>
               )}
               {!showChanges && (
                 <Button
@@ -560,6 +536,26 @@ export function WorkbenchExplorer({
                           </IconButton>
                           <ProjectOpenMenu project={root} />
                         </>
+                      )}
+                      {remoteRoot && rootId && (
+                        <IconButton
+                          aria-label={t('shell.upload_local_files')}
+                          onClick={() => {
+                            const directory = root?.path;
+                            if (!directory) return;
+                            void runEntryWork(async () => {
+                              await remotesClient.uploadFiles({
+                                projectId: rootId,
+                                directory,
+                                paths: null,
+                              });
+                            });
+                          }}
+                          size="sm"
+                          title={t('shell.upload_local_files_to')}
+                        >
+                          <Upload />
+                        </IconButton>
                       )}
                       {!remoteRoot && hasFiles && (
                         <DropdownMenu>

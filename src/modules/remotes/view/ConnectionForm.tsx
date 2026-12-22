@@ -10,7 +10,8 @@ import { Input } from '../../../ui/Input';
 import type { RemoteConnection, RemoteDraft } from '../contract';
 import { remotesClient } from './client';
 import { refreshRemoteConnections } from './remote-state';
-import { Callout, ErrorText } from '../../../ui/Alert';
+import { ConfirmDialog } from '../../../ui/Dialog';
+import { ErrorText } from '../../../ui/Alert';
 import { Spinner } from '../../../ui/Spinner';
 import { Field } from '../../../ui/Field';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -66,6 +67,7 @@ export function ConnectionForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   const destination = method === 'password' ? `${username.trim()}@${host.trim()}` : host.trim();
   const canReusePassword =
@@ -131,14 +133,15 @@ export function ConnectionForm({
   const remove = async () => {
     if (!window.nisyro || !connection || busy) return;
     setBusy(true);
-    setError(null);
+    setRemoveError(null);
     try {
       await remotesClient.remove(connection.id);
       await refreshRemoteConnections(queryClient);
       await onProjectsRemoved?.();
+      setRemoveConfirm(false);
       if (onRemoved) onRemoved(connection.id);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setRemoveError(errorMessage(cause));
     }
     setBusy(false);
   };
@@ -154,13 +157,10 @@ export function ConnectionForm({
   };
 
   return (
-    <form
-      className="grid min-h-0 gap-4 overflow-y-auto p-1"
-      onSubmit={(event) => void submit(event)}
-    >
+    <form className="flex min-h-0 flex-col gap-3" onSubmit={(event) => void submit(event)}>
       {showBack && (
         <button
-          className="flex w-fit items-center gap-1.5 text-ui-body text-ink-2 transition-colors duration-base hover:text-ink"
+          className="flex w-fit shrink-0 items-center gap-1.5 px-1 pt-1 text-ui-body text-ink-2 transition-colors duration-base hover:text-ink"
           onClick={onBack}
           type="button"
         >
@@ -170,167 +170,161 @@ export function ConnectionForm({
             : i18nT('remotes.new_connection')}
         </button>
       )}
-      <Field label={i18nT('remotes.name')}>
-        <Input
-          aria-label={i18nT('remotes.connection_name')}
-          autoComplete="off"
-          onChange={(event) => setLabel(event.target.value)}
-          placeholder={i18nT('remotes.optional_default_to_destination')}
-          value={label}
-        />
-      </Field>
-      <Field label={i18nT('remotes.ssh_destination')}>
-        <Input
-          aria-label={i18nT('remotes.ssh_destination')}
-          autoComplete="off"
-          autoFocus={!connection}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (method === 'password' && value.includes('@')) {
-              setUsername(value.slice(0, value.lastIndexOf('@')));
-              setHost(value.slice(value.lastIndexOf('@') + 1));
-            } else setHost(value);
-          }}
-          placeholder={i18nT('remotes.user_10_0_0')}
-          value={host}
-        />
-      </Field>
-
-      <Field label={i18nT('remotes.port')}>
-        <Input
-          aria-label={i18nT('remotes.ssh_port')}
-          autoComplete="off"
-          inputMode="numeric"
-          onChange={(event) => setPort(event.target.value)}
-          placeholder="22"
-          value={port}
-        />
-      </Field>
-      <fieldset className="grid grid-cols-3 gap-2" disabled={busy}>
-        <legend className="sr-only">{i18nT('remotes.authentication')}</legend>
-        {(Object.keys(authentication) as Authentication[]).map((option) => (
-          <ToggleChip
-            key={option}
-            className="min-h-control-sm px-3 py-2 text-ui-body"
-            pressed={method === option}
-            onClick={() => selectMethod(option)}
-          >
-            {i18nT(authentication[option])}
-          </ToggleChip>
-        ))}
-      </fieldset>
-      {method === 'key' && (
-        <Field label={i18nT('remotes.private_key_file')}>
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label={i18nT('remotes.private_key_file')}
-              autoComplete="off"
-              onChange={(event) => setKeyPath(event.target.value)}
-              value={keyPath}
-            />
-            <Button onClick={() => void pickKey()} size="sm" type="button" variant="secondary">
-              {i18nT('remotes.choose')}
-            </Button>
-          </div>
+      <div className="grid min-h-0 grid-cols-1 content-start gap-4 overflow-y-auto p-1">
+        <Field label={i18nT('remotes.name')}>
+          <Input
+            aria-label={i18nT('remotes.connection_name')}
+            autoComplete="off"
+            onChange={(event) => setLabel(event.target.value)}
+            placeholder={i18nT('remotes.optional_default_to_destination')}
+            value={label}
+          />
         </Field>
-      )}
-      {method === 'password' && (
-        <>
-          <Field label={i18nT('remotes.username')}>
-            <Input
-              aria-label={i18nT('remotes.username')}
-              autoComplete="username"
-              placeholder={i18nT('remotes.username_hint')}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-            />
-          </Field>
-          <Field label={i18nT('remotes.password')}>
-            <Input
-              aria-label={i18nT('remotes.password')}
-              type="password"
-              autoComplete="off"
-              placeholder={canReusePassword ? i18nT('remotes.keep_password') : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
-          <label className="flex w-fit items-center gap-2 text-ui-body">
-            <Checkbox
-              checked={rememberPassword}
-              onChange={(event) => setRememberPassword(event.target.checked)}
-            />
-            {i18nT('remotes.remember_password')}
-          </label>
-        </>
-      )}
-      {projects.length > 0 && (
-        <Card className="grid gap-1" variant="inset">
-          <h3 className="text-ui-headline text-ink-2">
-            {i18nT('remotes.projects_using_this_connection')}
-          </h3>
-          <ul className="grid">
-            {projects.map((project) => (
-              <li
-                className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"
-                key={project.id}
-              >
-                <div className="flex min-w-0 items-baseline gap-3">
-                  <span className="shrink-0 text-ui-body" title={project.name}>
-                    {project.name}
-                  </span>
-                  <span className="truncate text-ui-subhead text-ink-2" title={project.path}>
-                    {project.path}
-                  </span>
-                </div>
-                <Button
-                  disabled={busy}
-                  onClick={() => onOpenProject(project.id)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  {i18nT('remotes.open_project')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {error && <ErrorText>{error}</ErrorText>}
-      {connection && onRemoved && removeConfirm && (
-        <Callout
-          action={
+        <Field label={i18nT('remotes.ssh_destination')}>
+          <Input
+            aria-label={i18nT('remotes.ssh_destination')}
+            autoComplete="off"
+            autoFocus={!connection}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (method === 'password' && value.includes('@')) {
+                setUsername(value.slice(0, value.lastIndexOf('@')));
+                setHost(value.slice(value.lastIndexOf('@') + 1));
+              } else setHost(value);
+            }}
+            placeholder={i18nT('remotes.user_10_0_0')}
+            value={host}
+          />
+        </Field>
+
+        <Field label={i18nT('remotes.port')}>
+          <Input
+            aria-label={i18nT('remotes.ssh_port')}
+            autoComplete="off"
+            inputMode="numeric"
+            onChange={(event) => setPort(event.target.value)}
+            placeholder="22"
+            value={port}
+          />
+        </Field>
+        <fieldset className="grid grid-cols-3 gap-2" disabled={busy}>
+          <legend className="sr-only">{i18nT('remotes.authentication')}</legend>
+          {(Object.keys(authentication) as Authentication[]).map((option) => (
+            <ToggleChip
+              key={option}
+              className="h-control-sm touch:h-control-lg px-3 text-ui-body"
+              pressed={method === option}
+              onClick={() => selectMethod(option)}
+            >
+              {i18nT(authentication[option])}
+            </ToggleChip>
+          ))}
+        </fieldset>
+        {method === 'key' && (
+          <Field label={i18nT('remotes.private_key_file')}>
             <div className="flex items-center gap-2">
-              <Button
-                disabled={busy}
-                onClick={() => void remove()}
-                size="sm"
-                type="button"
-                variant="destructive"
-              >
-                {i18nT('remotes.confirm_deletion')}
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => setRemoveConfirm(false)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {i18nT('remotes.cancel')}
+              <Input
+                aria-label={i18nT('remotes.private_key_file')}
+                autoComplete="off"
+                onChange={(event) => setKeyPath(event.target.value)}
+                value={keyPath}
+              />
+              <Button onClick={() => void pickKey()} size="sm" type="button" variant="secondary">
+                {i18nT('remotes.choose')}
               </Button>
             </div>
+          </Field>
+        )}
+        {method === 'password' && (
+          <>
+            <Field label={i18nT('remotes.username')}>
+              <Input
+                aria-label={i18nT('remotes.username')}
+                autoComplete="username"
+                placeholder={i18nT('remotes.username_hint')}
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </Field>
+            <Field label={i18nT('remotes.password')}>
+              <Input
+                aria-label={i18nT('remotes.password')}
+                type="password"
+                autoComplete="off"
+                placeholder={canReusePassword ? i18nT('remotes.keep_password') : undefined}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+            <label className="flex w-fit items-center gap-2 text-ui-body">
+              <Checkbox
+                checked={rememberPassword}
+                onChange={(event) => setRememberPassword(event.target.checked)}
+              />
+              {i18nT('remotes.remember_password')}
+            </label>
+          </>
+        )}
+        {projects.length > 0 && (
+          <Card className="grid gap-1" variant="inset">
+            <h3 className="text-ui-callout text-ink-2">
+              {i18nT('remotes.projects_using_this_connection')}
+            </h3>
+            <ul className="grid">
+              {projects.map((project) => (
+                <li
+                  className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"
+                  key={project.id}
+                >
+                  <div className="flex min-w-0 items-baseline gap-3">
+                    <span className="shrink-0 text-ui-body" title={project.name}>
+                      {project.name}
+                    </span>
+                    <span className="truncate text-ui-subhead text-ink-2" title={project.path}>
+                      {project.path}
+                    </span>
+                  </div>
+                  <Button
+                    disabled={busy}
+                    onClick={() => onOpenProject(project.id)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {i18nT('remotes.open_project')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+      {connection && onRemoved && (
+        <ConfirmDialog
+          busy={busy}
+          confirmLabel={i18nT('remotes.confirm_deletion')}
+          description={
+            projects.length
+              ? i18nT('remotes.deleting_the_connection_will', { value0: projects.length })
+              : i18nT('remotes.delete_connection_just_add')
           }
-        >
-          {projects.length
-            ? i18nT('remotes.deleting_the_connection_will', { value0: projects.length })
-            : i18nT('remotes.delete_connection_just_add')}
-        </Callout>
+          destructive
+          error={removeError}
+          onConfirm={() => void remove()}
+          onOpenChange={(open) => {
+            if (!busy) {
+              setRemoveConfirm(open);
+              setRemoveError(null);
+            }
+          }}
+          open={removeConfirm}
+          title={i18nT('remotes.delete_connection')}
+        />
       )}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-1 pb-1">
         <div className="flex items-center gap-2">
-          {connection && onRemoved && !removeConfirm && (
+          {connection && onRemoved && (
             <Button
               className="text-ink-2 hover:text-danger"
               disabled={busy}
