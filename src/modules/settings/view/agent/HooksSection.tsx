@@ -9,9 +9,12 @@ import {
   ClockIcon,
   ChevronDownIcon,
   ShareIcon,
-  PlayIcon,
-  PauseIcon,
-  ArrowRightIcon,
+  BellIcon,
+  CommandLineIcon,
+  ChatBubbleLeftEllipsisIcon,
+  NoSymbolIcon,
+  ShieldCheckIcon,
+  PencilSquareIcon,
   ArrowLeftIcon,
   ArrowsRightLeftIcon,
   TrashIcon,
@@ -48,6 +51,8 @@ import {
   SelectValue,
 } from '../../../../ui/Select';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
+import { SettingRow } from '../../../../ui/SettingRow';
+import { Switch } from '../../../../ui/Switch';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SearchInput } from '../../../../ui/SearchInput';
 import { ToggleChip } from '../../../../ui/ToggleChip';
@@ -72,6 +77,13 @@ import { capabilitiesClient, settingsClient } from '../client';
 const label = (key: string) => i18nT('settings.hook_' + key.toLowerCase());
 const settingsKey = ['settings', 'hooks'];
 const historyKey = ['settings', 'hook-history'];
+const actionIcons = {
+  notice: BellIcon,
+  command: CommandLineIcon,
+  context: ChatBubbleLeftEllipsisIcon,
+  block: NoSymbolIcon,
+  ask: ShieldCheckIcon,
+};
 
 function Choice<T extends string>({
   title,
@@ -667,124 +679,160 @@ export function HooksSection() {
       )}
       {tab === 'rules' ? (
         <>
-          {(scope === 'project' || visible.length > 0) && (
-            <div className="flex min-w-0 items-center justify-end gap-2">
-              {scope === 'project' && (
-                <ProjectPicker
-                  projects={projects}
-                  projectId={projectId}
-                  allowAll
-                  change={(id) => {
-                    setSelectedId(id);
-                    setSearch('');
-                  }}
-                />
-              )}
-              {visible.length > 0 && add}
-            </div>
+          {scope === 'project' && (
+            <ProjectPicker
+              projects={projects}
+              projectId={projectId}
+              allowAll
+              change={(id) => {
+                setSelectedId(id);
+                setSearch('');
+              }}
+            />
           )}
           {visible.length ? (
             <>
-              <SettingsGroup>
-                {visible.map((rule, index) => (
-                  <div key={rule.id} className="flex min-w-0 items-center gap-2 py-1">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        update.reset();
-                        setEditing(rule);
-                      }}
-                      className="grid min-w-0 flex-1 gap-1 rounded-control px-2 py-2 text-start hover:bg-hover focus-visible:shadow-focus"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-ui-body text-ink" title={rule.name}>
-                          {rule.name}
+              <SettingsGroup
+                title={i18nT('settings.hook_count', { value0: visible.length })}
+                description={i18nT('settings.hooks_description')}
+              >
+                {visible.map((rule, index) => {
+                  const Icon = actionIcons[rule.action];
+                  const project = rule.projectId ? projects.get(rule.projectId) : undefined;
+                  const targets = rule.matcher
+                    .split('|')
+                    .map((target) => target.trim())
+                    .filter(Boolean)
+                    .join(', ');
+                  const summary = [
+                    label(rule.event),
+                    targets && i18nT('settings.hook_matches', { value0: targets }),
+                    rule.condition &&
+                      i18nT('settings.hook_input_pattern', { value0: rule.condition }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const location = [
+                    rule.projectId && !projectId && (project?.name ?? label('project_missing')),
+                    rule.directory,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const edit = () => {
+                    update.reset();
+                    setEditing(rule);
+                  };
+                  return (
+                    <SettingRow
+                      key={rule.id}
+                      settingId={'hook-' + rule.id}
+                      leading={
+                        <span
+                          aria-hidden="true"
+                          className="grid size-8 shrink-0 place-items-center rounded-card bg-surface text-ink-2 shadow-hairline"
+                        >
+                          <Icon className="size-4" />
                         </span>
-                        {!rule.enabled && (
-                          <span className="shrink-0 text-ui-subhead text-ink-2">
-                            {label('paused')}
-                          </span>
-                        )}
-                      </span>
-                      <span className="flex min-w-0 items-center gap-1.5 text-ui-subhead text-ink-2">
-                        {rule.projectId && !projectId && (
-                          <>
-                            <span className="truncate" title={projects.get(rule.projectId)?.path}>
-                              {projects.get(rule.projectId)?.name ?? label('project_missing')}
-                            </span>
-                            <span aria-hidden>·</span>
-                          </>
-                        )}
-                        <span className="truncate">{label(rule.event)}</span>
-                        <ArrowRightIcon aria-hidden className="size-4 shrink-0" />
-                        <span className="truncate">{label(rule.action)}</span>
-                      </span>
-                      {(rule.matcher || rule.condition || rule.directory) && (
-                        <span className="truncate text-ui-subhead text-ink-2">
-                          {[rule.matcher, rule.condition, rule.directory]
-                            .filter(Boolean)
-                            .join(' \u00b7 ')}
-                        </span>
-                      )}
-                    </button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <IconButton
+                      }
+                      title={
+                        <button
+                          type="button"
                           disabled={busy}
-                          aria-label={i18nT('settings.hook_more', { value0: rule.name })}
-                          title={i18nT('settings.hook_more', { value0: rule.name })}
+                          onClick={edit}
+                          className="flex w-full min-w-0 items-center gap-2 rounded-control text-start focus-visible:shadow-focus"
                         >
-                          <EllipsisHorizontalIcon />
-                        </IconButton>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            const next = { ...rule, enabled: !rule.enabled };
-                            if (next.enabled && next.action === 'command')
-                              menu.defer(() => {
-                                update.reset();
-                                setEditing(next);
-                              });
-                            else save(next);
+                          <span className="truncate font-medium hover:underline" title={rule.name}>
+                            {rule.name}
+                          </span>
+                          <span className="shrink-0 text-ui-subhead text-ink-2">
+                            {label(rule.action)}
+                          </span>
+                        </button>
+                      }
+                      description={
+                        <>
+                          <span
+                            className="block truncate text-ui-subhead"
+                            title={rule.event + ' · ' + summary}
+                          >
+                            {summary}
+                          </span>
+                          {location && (
+                            <span
+                              className="block truncate text-ui-subhead"
+                              title={project?.path ?? location}
+                            >
+                              {location}
+                            </span>
+                          )}
+                        </>
+                      }
+                    >
+                      <div className="flex items-center gap-2">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              disabled={busy}
+                              aria-label={i18nT('settings.hook_more', { value0: rule.name })}
+                              title={i18nT('settings.hook_more', { value0: rule.name })}
+                            >
+                              <EllipsisHorizontalIcon />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
+                            <DropdownMenuItem onSelect={() => menu.defer(edit)}>
+                              <PencilSquareIcon />
+                              {label('edit')}
+                            </DropdownMenuItem>
+                            {visible.length > 1 && !query && (
+                              <>
+                                <DropdownMenuItem
+                                  disabled={index === 0}
+                                  onSelect={() => move(index, -1)}
+                                >
+                                  <ArrowUpIcon />
+                                  {label('up')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={index === visible.length - 1}
+                                  onSelect={() => move(index, 1)}
+                                >
+                                  <ArrowDownIcon />
+                                  {label('down')}
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => menu.defer(() => setRemoving(rule))}
+                            >
+                              <TrashIcon />
+                              {label('remove')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        <Switch
+                          label={rule.name}
+                          checked={rule.enabled}
+                          disabled={busy}
+                          onChange={(enabled) => {
+                            const next = { ...rule, enabled };
+                            if (
+                              enabled &&
+                              (rule.action === 'command' || (rule.projectId && !project))
+                            ) {
+                              update.reset();
+                              setEditing(next);
+                            } else save(next);
                           }}
-                        >
-                          {rule.enabled ? <PauseIcon /> : <PlayIcon />}
-                          {label(rule.enabled ? 'pause' : 'resume')}
-                        </DropdownMenuItem>
-                        {visible.length > 1 && !query && (
-                          <>
-                            <DropdownMenuItem
-                              disabled={index === 0}
-                              onSelect={() => move(index, -1)}
-                            >
-                              <ArrowUpIcon />
-                              {label('up')}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={index === visible.length - 1}
-                              onSelect={() => move(index, 1)}
-                            >
-                              <ArrowDownIcon />
-                              {label('down')}
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => menu.defer(() => setRemoving(rule))}
-                        >
-                          <TrashIcon />
-                          {label('remove')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                ))}
+                        />
+                      </div>
+                    </SettingRow>
+                  );
+                })}
               </SettingsGroup>
-              <p className="text-ui-subhead text-ink-2">{i18nT('settings.hooks_description')}</p>
+              <div className="flex justify-end">{add}</div>
             </>
           ) : (
             <EmptyState

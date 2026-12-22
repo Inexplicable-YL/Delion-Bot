@@ -1,6 +1,6 @@
 ﻿# Agent hooks
 
-Open **Settings → Plug-in → Hooks** (设置 → 插件 → 钩子). Rules run in list order in local main chats, scheduled turns and subagents. They do not run on SSH hosts or inside side chats. New rules run as soon as you save them. Select a rule to edit it, or use its **More** menu to pause, resume, reorder or delete it. Open **Recent Runs** to check results.
+Open **Settings → Plug-in → Hooks** (设置 → 插件 → 钩子). Rules run in list order in local main chats, scheduled turns and subagents. They do not run on SSH hosts or inside side chats. New rules run as soon as you save them. Select a rule’s name to edit it. Use its switch to pause or resume it, and **More** to reorder or delete it. Resuming a command opens it for review before it runs. Open **Recent Runs** to check results.
 
 Choose **Global** for all local sessions, **General chats** for sessions without a project, or **Project** to select one local project. The list shows rules defined in the selected scope. Search within it or add a rule to inherit the selection. You can change the scope in the editor. Project rules follow the project ID, even after a rename. The optional working directory in **Advanced settings** further restricts the scope to an exact path (not recursive).
 
