@@ -65,6 +65,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   useAfterMenuClose,
 } from '../../../../ui/DropdownMenu';
@@ -167,7 +169,7 @@ function ToolMatcher({ matcher, change }: { matcher: string; change: (matcher: s
   );
 }
 
-function ProjectPicker({
+function ProjectMenu({
   projects,
   projectId,
   change,
@@ -178,31 +180,28 @@ function ProjectPicker({
   change: (projectId: string | undefined) => void;
   allowAll?: boolean;
 }) {
-  const project = projectId ? projects.get(projectId) : undefined;
-  const placeholder = projectId
-    ? 'project_missing'
-    : projects.size
-      ? 'pick_project'
-      : 'no_projects';
   return (
-    <Select
-      value={project?.id ?? (allowAll ? 'all' : '')}
-      disabled={!projects.size}
-      onValueChange={(id) => change(id === 'all' ? undefined : id)}
-    >
-      <SelectTrigger aria-label={label('project')} className="w-full">
-        <SelectValue placeholder={label(placeholder)} />
-      </SelectTrigger>
-      <SelectContent>
-        {allowAll && <SelectItem value="all">{label('all_projects')}</SelectItem>}
+    <DropdownMenuContent align="start">
+      <DropdownMenuRadioGroup
+        value={projectId ?? ''}
+        onValueChange={(id) => change(id || undefined)}
+      >
+        {allowAll && (
+          <DropdownMenuRadioItem value="">{label('all_projects')}</DropdownMenuRadioItem>
+        )}
         {Array.from(projects.values(), (entry) => (
-          <SelectItem key={entry.id} value={entry.id} textValue={entry.name}>
-            {entry.name}
-            {entry.path && <span className="text-ink-2"> · {entry.path}</span>}
-          </SelectItem>
+          <DropdownMenuRadioItem key={entry.id} value={entry.id} textValue={entry.name}>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="truncate">{entry.name}</span>
+              {entry.path && (
+                <span className="truncate text-ui-subhead text-ink-2">{entry.path}</span>
+              )}
+            </span>
+          </DropdownMenuRadioItem>
         ))}
-      </SelectContent>
-    </Select>
+      </DropdownMenuRadioGroup>
+      {!projects.size && <DropdownMenuItem disabled>{label('no_projects')}</DropdownMenuItem>}
+    </DropdownMenuContent>
   );
 }
 
@@ -423,41 +422,51 @@ function HookEditor({
         {command && <p className="mt-3 text-ui-subhead text-ink-2">{label('trust')}</p>}
         {error ? (
           <ErrorText>{errorMessage(error)}</ErrorText>
+        ) : missingProject ? (
+          <ErrorText>
+            {label(
+              draft.projectId ? 'project_missing' : projects.size ? 'pick_project' : 'no_projects',
+            )}
+          </ErrorText>
         ) : (
-          !missingProject &&
-          !parsed.success &&
-          draft.name &&
-          draft.value && <ErrorText>{label('invalid')}</ErrorText>
+          !parsed.success && draft.name && draft.value && <ErrorText>{label('invalid')}</ErrorText>
         )}
         <DialogFooter className="items-center">
-          {draft.scope === 'project' && (
-            <ProjectPicker
-              projects={projects}
-              projectId={draft.projectId}
-              change={(projectId) => patch({ projectId })}
-            />
-          )}
           <div
             className="me-auto flex min-w-0 flex-wrap items-center gap-1.5"
             role="group"
             aria-label={label('scope')}
           >
             <span className="me-1 text-ui-subhead text-ink-2">{label('scope')}</span>
-            {hookScopes.map((scope) => (
-              <ToggleChip
-                key={scope}
-                pressed={draft.scope === scope}
-                onClick={() =>
-                  patch({
-                    scope,
-                    projectId:
-                      scope === 'project' ? (draft.projectId ?? initial.projectId) : undefined,
-                  })
-                }
-              >
-                {label(scope)}
-              </ToggleChip>
-            ))}
+            {hookScopes.map((scope) =>
+              scope === 'project' ? (
+                <DropdownMenu key={scope}>
+                  <DropdownMenuTrigger asChild>
+                    <ToggleChip
+                      pressed={draft.scope === scope}
+                      className="inline-flex min-w-0 items-center gap-1"
+                      title={project?.path ?? label('pick_project')}
+                    >
+                      <span className="max-w-28 truncate">{project?.name ?? label(scope)}</span>
+                      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0" />
+                    </ToggleChip>
+                  </DropdownMenuTrigger>
+                  <ProjectMenu
+                    projects={projects}
+                    projectId={draft.projectId}
+                    change={(projectId) => patch({ scope, projectId })}
+                  />
+                </DropdownMenu>
+              ) : (
+                <ToggleChip
+                  key={scope}
+                  pressed={draft.scope === scope}
+                  onClick={() => patch({ scope, projectId: undefined })}
+                >
+                  {label(scope)}
+                </ToggleChip>
+              ),
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Button variant="secondary" disabled={busy} onClick={close}>
@@ -492,8 +501,8 @@ export function HooksSection() {
   const [scope, setScope] = useState<HookRule['scope']>('global');
   const [selectedId, setSelectedId] = useState<string>();
   const [search, setSearch] = useState('');
-  const projectId =
-    scope === 'project' && selectedId && projects.has(selectedId) ? selectedId : undefined;
+  const selectedProject = scope === 'project' && selectedId ? projects.get(selectedId) : undefined;
+  const projectId = selectedProject?.id;
   const menu = useAfterMenuClose();
   const history = useQuery({
     queryKey: historyKey,
@@ -610,7 +619,25 @@ export function HooksSection() {
             <SegmentedControl
               aria-label={label('scope')}
               options={hookScopes}
-              labels={{ global: label('global'), chat: label('chat'), project: label('project') }}
+              labels={{
+                global: label('global'),
+                chat: label('chat'),
+                project: selectedProject?.name ?? label('project'),
+              }}
+              menus={{
+                project: (
+                  <ProjectMenu
+                    projects={projects}
+                    projectId={projectId}
+                    allowAll
+                    change={(id) => {
+                      setScope('project');
+                      setSelectedId(id);
+                      setSearch('');
+                    }}
+                  />
+                ),
+              }}
               value={scope}
               onChange={(next) => {
                 setScope(next);
@@ -678,17 +705,6 @@ export function HooksSection() {
       )}
       {tab === 'rules' ? (
         <>
-          {scope === 'project' && (
-            <ProjectPicker
-              projects={projects}
-              projectId={projectId}
-              allowAll
-              change={(id) => {
-                setSelectedId(id);
-                setSearch('');
-              }}
-            />
-          )}
           {visible.length ? (
             <>
               <SettingsGroup
