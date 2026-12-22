@@ -66,7 +66,6 @@ it.each([{ projects: [] }, { projects: [{ id: 'p1', name: 'demo' }] }])(
           <ConnectionForm
             connection={connection}
             onBack={() => {}}
-            onOpenProject={() => {}}
             onProjectsRemoved={onProjectsRemoved}
             onRemoved={onRemoved}
             onSaved={() => {}}
@@ -97,7 +96,6 @@ it('submits only the selected authentication fields when switching from a key to
         <ConnectionForm
           initial={{ host: 'tester@host', keyPath: 'identity' }}
           onBack={() => {}}
-          onOpenProject={() => {}}
           onSaved={() => {}}
         />
       </QueryClientProvider>,

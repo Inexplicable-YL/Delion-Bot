@@ -68,7 +68,6 @@ async function render(connection?: RemoteConnection) {
         <ConnectionDialog
           connection={connection}
           onClose={onClose}
-          onOpenProject={() => {}}
           onProjectsRemoved={() => {}}
           projects={[]}
         />
@@ -91,6 +90,8 @@ it('lists detected ~/.ssh/config hosts and saves the chosen one', async () => {
   bridge.procedures.set('remotes:configHosts', async () => [
     { alias: 'github.com', hostName: 'ssh.github.com', user: 'git', port: 443 },
   ]);
+  const retry = vi.fn(async () => undefined);
+  bridge.procedures.set('remotes:retry', retry);
   bridge.procedures.set('remotes:save', save);
   const onClose = await render();
 
@@ -104,6 +105,7 @@ it('lists detected ~/.ssh/config hosts and saves the chosen one', async () => {
     port: null,
     keyPath: null,
   });
+  expect(retry).toHaveBeenCalledExactlyOnceWith('c1');
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

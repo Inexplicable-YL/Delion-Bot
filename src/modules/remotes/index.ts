@@ -99,6 +99,9 @@ export const remotesModule = defineModule({
     watchDirectories: ({ projectId, paths }) => watchRemote(projectId, paths),
     references: remoteReferences,
   }),
+  start() {
+    for (const connection of listRemotes()) void retryHelper(targetOf(connection));
+  },
   register() {
     onHelperState((states) => emit(remotesContract, 'helperState', states));
     onRemoteChange((path) => emit(remotesContract, 'changed', path));

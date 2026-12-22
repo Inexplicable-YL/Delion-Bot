@@ -28,13 +28,11 @@ function candidateDetail(host: SshConfigHost): string {
 export function ConnectionDialog({
   connection,
   onClose,
-  onOpenProject,
   projects,
   onProjectsRemoved,
 }: {
   connection?: RemoteConnection;
   onClose: () => void;
-  onOpenProject: (projectId: string) => void;
   projects: readonly ConnectionProject[];
   onProjectsRemoved: () => Promise<void> | void;
 }) {
@@ -47,19 +45,26 @@ export function ConnectionDialog({
 
   const chosen = candidates?.find((host) => host.alias === selected) ?? candidates?.[0] ?? null;
 
+  const connectSaved = (saved: RemoteConnection) => {
+    void remotesClient.retry(saved.id).catch((cause: unknown) => {
+      showToast({ variant: 'error', title: errorMessage(cause) });
+    });
+    onClose();
+  };
+
   const addChosen = async () => {
     if (!window.nisyro || !chosen || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await remotesClient.save({
+      const saved = await remotesClient.save({
         label: chosen.alias,
         host: chosen.alias,
         port: null,
         keyPath: null,
       });
       await refreshRemoteConnections(queryClient);
-      onClose();
+      connectSaved(saved);
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -162,17 +167,9 @@ export function ConnectionDialog({
           <ConnectionForm
             connection={connection}
             onBack={onClose}
-            onOpenProject={onOpenProject}
             onProjectsRemoved={onProjectsRemoved}
             onRemoved={onClose}
-            onSaved={(saved) => {
-              if (connection) {
-                void remotesClient.retry(saved.id).catch((cause: unknown) => {
-                  showToast({ variant: 'error', title: errorMessage(cause) });
-                });
-              }
-              onClose();
-            }}
+            onSaved={connectSaved}
             projects={projects}
             showBack={false}
           />

@@ -3,7 +3,6 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftIcon as ArrowLeft } from '@heroicons/react/24/outline';
 import { Button } from '../../../ui/Button';
-import { Card } from '../../../ui/Card';
 import { Checkbox } from '../../../ui/Checkbox';
 import { ToggleChip } from '../../../ui/ToggleChip';
 import { Input } from '../../../ui/Input';
@@ -33,7 +32,6 @@ export function ConnectionForm({
   onBack,
   onSaved,
   onRemoved,
-  onOpenProject,
   projects = [],
   onProjectsRemoved,
   showBack = true,
@@ -44,7 +42,6 @@ export function ConnectionForm({
   showBack?: boolean;
   onSaved: (connection: RemoteConnection) => void;
   onRemoved?: (id: string) => void;
-  onOpenProject: (projectId: string) => void;
   projects?: readonly ConnectionProject[];
   onProjectsRemoved?: () => Promise<void> | void;
 }) {
@@ -264,39 +261,6 @@ export function ConnectionForm({
               {i18nT('remotes.remember_password')}
             </label>
           </>
-        )}
-        {projects.length > 0 && (
-          <Card className="grid gap-1" variant="inset">
-            <h3 className="text-ui-callout text-ink-2">
-              {i18nT('remotes.projects_using_this_connection')}
-            </h3>
-            <ul className="grid">
-              {projects.map((project) => (
-                <li
-                  className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"
-                  key={project.id}
-                >
-                  <div className="flex min-w-0 items-baseline gap-3">
-                    <span className="shrink-0 text-ui-body" title={project.name}>
-                      {project.name}
-                    </span>
-                    <span className="truncate text-ui-subhead text-ink-2" title={project.path}>
-                      {project.path}
-                    </span>
-                  </div>
-                  <Button
-                    disabled={busy}
-                    onClick={() => onOpenProject(project.id)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    {i18nT('remotes.open_project')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </Card>
         )}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
