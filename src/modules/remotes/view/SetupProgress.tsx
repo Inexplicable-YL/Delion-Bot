@@ -90,7 +90,7 @@ export function SetupProgress({
   return (
     <div className="grid gap-3 rounded-card border border-line bg-field p-3.5">
       {failure ? (
-        <div className="grid gap-1" role="alert">
+        <div className="grid gap-1 rounded-control bg-danger-tint px-3 py-2.5" role="alert">
           <p className="flex items-center gap-1.5 text-ui-headline text-danger">
             <X className="size-4 shrink-0" />
             {failureTitle(failedLine?.step)}
@@ -183,7 +183,7 @@ export function SetupProgress({
       <div className="grid gap-1.5">
         <button
           aria-expanded={expanded}
-          className="flex w-fit items-center gap-1 text-ui-subhead text-ink-2 transition-colors duration-base hover:text-ink-2"
+          className="flex w-fit items-center gap-1 text-ui-subhead text-ink-2 transition-colors duration-base hover:text-ink"
           onClick={() => setExpanded((value) => !value)}
           type="button"
         >
@@ -192,7 +192,7 @@ export function SetupProgress({
         </button>
         <Collapse open={expanded}>
           <div
-            className="grid max-h-36 content-start gap-0.5 overflow-y-auto rounded-control bg-surface px-2.5 py-2 font-mono text-ui-subhead"
+            className="grid max-h-36 content-start gap-0.5 overflow-y-auto rounded-control border border-line bg-inset px-2.5 py-2 font-mono text-ui-subhead"
             role="log"
           >
             {lines.length === 0 ? (
@@ -204,7 +204,12 @@ export function SetupProgress({
                   key={`${index}-${line.step}`}
                 >
                   <span className="w-7 shrink-0 text-ink-2">{i18nT(stepLabels[line.step])}</span>
-                  <span className="min-w-0 wrap-anywhere text-ink-2">
+                  <span
+                    className={cn(
+                      'min-w-0 wrap-anywhere',
+                      line.ok === false ? 'text-danger' : 'text-ink-2',
+                    )}
+                  >
                     {line.ok === false ? '✕ ' : line.ok ? '✓ ' : ''}
                     {line.detail}
                     {line.bytes && line.detail ? ` · ${formatBytes(line.bytes.total)}` : ''}

@@ -6,7 +6,8 @@ import type { RemoteConnection } from '../contract';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { remoteAccent } from './remote-color';
-import { ConnectionForm, type ConnectionProject } from './ConnectionForm';
+import { ConnectionDialog } from './ConnectionDialog';
+import type { ConnectionProject } from './ConnectionForm';
 import { channelDot, remoteConnectionsQuery, useRemoteChannels } from './remote-state';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { SettingRow } from '../../../ui/SettingRow';
@@ -35,21 +36,6 @@ export function RemoteSection({
   const [editing, setEditing] = useState<Editing>(null);
   const [projectFor, setProjectFor] = useState<string | null>(null);
   const projects = useProjects(editing?.connection?.id);
-
-  if (editing)
-    return (
-      <div className="mx-auto grid w-full max-w-lg gap-6">
-        <ConnectionForm
-          connection={editing.connection}
-          onBack={() => setEditing(null)}
-          onOpenProject={onOpenProject}
-          projects={projects}
-          onProjectsRemoved={onProjectsRemoved}
-          onRemoved={() => setEditing(null)}
-          onSaved={() => setEditing(null)}
-        />
-      </div>
-    );
 
   const newConnection = (
     <Button onClick={() => setEditing({})} size="sm" variant="secondary">
@@ -144,6 +130,15 @@ export function RemoteSection({
             );
           })}
         </SettingsGroup>
+      )}
+      {editing && (
+        <ConnectionDialog
+          connection={editing.connection}
+          onClose={() => setEditing(null)}
+          onOpenProject={onOpenProject}
+          onProjectsRemoved={onProjectsRemoved}
+          projects={projects}
+        />
       )}
       <NewProjectDialog
         initialConnectionId={projectFor ?? undefined}

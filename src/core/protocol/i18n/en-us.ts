@@ -2504,11 +2504,12 @@ export const messages: Record<string, string> = {
     'Too many models. You can keep at most {value0}; {value1} were not imported.',
   'preload.this_feature_isn_t': 'This feature is not enabled in the current version',
   'preload.unregistered_event': 'Unregistered event: {channel}',
+  'remotes.add': 'Add',
   'remotes.available': 'Available',
   'remotes.cancel': 'Cancel',
   'remotes.choose': 'Choose…',
   'remotes.click_new_connection_to':
-    'Click “New connection” and enter a destination, or pick a host from ~/.ssh/config directly when creating a remote project.',
+    'Click “New connection” to pick a host detected in ~/.ssh/config, or add one manually.',
   'remotes.click_to_enter_path': '{value0} (click to enter path)',
   'remotes.close': 'Close',
   'remotes.confirm_deletion': 'Confirm deletion',
@@ -2522,6 +2523,8 @@ export const messages: Record<string, string> = {
   'remotes.deleting_the_connection_will':
     'Deleting the connection also removes {value0} projects and deletes all their chat history. Remote directories and files are kept.',
   'remotes.detailed_log': 'Detailed log',
+  'remotes.detected_ssh_hosts':
+    'Hosts detected in ~/.ssh/config on this device. Select one to add to your connections.',
   'remotes.detection': 'Detection',
   'remotes.double_click_to_enter': '{value0} (double-click to open)',
   'remotes.download_to_local': 'Download to local',
@@ -2542,6 +2545,7 @@ export const messages: Record<string, string> = {
   'remotes.is_not_a_directory':
     '{value0} is not a directory. Select a remote directory as the project location.',
   'remotes.leave_blank_to_be': 'Leave blank to let ssh resolve it from the config and agent',
+  'remotes.manual_add': 'Add manually',
   'remotes.name': 'Name',
   'remotes.new_connection': 'New connection',
   'remotes.new_folder': 'New folder',
@@ -2550,6 +2554,7 @@ export const messages: Record<string, string> = {
   'remotes.new_project': 'New project',
   'remotes.no_matching_directory': 'No matching directories.',
   'remotes.no_ssh_connection_yet': 'No SSH connections yet',
+  'remotes.no_ssh_hosts_detected': 'No hosts detected in ~/.ssh/config. You can add one manually.',
   'remotes.not_available': 'Unavailable',
   'remotes.not_connected': 'Not connected',
   'remotes.only_editable_text_files': 'Only editable text files can be saved',
@@ -2565,6 +2570,7 @@ export const messages: Record<string, string> = {
   'remotes.private_key_file': 'Private key file',
   'remotes.projects_using_this_connection': 'Projects using this connection',
   'remotes.reading_remote_port': 'Reading remote ports…',
+  'remotes.reading_ssh_config': 'Reading ~/.ssh/config…',
   'remotes.ready': 'Ready',
   'remotes.recently': 'Recent',
   'remotes.reconnecting': 'Reconnecting',

@@ -26,10 +26,12 @@ export function ConnectionForm({
   onOpenProject,
   projects = [],
   onProjectsRemoved,
+  showBack = true,
 }: {
   connection?: RemoteConnection;
   initial?: RemoteDraft;
   onBack: () => void;
+  showBack?: boolean;
   onSaved: (connection: RemoteConnection) => void;
   onRemoved?: (id: string) => void;
   onOpenProject: (projectId: string) => void;
@@ -113,16 +115,18 @@ export function ConnectionForm({
 
   return (
     <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
-      <button
-        className="flex w-fit items-center gap-1.5 text-ui-body text-ink-2 transition-colors duration-base hover:text-ink"
-        onClick={onBack}
-        type="button"
-      >
-        <ArrowLeft className="size-4" />
-        {connection
-          ? i18nT('remotes.edit_2', { value0: connection.label })
-          : i18nT('remotes.new_connection')}
-      </button>
+      {showBack && (
+        <button
+          className="flex w-fit items-center gap-1.5 text-ui-body text-ink-2 transition-colors duration-base hover:text-ink"
+          onClick={onBack}
+          type="button"
+        >
+          <ArrowLeft className="size-4" />
+          {connection
+            ? i18nT('remotes.edit_2', { value0: connection.label })
+            : i18nT('remotes.new_connection')}
+        </button>
+      )}
       <Field label={i18nT('remotes.name')}>
         <Input
           aria-label={i18nT('remotes.connection_name')}
