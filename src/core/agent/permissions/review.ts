@@ -1,5 +1,4 @@
 import { addAbortListener } from 'node:events';
-import { normalizeContext } from '@earendil-works/pi-ai';
 import { requestApproval, type Approval, type ApprovalRequest } from '../../ports';
 import { t } from '../../protocol/i18n';
 import { goalMeter } from '../goal/goal';
@@ -37,6 +36,7 @@ async function reviewAction(sessionId: string, action: ReviewAction, signal: Abo
   const input = JSON.stringify({ request, action });
   if (input.length > 8000) return;
   if (sensitiveValue(input)) return 'PRIVATE';
+  const { normalizeContext } = await import('@earendil-works/pi-ai');
   const context = normalizeContext({
     systemPrompt: instructions,
     messages: [{ role: 'user', content: input, timestamp: Date.now() }],
