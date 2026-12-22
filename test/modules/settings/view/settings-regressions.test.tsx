@@ -92,7 +92,7 @@ it('reviews a disabled command before enabling it and only toggles the selected 
   const settings = { enabled: true, rules: [command, notice, chat] };
   const save = vi.fn((input: unknown) => input);
   api['settings:setHooks'] = save;
-  window.nisyro = { bridge } as unknown as NonNullable<typeof window.nisyro>;
+  vi.stubGlobal('nisyro', { bridge });
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(['settings', 'hooks'], settings);
   await act(async () =>
