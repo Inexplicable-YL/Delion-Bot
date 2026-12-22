@@ -249,13 +249,12 @@ function HookEditor({
         if (!open && !busy) close();
       }}
     >
-      <DialogContent size="lg" className="flex min-h-0 flex-col">
+      <DialogContent size="lg" aria-describedby={undefined} className="flex min-h-0 flex-col">
         <DialogHeader>
           <DialogTitle>{label(initial.name ? 'edit' : 'new')}</DialogTitle>
           <DialogClose disabled={busy} />
         </DialogHeader>
-        <DialogDescription>{i18nT('settings.hooks_description')}</DialogDescription>
-        <div className="mt-4 grid min-h-0 gap-4 overflow-y-auto p-1">
+        <div className="mt-3 grid min-h-0 gap-4 overflow-y-auto p-1">
           <Field label={label('name')}>
             <Input
               maxLength={100}
