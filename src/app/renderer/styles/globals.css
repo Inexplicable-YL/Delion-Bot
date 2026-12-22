@@ -243,7 +243,7 @@
 :root[data-wallpaper] [data-file-pane] .cm-scroller:has(> .cm-gutters) > .cm-content {
   clip-path: inset(0 0 0 var(--code-scroll-left, 0px));
 }
-:root[data-wallpaper] [data-assistant-bubble] {
+:root[data-wallpaper] :is([data-assistant-bubble], [data-assistant-body]) {
   --syntax-bg: var(--field);
 }
 :root[data-wallpaper]:not([data-default-wallpaper]) [data-assistant-bubble]:has(> :not(:empty)) {
@@ -297,7 +297,9 @@
 :root[data-wallpaper]:not([data-default-wallpaper]) [data-assistant-bubble] {
   box-shadow: var(--shadow-hairline);
 }
-:root[data-wallpaper] [data-assistant-bubble] [data-streamdown='table-header'] {
+:root[data-wallpaper]
+  :is([data-assistant-bubble], [data-assistant-body])
+  [data-streamdown='table-header'] {
   background-color: var(--field);
 }
 :root[data-wallpaper] [data-assistant-body] [data-streamdown='code-block'] pre {

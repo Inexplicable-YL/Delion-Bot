@@ -408,6 +408,59 @@ it('压缩分隔线位于旧回复之后，点击才显示摘要', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('压缩后的摘要'));
 });
 
+it('压缩前后的推理合并折叠，不在分隔线上方展开', async () => {
+  const reason = (text: string, at: number) => ({
+    type: 'reasoning' as const,
+    text,
+    startedAt: at,
+    finishedAt: at + 1_000,
+  });
+  const base: WorkspaceChat['messages'] = [
+    { role: 'user', content: '检查' },
+    {
+      role: 'assistant',
+      content: '',
+      turnId: 'turn-1',
+      startedAt: 1,
+      finishedAt: 1_001,
+      parts: [reason('压缩前推理', 1)],
+    },
+    { role: 'assistant', content: '', compacted: true },
+  ];
+  const live: WorkspaceChat['messages'][number] = {
+    role: 'assistant',
+    content: '',
+    turnId: 'turn-1',
+    startedAt: 5_000,
+    parts: [reason('压缩后推理', 5_000)],
+  };
+  const traces = () => [...host.querySelectorAll('[aria-label="对话过程"]')];
+
+  await act(async () =>
+    root.render(<ChatThread chat={{ ...chat, running: true, messages: [...base, live] }} />),
+  );
+  expect(traces()).toHaveLength(1);
+  expect(host.textContent).not.toContain('压缩前推理');
+
+  const done: WorkspaceChat['messages'][number] = {
+    ...live,
+    content: '完成',
+    finishedAt: 6_000,
+    parts: [...live.parts!, { type: 'text', text: '完成' }],
+  };
+  await act(async () =>
+    root.render(<ChatThread chat={{ ...chat, running: false, messages: [...base, done] }} />),
+  );
+  expect(traces()).toHaveLength(1);
+  expect(traces()[0]!.querySelector('button')?.textContent).toContain('思考了');
+  await act(async () => traces()[0]!.querySelector('button')?.click());
+  await act(async () =>
+    [...traces()[0]!.querySelectorAll('button')].slice(1).forEach((button) => button.click()),
+  );
+  expect(traces()[0]!.textContent).toContain('压缩前推理');
+  expect(traces()[0]!.textContent).toContain('压缩后推理');
+});
+
 it('整轮失败显示错误卡与重试，重试以原文重发', async () => {
   const onEditLast = vi.fn();
   await act(async () =>

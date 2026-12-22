@@ -443,8 +443,13 @@ function foldContinuedReplies(
   const taskBubbles = new Set<number>();
   const pending: (ReplyTraceData & { index: number })[] = [];
   let completedReply: ThreadMessage | undefined;
+  let carriedAcrossCompaction = false;
   messages.forEach((message, index) => {
-    if (message.compacted || message.localCommand) pending.length = 0;
+    if (message.localCommand) {
+      pending.length = 0;
+      carriedAcrossCompaction = false;
+    }
+    if (message.compacted) carriedAcrossCompaction = pending.length > 0;
     if (message.role === 'user' && !message.localCommand) completedReply = undefined;
     if (
       message.role !== 'assistant' ||
@@ -461,13 +466,28 @@ function foldContinuedReplies(
     ) {
       taskBubbles.add(index);
       pending.length = 0;
+      carriedAcrossCompaction = false;
       if (message.task.turnId !== undefined) completedReply = undefined;
       return;
     }
 
-    if (streaming && index === messages.length - 1) return;
-
     const { parts } = splitInterrupt(traceParts(message));
+    if (streaming && index === messages.length - 1) {
+      if (carriedAcrossCompaction && pending.length) {
+        for (const trace of pending) folded.set(trace.index, null);
+        folded.set(index, {
+          parts: [...pending.flatMap((trace) => trace.parts), ...parts],
+          durationMs: pending.reduce(
+            (total, trace) => total + trace.durationMs,
+            message.task ? 0 : replyDuration(message),
+          ),
+        });
+        pending.length = 0;
+        carriedAcrossCompaction = false;
+      }
+      return;
+    }
+
     const last = parts.findLast((part) =>
       part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
     );
@@ -486,9 +506,13 @@ function foldContinuedReplies(
         });
       }
       pending.length = 0;
+      carriedAcrossCompaction = false;
     } else if (last && parts.some((part) => part.type !== 'text'))
       pending.push({ index, parts, durationMs: message.task ? 0 : replyDuration(message) });
-    else if (!last && complete && message.content.trim()) pending.length = 0;
+    else if (!last && complete && message.content.trim()) {
+      pending.length = 0;
+      carriedAcrossCompaction = false;
+    }
   });
   return { folded, taskBubbles };
 }
@@ -907,9 +931,12 @@ export function ChatThread({
                   releasedTokens={message.compaction?.releasedTokens}
                 >
                   {message.entryId && message.content && (
-                    <ChatMarkdown className="text-ui-body" mode="static">
-                      {message.content}
-                    </ChatMarkdown>
+                    <div
+                      data-assistant-body
+                      className="min-w-0 text-ui-chat-body leading-6.5 text-ink [&_p+p]:mt-5"
+                    >
+                      <ChatMarkdown mode="static">{message.content}</ChatMarkdown>
+                    </div>
                   )}
                 </CompactionDivider>
               ) : message.extension ? (
