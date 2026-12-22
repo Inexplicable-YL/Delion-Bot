@@ -46,12 +46,16 @@ export function availableHookActions(event: HookEvent): HookAction[] {
   return actions;
 }
 
+export const hookScopes = ['global', 'chat', 'project'] as const;
+
 export const hookRuleSchema = z
   .strictObject({
     id: z.uuid(),
     enabled: z.boolean(),
     name: z.string().trim().min(1).max(100),
     event: z.enum(hookEvents),
+    scope: z.enum(hookScopes).default('global'),
+    projectId: z.string().trim().min(1).optional(),
     directory: z
       .string()
       .trim()
@@ -66,6 +70,7 @@ export const hookRuleSchema = z
     timeout: z.number().int().min(1).max(120),
     onError: z.enum(['skip', 'block']),
   })
+  .refine((rule) => (rule.scope === 'project') === (rule.projectId !== undefined))
   .refine((rule) => availableHookActions(rule.event).includes(rule.action));
 export type HookRule = z.output<typeof hookRuleSchema>;
 

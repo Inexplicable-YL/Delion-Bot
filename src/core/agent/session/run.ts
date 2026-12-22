@@ -228,11 +228,10 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const requestView = options.requestView ?? {};
   const hooks = remote
     ? undefined
-    : new SessionHooks(id, cwd, meta.parent_id, () => ({
+    : new SessionHooks(id, cwd, meta.parent_id, meta.project_id, () => ({
         model: live.get(id)?.session.model?.id ?? selection.model,
         permission_mode: readPermissionMode(id),
         transcript_path: live.get(id)?.session.sessionFile ?? null,
-        project_id: meta.project_id,
       }));
   const session = await openPiSession({
     hooks,

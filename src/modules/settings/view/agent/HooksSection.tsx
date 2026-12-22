@@ -7,10 +7,12 @@ import {
   PlusIcon,
   EllipsisHorizontalIcon,
   ClockIcon,
+  ChevronDownIcon,
   ShareIcon,
   PlayIcon,
   PauseIcon,
   ArrowRightIcon,
+  ArrowLeftIcon,
   ArrowsRightLeftIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
@@ -20,6 +22,7 @@ import {
   availableHookActions,
   hookEvents,
   hookRuleSchema,
+  hookScopes,
   matchesHook,
   type HookRule,
   type HookSettings,
@@ -32,6 +35,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogClose,
   DialogTitle,
   DialogFooter,
   DialogDescription,
@@ -45,6 +49,8 @@ import {
 } from '../../../../ui/Select';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { SectionHeader } from '../../../../ui/SectionHeader';
+import { SearchInput } from '../../../../ui/SearchInput';
+import { ToggleChip } from '../../../../ui/ToggleChip';
 import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import { Textarea } from '../../../../ui/Textarea';
 import { EmptyState } from '../../../../ui/EmptyState';
@@ -53,12 +59,15 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
   useAfterMenuClose,
 } from '../../../../ui/DropdownMenu';
 import { ErrorText } from '../../../../ui/Alert';
+import type { WorkspaceEntry } from '../../../workspace/contract';
+import { useWorkspaceStore } from '../../../workspace/view';
 import { importHookRules } from '../hook-import';
-import { settingsClient } from '../client';
+import { capabilitiesClient, settingsClient } from '../client';
 
 const label = (key: string) => i18nT('settings.hook_' + key.toLowerCase());
 const settingsKey = ['settings', 'hooks'];
@@ -93,14 +102,108 @@ function Choice<T extends string>({
   );
 }
 
+function ToolMatcher({ matcher, change }: { matcher: string; change: (matcher: string) => void }) {
+  const tools = useQuery({
+    queryKey: ['capabilities', 'builtin'],
+    queryFn: () => capabilitiesClient.listBuiltinCapabilities(),
+  });
+  const targets = matcher
+    .split('|')
+    .map((target) => target.trim())
+    .filter(Boolean);
+  return (
+    <div className="relative grid gap-2">
+      <Field label={label('target')}>
+        <Input
+          className="pe-10"
+          placeholder={label('pick_tools')}
+          value={matcher}
+          onChange={(event) => change(event.target.value)}
+        />
+      </Field>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            disabled={!tools.data?.length}
+            className="absolute end-1 bottom-0"
+            aria-label={label('pick_tools')}
+          >
+            <ChevronDownIcon />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {tools.data?.map(({ name: tool }) => (
+            <DropdownMenuCheckboxItem
+              key={tool}
+              checked={targets.some((target) => target.toLowerCase() === tool)}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) =>
+                change(
+                  (checked
+                    ? [...targets.filter((target) => target !== '*'), tool]
+                    : targets.filter((target) => target.toLowerCase() !== tool)
+                  ).join('|'),
+                )
+              }
+            >
+              {tool}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function ProjectPicker({
+  projects,
+  projectId,
+  change,
+  allowAll = false,
+}: {
+  projects: ReadonlyMap<string, WorkspaceEntry>;
+  projectId?: string;
+  change: (projectId: string | undefined) => void;
+  allowAll?: boolean;
+}) {
+  const project = projectId ? projects.get(projectId) : undefined;
+  const placeholder = projectId
+    ? 'project_missing'
+    : projects.size
+      ? 'pick_project'
+      : 'no_projects';
+  return (
+    <Select
+      value={project?.id ?? (allowAll ? 'all' : '')}
+      disabled={!projects.size}
+      onValueChange={(id) => change(id === 'all' ? undefined : id)}
+    >
+      <SelectTrigger aria-label={label('project')} className="w-full">
+        <SelectValue placeholder={label(placeholder)} />
+      </SelectTrigger>
+      <SelectContent>
+        {allowAll && <SelectItem value="all">{label('all_projects')}</SelectItem>}
+        {Array.from(projects.values(), (entry) => (
+          <SelectItem key={entry.id} value={entry.id} textValue={entry.name}>
+            {entry.name}
+            {entry.path && <span className="text-ink-2"> · {entry.path}</span>}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function HookEditor({
   initial,
+  projects,
   close,
   save,
   busy,
   error,
 }: {
   initial: HookRule;
+  projects: ReadonlyMap<string, WorkspaceEntry>;
   close: () => void;
   save: (rule: HookRule) => void;
   busy: boolean;
@@ -112,6 +215,8 @@ function HookEditor({
   const actions = availableHookActions(draft.event);
   const parsed = hookRuleSchema.safeParse(draft);
   const command = draft.action === 'command';
+  const project = draft.projectId ? projects.get(draft.projectId) : undefined;
+  const missingProject = draft.scope === 'project' && !project;
   return (
     <Dialog
       open
@@ -122,12 +227,11 @@ function HookEditor({
       <DialogContent size="lg" className="flex min-h-0 flex-col">
         <DialogHeader>
           <DialogTitle>{label(initial.name ? 'edit' : 'new')}</DialogTitle>
+          <DialogClose disabled={busy} />
         </DialogHeader>
-        <DialogDescription className="sr-only">
-          {i18nT('settings.hooks_description')}
-        </DialogDescription>
+        <DialogDescription>{i18nT('settings.hooks_description')}</DialogDescription>
         <div className="mt-4 grid min-h-0 gap-4 overflow-y-auto p-1">
-          <Field label={i18nT('settings.name')}>
+          <Field label={label('name')}>
             <Input
               maxLength={100}
               value={draft.name}
@@ -156,57 +260,79 @@ function HookEditor({
               change={(action) => patch({ action, value: '' })}
             />
           </div>
-          {command && (
-            <Choice
-              title={label('shell')}
-              options={['native', 'bash', 'powershell', 'exec'] as const}
-              value={draft.shell}
-              change={(shell) => patch({ shell })}
-            />
+          {['PreToolUse', 'PostToolUse', 'PostToolUseFailure'].includes(draft.event) ? (
+            <ToolMatcher matcher={draft.matcher} change={(matcher) => patch({ matcher })} />
+          ) : (
+            <Field label={label('target')} hint={label('target_hint')}>
+              <Input
+                placeholder="*"
+                value={draft.matcher}
+                onChange={(event) => patch({ matcher: event.target.value })}
+              />
+            </Field>
           )}
+          <Field label={label('condition')}>
+            <Input
+              placeholder={label('condition_hint')}
+              value={draft.condition}
+              onChange={(event) => patch({ condition: event.target.value })}
+            />
+          </Field>
           <Field label={label(command ? 'command' : 'value')}>
             <Textarea
               rows={3}
+              placeholder={command ? label('command_hint') : undefined}
               maxLength={8192}
               value={draft.value}
               onChange={(event) => patch({ value: event.target.value })}
             />
           </Field>
-          {command && (
-            <>
-              {draft.shell === 'exec' && (
-                <Field label={label('args')}>
-                  <Textarea
-                    rows={2}
-                    value={draft.args.join('\n')}
-                    onChange={(event) =>
-                      patch({ args: event.target.value ? event.target.value.split('\n') : [] })
-                    }
-                  />
-                </Field>
-              )}
-              <Field label={label('timeout')}>
-                <Input
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={draft.timeout || ''}
-                  onChange={(event) => patch({ timeout: Number(event.target.value) })}
-                />
-              </Field>
-              {actions.includes('block') && (
-                <Choice
-                  title={label('on_error')}
-                  options={['skip', 'block'] as const}
-                  value={draft.onError}
-                  change={(onError) => patch({ onError })}
-                />
-              )}
-            </>
+          {!initial.name && !draft.value && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-ui-subhead text-ink-2">{label('examples')}</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  patch({
+                    name: draft.name || label('block_writes'),
+                    event: 'PreToolUse',
+                    matcher: 'write|edit',
+                    condition: '',
+                    action: 'block',
+                    value: label('writes_reason'),
+                  })
+                }
+              >
+                {label('block_writes')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  patch({
+                    name: draft.name || label('ask_push'),
+                    event: 'PreToolUse',
+                    matcher: 'command',
+                    condition: 'git push*',
+                    action: 'ask',
+                    value: label('push_reason'),
+                  })
+                }
+              >
+                {label('ask_push')}
+              </Button>
+            </div>
           )}
           <details
-            className="text-ui-body"
-            open={Boolean(initial.directory || initial.matcher || initial.condition)}
+            className="border-t border-line pt-2 text-ui-body"
+            open={Boolean(
+              initial.directory ||
+              (initial.action === 'command' &&
+                (initial.shell !== 'native' ||
+                  initial.timeout !== 10 ||
+                  initial.onError !== 'skip')),
+            )}
           >
             <summary className="cursor-pointer rounded-control py-1 text-ink focus-visible:shadow-focus">
               {label('filters')}
@@ -218,20 +344,46 @@ function HookEditor({
                   onChange={(event) => patch({ directory: event.target.value })}
                 />
               </Field>
-              <Field label={label('target')} hint={label('target_hint')}>
-                <Input
-                  placeholder="*"
-                  value={draft.matcher}
-                  onChange={(event) => patch({ matcher: event.target.value })}
+              {command && (
+                <Choice
+                  title={label('shell')}
+                  options={['native', 'bash', 'powershell', 'exec'] as const}
+                  value={draft.shell}
+                  change={(shell) => patch({ shell })}
                 />
-              </Field>
-              <Field label={label('condition')} hint={label('condition_hint')}>
-                <Input
-                  placeholder="*"
-                  value={draft.condition}
-                  onChange={(event) => patch({ condition: event.target.value })}
-                />
-              </Field>
+              )}
+              {command && (
+                <>
+                  {draft.shell === 'exec' && (
+                    <Field label={label('args')}>
+                      <Textarea
+                        rows={2}
+                        value={draft.args.join('\n')}
+                        onChange={(event) =>
+                          patch({ args: event.target.value ? event.target.value.split('\n') : [] })
+                        }
+                      />
+                    </Field>
+                  )}
+                  <Field label={label('timeout')}>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={draft.timeout || ''}
+                      onChange={(event) => patch({ timeout: Number(event.target.value) })}
+                    />
+                  </Field>
+                  {actions.includes('block') && (
+                    <Choice
+                      title={label('on_error')}
+                      options={['skip', 'block'] as const}
+                      value={draft.onError}
+                      change={(onError) => patch({ onError })}
+                    />
+                  )}
+                </>
+              )}
               <details className="text-ui-body">
                 <summary className="cursor-pointer">{label('preview')}</summary>
                 <div className="grid gap-2 pt-3">
@@ -260,21 +412,55 @@ function HookEditor({
         {error ? (
           <ErrorText>{errorMessage(error)}</ErrorText>
         ) : (
-          !parsed.success && draft.name && draft.value && <ErrorText>{label('invalid')}</ErrorText>
+          !missingProject &&
+          !parsed.success &&
+          draft.name &&
+          draft.value && <ErrorText>{label('invalid')}</ErrorText>
         )}
-        <DialogFooter>
-          <Button variant="secondary" disabled={busy} onClick={close}>
-            {i18nT('settings.cancel')}
-          </Button>
-          <Button
-            variant="accent"
-            disabled={busy || !parsed.success}
-            onClick={() => {
-              if (parsed.success) save(parsed.data);
-            }}
+        <DialogFooter className="items-center">
+          {draft.scope === 'project' && (
+            <ProjectPicker
+              projects={projects}
+              projectId={draft.projectId}
+              change={(projectId) => patch({ projectId })}
+            />
+          )}
+          <div
+            className="me-auto flex min-w-0 flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={label('scope')}
           >
-            {command ? label('confirm') : i18nT('settings.save')}
-          </Button>
+            <span className="me-1 text-ui-subhead text-ink-2">{label('scope')}</span>
+            {hookScopes.map((scope) => (
+              <ToggleChip
+                key={scope}
+                pressed={draft.scope === scope}
+                onClick={() =>
+                  patch({
+                    scope,
+                    projectId:
+                      scope === 'project' ? (draft.projectId ?? initial.projectId) : undefined,
+                  })
+                }
+              >
+                {label(scope)}
+              </ToggleChip>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" disabled={busy} onClick={close}>
+              {i18nT('settings.cancel')}
+            </Button>
+            <Button
+              variant="accent"
+              disabled={busy || missingProject || !parsed.success}
+              onClick={() => {
+                if (parsed.success) save(parsed.data);
+              }}
+            >
+              {command ? label('confirm') : i18nT('settings.save')}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -283,8 +469,19 @@ function HookEditor({
 
 export function HooksSection() {
   const client = useQueryClient();
+  const entries = useWorkspaceStore((state) => state.workspace.entries);
+  const projects = new Map(
+    entries
+      .filter((entry) => entry.kind === 'project' && !entry.remoteId)
+      .map((entry) => [entry.id, entry]),
+  );
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => settingsClient.hooks() });
   const [tab, setTab] = useState<'rules' | 'history'>('rules');
+  const [scope, setScope] = useState<HookRule['scope']>('global');
+  const [selectedId, setSelectedId] = useState<string>();
+  const [search, setSearch] = useState('');
+  const projectId =
+    scope === 'project' && selectedId && projects.has(selectedId) ? selectedId : undefined;
   const menu = useAfterMenuClose();
   const history = useQuery({
     queryKey: historyKey,
@@ -299,6 +496,14 @@ export function HooksSection() {
     mutationFn: (next: HookSettings) => settingsClient.setHooks(next),
     onSuccess: (next) => {
       client.setQueryData(settingsKey, next);
+      if (editing) {
+        const saved = next.rules.find((rule) => rule.id === editing.id);
+        if (saved) {
+          setScope(saved.scope);
+          setSelectedId(saved.projectId);
+          setSearch('');
+        }
+      }
       setTransfer(null);
       setEditing(null);
       setRemoving(null);
@@ -318,6 +523,21 @@ export function HooksSection() {
   const rules = settings.data.enabled
     ? settings.data.rules
     : settings.data.rules.map((rule) => ({ ...rule, enabled: false }));
+  const query = search.trim().toLowerCase();
+  const visible = rules.filter((rule) => {
+    if (rule.scope !== scope || (projectId && rule.projectId !== projectId)) return false;
+    if (!query) return true;
+    return [
+      rule.name,
+      rule.event,
+      label(rule.event),
+      label(rule.action),
+      rule.matcher,
+      rule.condition,
+      rule.directory,
+      rule.projectId && projects.get(rule.projectId)?.name,
+    ].some((value) => value?.toLowerCase().includes(query));
+  });
   const persist = (rules: HookRule[]) => update.mutate({ enabled: true, rules });
   const save = (rule: HookRule) =>
     persist(
@@ -327,9 +547,41 @@ export function HooksSection() {
     );
   const move = (index: number, delta: number) => {
     const reordered = [...rules];
-    reordered.splice(index + delta, 0, ...reordered.splice(index, 1));
+    const from = rules.indexOf(visible[index]!);
+    const to = rules.indexOf(visible[index + delta]!);
+    [reordered[from], reordered[to]] = [rules[to]!, rules[from]!];
     persist(reordered);
   };
+  const add = (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={busy || rules.length >= 128}
+      onClick={() => {
+        update.reset();
+        setEditing({
+          id: crypto.randomUUID(),
+          enabled: true,
+          name: '',
+          event: 'PreToolUse',
+          scope,
+          projectId,
+          action: 'notice',
+          value: '',
+          directory: '',
+          matcher: '',
+          condition: '',
+          shell: 'native',
+          args: [],
+          timeout: 10,
+          onError: 'skip',
+        });
+      }}
+    >
+      <PlusIcon />
+      {label('new')}
+    </Button>
+  );
   const date = intlDateTimeFormat({
     month: 'short',
     day: 'numeric',
@@ -341,73 +593,73 @@ export function HooksSection() {
     <div className="grid min-w-0 gap-4">
       <SectionHeader title={i18nT('settings.hooks')} />
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          aria-label={i18nT('settings.hooks')}
-          options={['rules', 'history'] as const}
-          labels={{ rules: label('rules'), history: label('history') }}
-          value={tab}
-          onChange={setTab}
-        />
         {tab === 'rules' ? (
-          <div className="flex items-center gap-2">
-            <IconButton
-              aria-label={label('transfer')}
-              title={label('transfer')}
-              disabled={busy}
-              onClick={() => {
-                setInvalid(false);
-                update.reset();
-                setTransfer('');
+          <>
+            <SegmentedControl
+              aria-label={label('scope')}
+              options={hookScopes}
+              labels={{ global: label('global'), chat: label('chat'), project: label('project') }}
+              value={scope}
+              onChange={(next) => {
+                setScope(next);
+                setSearch('');
               }}
-            >
-              <ArrowsRightLeftIcon />
-            </IconButton>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy || rules.length >= 128}
-              onClick={() => {
-                update.reset();
-                setEditing({
-                  id: crypto.randomUUID(),
-                  enabled: true,
-                  name: '',
-                  event: 'Stop',
-                  action: 'notice',
-                  value: '',
-                  directory: '',
-                  matcher: '',
-                  condition: '',
-                  shell: 'native',
-                  args: [],
-                  timeout: 10,
-                  onError: 'skip',
-                });
-              }}
-            >
-              <PlusIcon />
-              {label('new')}
-            </Button>
-          </div>
+            />
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+              <SearchInput
+                className="max-w-48"
+                aria-label={label('search')}
+                placeholder={label('search')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <IconButton
+                aria-label={label('history')}
+                title={label('history')}
+                onClick={() => setTab('history')}
+              >
+                <ClockIcon />
+              </IconButton>
+              <IconButton
+                aria-label={label('transfer')}
+                title={label('transfer')}
+                disabled={busy}
+                onClick={() => {
+                  setInvalid(false);
+                  update.reset();
+                  setTransfer('');
+                }}
+              >
+                <ArrowsRightLeftIcon />
+              </IconButton>
+            </div>
+          </>
         ) : (
-          <div className="flex items-center gap-2">
-            <IconButton
-              aria-label={label('refresh')}
-              title={label('refresh')}
-              disabled={history.isFetching}
-              onClick={() => void history.refetch()}
-            >
-              <ArrowPathIcon />
-            </IconButton>
-            <IconButton
-              aria-label={label('clear')}
-              title={label('clear')}
-              disabled={busy || !history.data?.length}
-              onClick={() => setRemoving('history')}
-            >
-              <TrashIcon />
-            </IconButton>
-          </div>
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setTab('rules')}>
+              <ArrowLeftIcon />
+              {label('rules')}
+            </Button>
+            <span className="text-ui-body">{label('history')}</span>
+            <div className="flex items-center gap-2">
+              <IconButton
+                aria-label={label('refresh')}
+                title={label('refresh')}
+                disabled={history.isFetching}
+                onClick={() => void history.refetch()}
+              >
+                <ArrowPathIcon />
+              </IconButton>
+              <IconButton
+                aria-label={label('clear')}
+                title={label('clear')}
+                disabled={busy || !history.data?.length}
+                onClick={() => setRemoving('history')}
+              >
+                <TrashIcon />
+              </IconButton>
+            </div>
+          </>
         )}
       </div>
       {error && !editing && !removing && transfer === null && (
@@ -415,10 +667,26 @@ export function HooksSection() {
       )}
       {tab === 'rules' ? (
         <>
-          {rules.length ? (
+          {(scope === 'project' || visible.length > 0) && (
+            <div className="flex min-w-0 items-center justify-end gap-2">
+              {scope === 'project' && (
+                <ProjectPicker
+                  projects={projects}
+                  projectId={projectId}
+                  allowAll
+                  change={(id) => {
+                    setSelectedId(id);
+                    setSearch('');
+                  }}
+                />
+              )}
+              {visible.length > 0 && add}
+            </div>
+          )}
+          {visible.length ? (
             <>
               <SettingsGroup>
-                {rules.map((rule, index) => (
+                {visible.map((rule, index) => (
                   <div key={rule.id} className="flex min-w-0 items-center gap-2 py-1">
                     <button
                       type="button"
@@ -440,6 +708,14 @@ export function HooksSection() {
                         )}
                       </span>
                       <span className="flex min-w-0 items-center gap-1.5 text-ui-subhead text-ink-2">
+                        {rule.projectId && !projectId && (
+                          <>
+                            <span className="truncate" title={projects.get(rule.projectId)?.path}>
+                              {projects.get(rule.projectId)?.name ?? label('project_missing')}
+                            </span>
+                            <span aria-hidden>·</span>
+                          </>
+                        )}
                         <span className="truncate">{label(rule.event)}</span>
                         <ArrowRightIcon aria-hidden className="size-4 shrink-0" />
                         <span className="truncate">{label(rule.action)}</span>
@@ -477,7 +753,7 @@ export function HooksSection() {
                           {rule.enabled ? <PauseIcon /> : <PlayIcon />}
                           {label(rule.enabled ? 'pause' : 'resume')}
                         </DropdownMenuItem>
-                        {rules.length > 1 && (
+                        {visible.length > 1 && !query && (
                           <>
                             <DropdownMenuItem
                               disabled={index === 0}
@@ -487,7 +763,7 @@ export function HooksSection() {
                               {label('up')}
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              disabled={index === rules.length - 1}
+                              disabled={index === visible.length - 1}
                               onSelect={() => move(index, 1)}
                             >
                               <ArrowDownIcon />
@@ -511,7 +787,13 @@ export function HooksSection() {
               <p className="text-ui-subhead text-ink-2">{i18nT('settings.hooks_description')}</p>
             </>
           ) : (
-            <EmptyState icon={ShareIcon} title={label('no_rules')} description={label('empty')} />
+            <EmptyState
+              className="rounded-card border border-dashed border-line"
+              icon={ShareIcon}
+              title={label(query ? 'no_match' : 'no_rules')}
+              description={query ? undefined : label('empty')}
+              action={add}
+            />
           )}
         </>
       ) : history.isPending ? (
@@ -598,6 +880,7 @@ export function HooksSection() {
       {editing && (
         <HookEditor
           initial={editing}
+          projects={projects}
           close={() => setEditing(null)}
           save={save}
           busy={busy}

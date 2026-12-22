@@ -52,6 +52,7 @@ export function importHookRules(text: string, windows: boolean): HookRule[] {
           enabled: false,
           event,
           action: 'command',
+          scope: 'global',
           directory: '',
           name: `${event} ${rules.length + 1}`,
           matcher,

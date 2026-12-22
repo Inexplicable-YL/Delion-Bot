@@ -144,6 +144,7 @@ export class SessionHooks {
     readonly sessionId: string,
     readonly cwd: string,
     readonly parentId: string | null,
+    readonly projectId: string | null,
     private readonly metadata: () => object,
   ) {}
 
@@ -155,13 +156,21 @@ export class SessionHooks {
     this.controller.abort();
   }
 
+  private appliesToSession(rule: HookRule) {
+    if (!rule.enabled || (rule.directory && relative(rule.directory, this.cwd))) return false;
+    if (rule.scope === 'chat') return this.projectId === null;
+    if (rule.scope === 'project') return this.projectId === rule.projectId;
+    return true;
+  }
+
   handlesInput() {
     const settings = hookSettings();
     return (
       settings.enabled &&
       settings.rules.some(
         (rule) =>
-          rule.enabled && (rule.event === 'UserPromptSubmit' || rule.event === 'SessionStart'),
+          (rule.event === 'UserPromptSubmit' || rule.event === 'SessionStart') &&
+          this.appliesToSession(rule),
       )
     );
   }
@@ -212,12 +221,7 @@ export class SessionHooks {
     const merged: Decision = {};
     const context: string[] = [];
     for (const rule of this.settings.rules) {
-      if (
-        !rule.enabled ||
-        rule.event !== event ||
-        (rule.directory && relative(rule.directory, this.cwd))
-      )
-        continue;
+      if (rule.event !== event || !this.appliesToSession(rule)) continue;
       const args = merged.input ?? data.tool_input;
       const subject =
         args?.command ??
@@ -251,6 +255,7 @@ export class SessionHooks {
             hook_event_name: event,
             session_id: this.sessionId,
             parent_session_id: this.parentId,
+            project_id: this.projectId,
             turn_id: this.turnId,
             cwd: this.cwd,
             ...data,

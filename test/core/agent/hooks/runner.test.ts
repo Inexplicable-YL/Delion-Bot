@@ -36,9 +36,41 @@ beforeEach(() => {
   db = new Database(':memory:');
   db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY,value TEXT NOT NULL)');
   provideTestHostPorts({ database: () => db });
-  session = new SessionHooks('chat', process.cwd(), null, () => ({}));
+  session = new SessionHooks('chat', process.cwd(), null, null, () => ({}));
 });
 afterEach(() => db.close());
+
+it('matches chats and projects by session identity even in the same directory', async () => {
+  const first = new SessionHooks('one', process.cwd(), null, 'alpha', () => ({}));
+  const second = new SessionHooks('two', process.cwd(), null, 'beta', () => ({}));
+  configure(
+    { action: 'context', value: 'all' },
+    { action: 'context', scope: 'chat', value: 'chat only' },
+    { action: 'context', scope: 'project', projectId: 'alpha', value: 'alpha only' },
+    {
+      action: 'context',
+      scope: 'project',
+      projectId: 'beta',
+      directory: process.execPath,
+      value: 'filtered',
+    },
+    {
+      event: 'UserPromptSubmit',
+      action: 'block',
+      scope: 'project',
+      projectId: 'alpha',
+      matcher: '',
+      value: 'blocked',
+    },
+  );
+  const tool = { tool_name: 'bash' };
+  expect((await session.emit('PreToolUse', tool)).context).toBe('all\nchat only');
+  expect((await first.emit('PreToolUse', tool)).context).toBe('all\nalpha only');
+  expect((await second.emit('PreToolUse', tool)).context).toBe('all');
+  expect(session.handlesInput()).toBe(false);
+  expect(first.handlesInput()).toBe(true);
+  expect(second.handlesInput()).toBe(false);
+});
 
 it('passes the event over stdin, applies rewritten arguments to later rules and stops on denial', async () => {
   configure(
