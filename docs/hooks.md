@@ -1,6 +1,6 @@
 ﻿# Agent hooks
 
-Open **Settings → Plug-in → Hooks** (设置 → 插件 → 钩子). Rules run in list order in local main chats, scheduled turns and subagents. They do not run on SSH hosts or inside side chats. The global switch pauses all rules. Changes take effect on the next event. A directory match is exact, not recursive. A rule with no directory applies to every local workspace, including new ones.
+Open **Settings → Plug-in → Hooks** (设置 → 插件 → 钩子). Rules run in list order in local main chats, scheduled turns and subagents. They do not run on SSH hosts or inside side chats. New rules run as soon as you save them. Select a rule to edit it, or use its **More** menu to pause, resume, reorder or delete it. Open **Recent Runs** to check results. A directory match is exact, not recursive. A rule with no directory applies to every local workspace, including new ones.
 
 For example, choose **Before tool use**, **Ask for Approval**, target `bash` and input pattern `git push*`. Enter a reason, preview a sample command and save. This adds a confirmation even if the normal policy would allow the command. Input patterns are convenience filters, not a shell parser or security boundary.
 

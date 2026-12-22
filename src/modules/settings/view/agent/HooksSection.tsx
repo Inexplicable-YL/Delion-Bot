@@ -5,7 +5,13 @@ import {
   ArrowDownIcon,
   ArrowPathIcon,
   PlusIcon,
-  PencilIcon,
+  EllipsisHorizontalIcon,
+  ClockIcon,
+  ShareIcon,
+  PlayIcon,
+  PauseIcon,
+  ArrowRightIcon,
+  ArrowsRightLeftIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
 import { t as i18nT, intlDateTimeFormat } from '../../../../core/protocol/i18n';
@@ -39,7 +45,17 @@ import {
 } from '../../../../ui/Select';
 import { SettingsGroup } from '../../../../ui/SettingsGroup';
 import { SectionHeader } from '../../../../ui/SectionHeader';
-import { Switch } from '../../../../ui/Switch';
+import { SegmentedControl } from '../../../../ui/SegmentedControl';
+import { Textarea } from '../../../../ui/Textarea';
+import { EmptyState } from '../../../../ui/EmptyState';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  useAfterMenuClose,
+} from '../../../../ui/DropdownMenu';
 import { ErrorText } from '../../../../ui/Alert';
 import { importHookRules } from '../hook-import';
 import { settingsClient } from '../client';
@@ -95,8 +111,6 @@ function HookEditor({
   const patch = (values: Partial<HookRule>) => setDraft({ ...draft, ...values });
   const actions = availableHookActions(draft.event);
   const parsed = hookRuleSchema.safeParse(draft);
-  const textarea =
-    'w-full rounded-control bg-field px-3 py-2 text-ui-body text-ink shadow-hairline focus-visible:shadow-focus';
   const command = draft.action === 'command';
   return (
     <Dialog
@@ -109,8 +123,10 @@ function HookEditor({
         <DialogHeader>
           <DialogTitle>{label(initial.name ? 'edit' : 'new')}</DialogTitle>
         </DialogHeader>
-        <DialogDescription>{i18nT('settings.hooks_description')}</DialogDescription>
-        <div className="grid min-h-0 gap-4 overflow-y-auto p-1">
+        <DialogDescription className="sr-only">
+          {i18nT('settings.hooks_description')}
+        </DialogDescription>
+        <div className="mt-4 grid min-h-0 gap-4 overflow-y-auto p-1">
           <Field label={i18nT('settings.name')}>
             <Input
               maxLength={100}
@@ -149,8 +165,7 @@ function HookEditor({
             />
           )}
           <Field label={label(command ? 'command' : 'value')}>
-            <textarea
-              className={textarea}
+            <Textarea
               rows={3}
               maxLength={8192}
               value={draft.value}
@@ -161,8 +176,7 @@ function HookEditor({
             <>
               {draft.shell === 'exec' && (
                 <Field label={label('args')}>
-                  <textarea
-                    className={textarea}
+                  <Textarea
                     rows={2}
                     value={draft.args.join('\n')}
                     onChange={(event) =>
@@ -181,60 +195,68 @@ function HookEditor({
                 />
               </Field>
               {actions.includes('block') && (
-                <div className="flex items-center justify-between gap-3 text-ui-body">
-                  {label('fail_closed')}
-                  <Switch
-                    label={label('fail_closed')}
-                    checked={draft.onError === 'block'}
-                    onChange={(checked) => patch({ onError: checked ? 'block' : 'skip' })}
-                  />
-                </div>
+                <Choice
+                  title={label('on_error')}
+                  options={['skip', 'block'] as const}
+                  value={draft.onError}
+                  change={(onError) => patch({ onError })}
+                />
               )}
             </>
           )}
-          <Field label={label('directory')} hint={label('directory_hint')}>
-            <Input
-              value={draft.directory}
-              onChange={(event) => patch({ directory: event.target.value })}
-            />
-          </Field>
-          <Field label={label('target')} hint={label('target_hint')}>
-            <Input
-              placeholder="*"
-              value={draft.matcher}
-              onChange={(event) => patch({ matcher: event.target.value })}
-            />
-          </Field>
-          <Field label={label('condition')} hint={label('condition_hint')}>
-            <Input
-              placeholder="*"
-              value={draft.condition}
-              onChange={(event) => patch({ condition: event.target.value })}
-            />
-          </Field>
-          <details className="text-ui-body">
-            <summary className="cursor-pointer">{label('preview')}</summary>
-            <div className="grid gap-2 pt-3">
-              <p className="text-ui-subhead text-ink-2">{label('preview_hint')}</p>
-              <Input
-                aria-label={label('target')}
-                placeholder={label('target')}
-                value={sample.target}
-                onChange={(event) => setSample({ ...sample, target: event.target.value })}
-              />
-              <Input
-                aria-label={label('sample')}
-                placeholder={label('sample')}
-                value={sample.input}
-                onChange={(event) => setSample({ ...sample, input: event.target.value })}
-              />
-              <output>
-                {label(matchesHook(draft, sample.target, sample.input) ? 'match' : 'miss')}
-              </output>
+          <details
+            className="text-ui-body"
+            open={Boolean(initial.directory || initial.matcher || initial.condition)}
+          >
+            <summary className="cursor-pointer rounded-control py-1 text-ink focus-visible:shadow-focus">
+              {label('filters')}
+            </summary>
+            <div className="grid gap-4 pt-3">
+              <Field label={label('directory')} hint={label('directory_hint')}>
+                <Input
+                  value={draft.directory}
+                  onChange={(event) => patch({ directory: event.target.value })}
+                />
+              </Field>
+              <Field label={label('target')} hint={label('target_hint')}>
+                <Input
+                  placeholder="*"
+                  value={draft.matcher}
+                  onChange={(event) => patch({ matcher: event.target.value })}
+                />
+              </Field>
+              <Field label={label('condition')} hint={label('condition_hint')}>
+                <Input
+                  placeholder="*"
+                  value={draft.condition}
+                  onChange={(event) => patch({ condition: event.target.value })}
+                />
+              </Field>
+              <details className="text-ui-body">
+                <summary className="cursor-pointer">{label('preview')}</summary>
+                <div className="grid gap-2 pt-3">
+                  <p className="text-ui-subhead text-ink-2">{label('preview_hint')}</p>
+                  <Input
+                    aria-label={label('target')}
+                    placeholder={label('target')}
+                    value={sample.target}
+                    onChange={(event) => setSample({ ...sample, target: event.target.value })}
+                  />
+                  <Input
+                    aria-label={label('sample')}
+                    placeholder={label('sample')}
+                    value={sample.input}
+                    onChange={(event) => setSample({ ...sample, input: event.target.value })}
+                  />
+                  <output>
+                    {label(matchesHook(draft, sample.target, sample.input) ? 'match' : 'miss')}
+                  </output>
+                </div>
+              </details>
             </div>
           </details>
         </div>
-        {command && <p className="text-ui-subhead text-ink-2">{label('trust')}</p>}
+        {command && <p className="mt-3 text-ui-subhead text-ink-2">{label('trust')}</p>}
         {error ? (
           <ErrorText>{errorMessage(error)}</ErrorText>
         ) : (
@@ -262,7 +284,13 @@ function HookEditor({
 export function HooksSection() {
   const client = useQueryClient();
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => settingsClient.hooks() });
-  const history = useQuery({ queryKey: historyKey, queryFn: () => settingsClient.hookHistory() });
+  const [tab, setTab] = useState<'rules' | 'history'>('rules');
+  const menu = useAfterMenuClose();
+  const history = useQuery({
+    queryKey: historyKey,
+    queryFn: () => settingsClient.hookHistory(),
+    enabled: tab === 'history',
+  });
   const [transfer, setTransfer] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [editing, setEditing] = useState<HookRule | null>(null);
@@ -287,18 +315,20 @@ export function HooksSection() {
   const error = update.error ?? clear.error;
   if (settings.error) return <ErrorText>{errorMessage(settings.error)}</ErrorText>;
   if (!settings.data) return <p>{label('loading')}</p>;
-  const { enabled, rules } = settings.data;
+  const rules = settings.data.enabled
+    ? settings.data.rules
+    : settings.data.rules.map((rule) => ({ ...rule, enabled: false }));
+  const persist = (rules: HookRule[]) => update.mutate({ enabled: true, rules });
   const save = (rule: HookRule) =>
-    update.mutate({
-      enabled,
-      rules: rules.some((item) => item.id === rule.id)
+    persist(
+      rules.some((item) => item.id === rule.id)
         ? rules.map((item) => (item.id === rule.id ? rule : item))
         : [...rules, rule],
-    });
+    );
   const move = (index: number, delta: number) => {
     const reordered = [...rules];
     reordered.splice(index + delta, 0, ...reordered.splice(index, 1));
-    update.mutate({ enabled, rules: reordered });
+    persist(reordered);
   };
   const date = intlDateTimeFormat({
     month: 'short',
@@ -308,27 +338,21 @@ export function HooksSection() {
     second: '2-digit',
   });
   return (
-    <div className="grid min-w-0 gap-8">
-      <SectionHeader
-        title={i18nT('settings.hooks')}
-        description={i18nT('settings.hooks_description')}
-      />
-      <div className="flex items-center justify-between gap-3 text-ui-body">
-        {label('enabled')}
-        <Switch
-          label={label('enabled')}
-          checked={enabled}
-          disabled={busy}
-          onChange={(value) => update.mutate({ enabled: value, rules })}
+    <div className="grid min-w-0 gap-4">
+      <SectionHeader title={i18nT('settings.hooks')} />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          aria-label={i18nT('settings.hooks')}
+          options={['rules', 'history'] as const}
+          labels={{ rules: label('rules'), history: label('history') }}
+          value={tab}
+          onChange={setTab}
         />
-      </div>
-      <SettingsGroup
-        title={label('rules')}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
+        {tab === 'rules' ? (
+          <div className="flex items-center gap-2">
+            <IconButton
+              aria-label={label('transfer')}
+              title={label('transfer')}
               disabled={busy}
               onClick={() => {
                 setInvalid(false);
@@ -336,8 +360,8 @@ export function HooksSection() {
                 setTransfer('');
               }}
             >
-              {label('transfer')}
-            </Button>
+              <ArrowsRightLeftIcon />
+            </IconButton>
             <Button
               size="sm"
               variant="secondary"
@@ -365,73 +389,11 @@ export function HooksSection() {
               {label('new')}
             </Button>
           </div>
-        }
-      >
-        {!rules.length && <p className="py-4 text-ui-body text-ink-2">{label('empty')}</p>}
-        {rules.map((rule, index) => (
-          <div key={rule.id} className="flex flex-wrap items-center gap-3 py-3">
-            <div className="min-w-0 flex-1 basis-40">
-              <p className="truncate text-ui-body text-ink" title={rule.name}>
-                {rule.name}
-              </p>
-              <p className="truncate text-ui-subhead text-ink-2">
-                {[label(rule.event), rule.matcher, label(rule.action), rule.directory]
-                  .filter(Boolean)
-                  .join(' \u00b7 ')}
-              </p>
-            </div>
-            <div className="flex items-center gap-1">
-              <IconButton
-                aria-label={label('up')}
-                disabled={busy || !index}
-                onClick={() => move(index, -1)}
-              >
-                <ArrowUpIcon />
-              </IconButton>
-              <IconButton
-                aria-label={label('down')}
-                disabled={busy || index === rules.length - 1}
-                onClick={() => move(index, 1)}
-              >
-                <ArrowDownIcon />
-              </IconButton>
-              <IconButton
-                aria-label={label('edit')}
-                disabled={busy}
-                onClick={() => {
-                  update.reset();
-                  setEditing(rule);
-                }}
-              >
-                <PencilIcon />
-              </IconButton>
-              <IconButton
-                aria-label={label('remove')}
-                disabled={busy}
-                onClick={() => setRemoving(rule)}
-              >
-                <TrashIcon />
-              </IconButton>
-              <Switch
-                label={rule.name}
-                disabled={busy}
-                checked={rule.enabled}
-                onChange={(value) => {
-                  if (value && rule.action === 'command') setEditing({ ...rule, enabled: true });
-                  else save({ ...rule, enabled: value });
-                }}
-              />
-            </div>
-          </div>
-        ))}
-      </SettingsGroup>
-      {error && !editing && !removing && <ErrorText>{errorMessage(error)}</ErrorText>}
-      <SettingsGroup
-        title={label('history')}
-        action={
+        ) : (
           <div className="flex items-center gap-2">
             <IconButton
               aria-label={label('refresh')}
+              title={label('refresh')}
               disabled={history.isFetching}
               onClick={() => void history.refetch()}
             >
@@ -439,34 +401,143 @@ export function HooksSection() {
             </IconButton>
             <IconButton
               aria-label={label('clear')}
+              title={label('clear')}
               disabled={busy || !history.data?.length}
               onClick={() => setRemoving('history')}
             >
               <TrashIcon />
             </IconButton>
           </div>
-        }
-      >
-        {history.error && <ErrorText>{errorMessage(history.error)}</ErrorText>}
-        {history.data?.length === 0 && (
-          <p className="py-4 text-ui-body text-ink-2">{label('no_history')}</p>
         )}
-        {history.data?.map((run, index) => (
-          <div
-            key={`${run.at}-${index}`}
-            className="grid min-w-0 gap-1 py-3 text-ui-subhead text-ink-2"
-          >
-            <div className="flex flex-wrap justify-between gap-2">
-              <span className="truncate text-ui-body text-ink">{run.name}</span>
-              <span>{label('status_' + run.status)}</span>
+      </div>
+      {error && !editing && !removing && transfer === null && (
+        <ErrorText>{errorMessage(error)}</ErrorText>
+      )}
+      {tab === 'rules' ? (
+        <>
+          {rules.length ? (
+            <>
+              <SettingsGroup>
+                {rules.map((rule, index) => (
+                  <div key={rule.id} className="flex min-w-0 items-center gap-2 py-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        update.reset();
+                        setEditing(rule);
+                      }}
+                      className="grid min-w-0 flex-1 gap-1 rounded-control px-2 py-2 text-start hover:bg-hover focus-visible:shadow-focus"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-ui-body text-ink" title={rule.name}>
+                          {rule.name}
+                        </span>
+                        {!rule.enabled && (
+                          <span className="shrink-0 text-ui-subhead text-ink-2">
+                            {label('paused')}
+                          </span>
+                        )}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1.5 text-ui-subhead text-ink-2">
+                        <span className="truncate">{label(rule.event)}</span>
+                        <ArrowRightIcon aria-hidden className="size-4 shrink-0" />
+                        <span className="truncate">{label(rule.action)}</span>
+                      </span>
+                      {(rule.matcher || rule.condition || rule.directory) && (
+                        <span className="truncate text-ui-subhead text-ink-2">
+                          {[rule.matcher, rule.condition, rule.directory]
+                            .filter(Boolean)
+                            .join(' \u00b7 ')}
+                        </span>
+                      )}
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton
+                          disabled={busy}
+                          aria-label={i18nT('settings.hook_more', { value0: rule.name })}
+                          title={i18nT('settings.hook_more', { value0: rule.name })}
+                        >
+                          <EllipsisHorizontalIcon />
+                        </IconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            const next = { ...rule, enabled: !rule.enabled };
+                            if (next.enabled && next.action === 'command')
+                              menu.defer(() => {
+                                update.reset();
+                                setEditing(next);
+                              });
+                            else save(next);
+                          }}
+                        >
+                          {rule.enabled ? <PauseIcon /> : <PlayIcon />}
+                          {label(rule.enabled ? 'pause' : 'resume')}
+                        </DropdownMenuItem>
+                        {rules.length > 1 && (
+                          <>
+                            <DropdownMenuItem
+                              disabled={index === 0}
+                              onSelect={() => move(index, -1)}
+                            >
+                              <ArrowUpIcon />
+                              {label('up')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={index === rules.length - 1}
+                              onSelect={() => move(index, 1)}
+                            >
+                              <ArrowDownIcon />
+                              {label('down')}
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => menu.defer(() => setRemoving(rule))}
+                        >
+                          <TrashIcon />
+                          {label('remove')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                ))}
+              </SettingsGroup>
+              <p className="text-ui-subhead text-ink-2">{i18nT('settings.hooks_description')}</p>
+            </>
+          ) : (
+            <EmptyState icon={ShareIcon} title={label('no_rules')} description={label('empty')} />
+          )}
+        </>
+      ) : history.isPending ? (
+        <p className="text-ui-body text-ink-2">{label('loading')}</p>
+      ) : history.data?.length === 0 ? (
+        <EmptyState icon={ClockIcon} title={label('no_history')} />
+      ) : (
+        <SettingsGroup>
+          {history.error && <ErrorText>{errorMessage(history.error)}</ErrorText>}
+          {history.data?.map((run, index) => (
+            <div
+              key={`${run.at}-${index}`}
+              className="grid min-w-0 gap-1 py-3 text-ui-subhead text-ink-2"
+            >
+              <div className="flex flex-wrap justify-between gap-2">
+                <span className="truncate text-ui-body text-ink">{run.name}</span>
+                <span>{label('status_' + run.status)}</span>
+              </div>
+              <span title={run.sessionId}>
+                {[label(run.event), date.format(run.at), `${run.duration} ms`].join(' \u00b7 ')}
+              </span>
+              {run.message && <p className="whitespace-pre-wrap break-words">{run.message}</p>}
             </div>
-            <span title={run.sessionId}>
-              {[label(run.event), date.format(run.at), `${run.duration} ms`].join(' \u00b7 ')}
-            </span>
-            {run.message && <p className="whitespace-pre-wrap break-words">{run.message}</p>}
-          </div>
-        ))}
-      </SettingsGroup>
+          ))}
+        </SettingsGroup>
+      )}
       {transfer !== null && (
         <Dialog
           open
@@ -479,10 +550,10 @@ export function HooksSection() {
               <DialogTitle>{label('transfer')}</DialogTitle>
             </DialogHeader>
             <DialogDescription>{label('transfer_hint')}</DialogDescription>
-            <textarea
+            <Textarea
               aria-label={label('transfer')}
               rows={10}
-              className="w-full rounded-control bg-field px-3 py-2 text-ui-body text-ink shadow-hairline focus-visible:shadow-focus"
+              className="mt-4 font-mono"
               value={transfer}
               onChange={(event) => {
                 setInvalid(false);
@@ -512,7 +583,7 @@ export function HooksSection() {
                       setInvalid(true);
                       return;
                     }
-                    update.mutate({ enabled, rules: [...rules, ...imported] });
+                    persist([...rules, ...imported]);
                   } catch {
                     setInvalid(true);
                   }
@@ -560,10 +631,7 @@ export function HooksSection() {
                 onClick={() =>
                   removing === 'history'
                     ? clear.mutate()
-                    : update.mutate({
-                        enabled,
-                        rules: rules.filter((rule) => rule.id !== removing.id),
-                      })
+                    : persist(rules.filter((rule) => rule.id !== removing.id))
                 }
               >
                 {label('remove')}
