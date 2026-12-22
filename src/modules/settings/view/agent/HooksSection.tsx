@@ -739,7 +739,7 @@ export function HooksSection() {
                   title={
                     id ? (
                       <span className="break-all" title={projects.get(id)?.path}>
-                        {projects.get(id)?.name ?? label('project_missing')}
+                        {projects.get(id)?.name ?? label('project_missing')} · {group.length}
                       </span>
                     ) : (
                       i18nT('settings.hook_count', { value0: group.length })
