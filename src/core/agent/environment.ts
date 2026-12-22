@@ -5,7 +5,8 @@ import type { JsonValue } from '@earendil-works/pi-ai';
 import type { Skill, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval } from '../ports';
 import { syncRemoteContext, type RemoteContext } from '../remote/context';
-import { availableCommands, executeDomainCommand } from '../capabilities/command-dispatch';
+import { gateDomainCommands } from './permissions/domain';
+import { executeDomainCommand } from '../capabilities/command-dispatch';
 import { ToolError } from '../capabilities/domain-tools';
 import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
@@ -39,16 +40,11 @@ import { fetchPublicWebPage } from '../capabilities/public-web-fetch';
 import { recallOutputTool } from './context/result-history';
 import { sessionTools } from './session/session-read';
 import { executionMode, ownerRow, scopedDirectories, type ExecutionMode } from './sandbox/mode';
-import { permissionGates, webRouting } from './sandbox/permission-gates';
-import { permissionPrompt } from './sandbox/permission-prompt';
-import {
-  approveNonPublicRead,
-  approveTool,
-  confirmTool,
-  declinedByUser,
-  deniedMessage,
-  gatedTools,
-} from './sandbox/approve-tool';
+import { approveSearch, pageApprovals } from './permissions/web';
+import { connectorConfirmation } from './permissions/connector';
+import { permissionGates } from './permissions/policy';
+import { permissionPrompt } from './permissions/prompt';
+import { confirmTool, declinedByUser, deniedMessage, gatedTools } from './permissions/approve-tool';
 import {
   downloadTool,
   projectInstructionGate,
@@ -403,27 +399,10 @@ function sessionCapabilities(
   checkInstructions?: CheckProjectInstructions,
 ) {
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
-  const downloadGate = permissionGates.download(mode, Boolean(remote));
-  const download = downloadGate === 'deny' ? null : downloadTool(meta, mode, checkInstructions);
+  const download = downloadTool(meta, mode, checkInstructions);
   return [
-    ...(download
-      ? gatedTools(downloadGate, download, session, i18nT('core.download_file'), undefined, () => ({
-          keys: ['download-file'],
-          label: i18nT('core.download_file'),
-        }))
-      : []),
-    ...gatedTools(
-      permissionGates.webSearch[mode],
-      webSearchTool,
-      session,
-      i18nT('core.internet_search'),
-
-      undefined,
-      () => ({
-        keys: ['web-search'],
-        label: i18nT('core.internet_search'),
-      }),
-    ),
+    ...(download ? [download] : []),
+    webSearchTool(mode, session),
     webFetchTool(mode, session),
     recallOutputTool(requestView),
     ...sessionTools(meta.project_id, meta.id).flatMap((tool) =>
@@ -583,75 +562,43 @@ function domainTool(session: string, mode: ExecutionMode): ToolDefinition {
       }
     },
   };
-  const approved = approveTool(
-    tool,
-    session,
-    i18nT('core.run_nisyro_actions'),
-    undefined,
-    (input) => {
-      const { command } = input as { command: string };
-      return {
-        keys: [`nisyro:${command}`],
-        label: i18nT('core.run_nisyro_action', { value0: command }),
-      };
-    },
-  );
-  const confirmed = (confirmation: NonNullable<Command['confirmation']>) =>
-    confirmTool(
-      tool,
-      session,
-      (input) => confirmation((input as { input?: object }).input ?? {}),
-      declinedByUser,
-    );
-  return {
-    ...tool,
-    async execute(id, input: { command: string; input?: object }, signal, onUpdate, context) {
-      const command = input.command === 'help' ? undefined : availableCommands().get(input.command);
-      const effect = input.command === 'help' ? 'help' : command?.effect;
-      const decision = permissionGates.domainCommand(mode, effect);
-      if (decision === 'deny')
-        return {
-          content: [
-            {
-              type: 'text',
-              text: 'This Nisyro command is unavailable in the current permission mode. Use read for files or nisyro help for available commands.',
-            },
-          ],
+  return gateDomainCommands(tool, session, mode);
+}
 
-          details: undefined,
-          isError: true,
-        };
-      if (decision === 'ask' && command?.confirmation)
-        return confirmed(command.confirmation).execute(id, input, signal, onUpdate, context);
-      return (decision === 'ask' ? approved : tool).execute(id, input, signal, onUpdate, context);
+function webSearchTool(mode: ExecutionMode, session: string): TimedToolDefinition {
+  return {
+    timeoutMs: WEB_TIMEOUT_MS,
+    exposeTimeoutArgument: true,
+    name: 'web_search',
+    label: 'web_search',
+    description:
+      'Search the web and return titles, links, and summaries. Uses the provider selected in the chat composer (Brave, Google, DeepSeek, or a custom endpoint). If none is selected, the tool returns setup instructions. The freshness filter (pd, pw, pm, py) applies only to Brave. After answering from results, end with a "Sources:" list of the URLs you used as markdown links.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        count: { type: 'integer', minimum: 1, maximum: 10 },
+        freshness: { type: 'string' },
+      },
+      required: ['query'],
+    } as unknown as ToolDefinition['parameters'],
+    execute: async (_id, params: { query: string; count?: number; freshness?: string }, signal) => {
+      const config = readWebSearchConfig();
+      if (config)
+        await approveSearch(
+          mode,
+          session,
+          config,
+          params.query,
+          signal ?? new AbortController().signal,
+        );
+      return text(await webSearch(params.query, params.count, params.freshness, signal, config));
     },
   };
 }
 
-const webSearchTool: TimedToolDefinition = {
-  timeoutMs: WEB_TIMEOUT_MS,
-  exposeTimeoutArgument: true,
-  name: 'web_search',
-  label: 'web_search',
-  description:
-    'Search the web and return titles, links, and summaries. Uses the provider selected in the chat composer (Brave, Google, DeepSeek, or a custom endpoint). If none is selected, the tool returns setup instructions. The freshness filter (pd, pw, pm, py) applies only to Brave. After answering from results, end with a "Sources:" list of the URLs you used as markdown links.',
-  parameters: {
-    type: 'object',
-    properties: {
-      query: { type: 'string' },
-      count: { type: 'integer', minimum: 1, maximum: 10 },
-      freshness: { type: 'string' },
-    },
-    required: ['query'],
-  } as unknown as ToolDefinition['parameters'],
-  execute: async (_id, params: { query: string; count?: number; freshness?: string }, signal) =>
-    text(await webSearch(params.query, params.count, params.freshness, signal)),
-};
-
 function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition {
   const approval = permissionGates.webFetch[mode] === 'ask';
-  const askNonPublic = !approval && permissionGates.nonPublicWebFetch[mode] === 'ask';
-  const publicRouting = webRouting[mode] === 'public';
   return {
     timeoutMs: WEB_TIMEOUT_MS,
     exposeTimeoutArgument: true,
@@ -671,48 +618,20 @@ function webFetchTool(mode: ExecutionMode, session: string): TimedToolDefinition
           ? { apiKey: config.apiKey }
           : undefined;
       const cancellation = signal ?? new AbortController().signal;
+      const approve = pageApprovals(session, mode, cancellation);
       return text(
         await fetchWebPage(params.url, params.offset, deepseek, {
           sessionId: session,
           signal: cancellation,
-          ...(approval && {
+          ...(deepseek && {
             approve: async (url: string, service?: 'DeepSeek') => {
-              const { host, origin } = new URL(url);
-              const approved = await requestApproval({
-                kind: 'tool',
-                session,
-                title: i18nT('core.read_web_pages'),
-                fields: [
-                  { label: i18nT('core.web_page_address'), value: url },
-                  ...(service ? [{ label: i18nT('core.service'), value: service }] : []),
-                ],
-
-                grant: {
-                  keys: [`web-fetch:${origin}${service ? `@${service}` : ''}`],
-                  label: service
-                    ? i18nT('core.read_the_web_page_2', {
-                        value0: service,
-                        value1: host,
-                      })
-                    : i18nT('core.read_the_page_for', { value0: host }),
-                },
-                signal: cancellation,
-              });
-              if (!approved.approved)
-                throw new Error(deniedMessage('Web page read not approved', approved));
-              cancellation.throwIfAborted();
+              if (service) await approve(new URL(url), false, service);
               return true;
             },
           }),
-          ...(publicRouting && {
+          ...(mode !== 'full' && {
             fetchPage: (url: URL, options: RequestInit) =>
-              fetchPublicWebPage(
-                url,
-                options,
-                askNonPublic
-                  ? (target) => approveNonPublicRead(session, target, cancellation)
-                  : undefined,
-              ),
+              fetchPublicWebPage(url, options, approve),
           }),
         }),
       );
@@ -733,7 +652,7 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
   const definitions = await mcpToolDefinitions(managedOnly);
   return definitions.flatMap(({ function: definition, source, approvalKey, execute, readOnly }) => {
     const decision = permissionGates.connector(mode, readOnly === true);
-    const verifiedRead = decision === 'never' && unverifiedGate !== 'never';
+    const verifiedRead = readOnly === true && unverifiedGate !== 'never';
     const tool: TimedToolDefinition = {
       timeoutMs: 120_000,
       name: definition.name,
@@ -769,27 +688,12 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
         };
       },
     };
-    return gatedTools(
-      decision,
-      tool,
-      session,
-      i18nT('core.call_connector'),
-
-      [
-        {
-          label: i18nT('core.connector'),
-          value: source.domain ? `${source.name} (${source.domain})` : source.name,
-        },
-        { label: i18nT('core.tools'), value: definition.name },
-      ],
-
-      () => ({
-        keys: [approvalKey],
-        label: i18nT('core.calling', {
-          value0: source.name,
-          value1: definition.name,
-        }),
-      }),
-    );
+    if (decision === 'deny') return [];
+    if (mode === 'full') return [tool];
+    return [
+      confirmTool(tool, session, (args) =>
+        connectorConfirmation(source, definition.name, approvalKey, args, verifiedRead, decision),
+      ),
+    ];
   });
 }

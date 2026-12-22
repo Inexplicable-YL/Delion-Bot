@@ -7,7 +7,15 @@ import type { Approval, SqlDatabase } from '../../ports';
 const events = channel('nisyro.tool');
 
 type Permission =
-  'not_evaluated' | 'blocked' | 'allowed' | 'approved' | 'denied' | 'cancelled' | 'unavailable';
+  | 'not_evaluated'
+  | 'blocked'
+  | 'allowed'
+  | 'model'
+  | 'grant'
+  | 'approved'
+  | 'denied'
+  | 'cancelled'
+  | 'unavailable';
 interface Call {
   trace_id: string;
   tool_call_id: string;
@@ -19,6 +27,11 @@ interface Call {
 }
 
 const current = new AsyncLocalStorage<Call>();
+
+export function recordPermission(decision: 'blocked' | 'model' | 'grant') {
+  const call = current.getStore();
+  if (call) call.permission = decision;
+}
 
 export function recordApproval(result: Approval) {
   const call = current.getStore();
@@ -36,6 +49,7 @@ const knownErrors = new Set([
   'APPROVAL_UNAVAILABLE',
   'APPROVAL_CANCELLED',
   'PERMISSION_CHANGED',
+  'PERMISSION_DENIED',
   'SANDBOX_DENIED',
   'SANDBOX_UNAVAILABLE',
   'SANDBOX_ESCALATION_REJECTED',
@@ -80,6 +94,7 @@ export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, '
   const active = new Map<string, Call>();
   const record = (call: Call, duration_ms: number, error_code: string | null) => {
     active.delete(call.tool_call_id);
+    if (error_code === 'PERMISSION_DENIED') call.permission = 'blocked';
     if (error_code === 'SANDBOX_DENIED' || error_code === 'PERMISSION_CHANGED')
       call.permission = 'denied';
     events.publish({

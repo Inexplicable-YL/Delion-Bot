@@ -1,19 +1,18 @@
 import type { CommandEffect } from '../../capabilities/commands';
 import type { PermissionMode } from '../../protocol/agent';
 
-export type GateDecision = 'never' | 'ask' | 'deny';
+export type GateDecision = 'never' | 'ask' | 'deny' | 'review';
 
 const modeRules = {
   askInApprovalMode: { plan: 'never', approval: 'ask', 'auto-approval': 'never', full: 'never' },
   workspaceWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
   restrictedWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'ask', full: 'never' },
   appWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
-  connectorWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'never', full: 'never' },
+  connectorWrite: { plan: 'deny', approval: 'ask', 'auto-approval': 'review', full: 'never' },
   outsidePlan: { plan: 'deny', approval: 'never', 'auto-approval': 'never', full: 'never' },
   direct: { plan: 'never', approval: 'never', 'auto-approval': 'never', full: 'never' },
   fullOnly: { plan: 'deny', approval: 'deny', 'auto-approval': 'deny', full: 'never' },
   askUnlessFull: { plan: 'ask', approval: 'ask', 'auto-approval': 'ask', full: 'never' },
-  nonPublicWebFetch: { plan: 'ask', approval: 'ask', 'auto-approval': 'never', full: 'never' },
 } as const satisfies Record<string, Record<PermissionMode, GateDecision>>;
 
 const commandEffects = {
@@ -40,23 +39,7 @@ const reviewReadOnlyTools = new Set([
   'ask_user',
 ]);
 
-export const webRouting = {
-  plan: 'public',
-  approval: 'default',
-  'auto-approval': 'public',
-  full: 'default',
-} as const satisfies Record<PermissionMode, 'public' | 'default'>;
-
 export const permissionGates = {
-  command(
-    mode: PermissionMode,
-    escalating: boolean,
-    review?: { readOnly: boolean; allowedCommand: boolean; background: boolean },
-  ) {
-    if (review?.readOnly && (review.background || escalating || !review.allowedCommand))
-      return 'deny';
-    return escalating ? 'ask' : modeRules.askInApprovalMode[mode];
-  },
   reviewTool(toolName: string) {
     return reviewReadOnlyTools.has(toolName) ? 'never' : 'deny';
   },
@@ -65,7 +48,7 @@ export const permissionGates = {
   subagent: modeRules.askInApprovalMode,
   webSearch: modeRules.askInApprovalMode,
   webFetch: modeRules.askInApprovalMode,
-  nonPublicWebFetch: modeRules.nonPublicWebFetch,
+  nonPublicWebFetch: modeRules.askUnlessFull,
   siteDeploy: modeRules.restrictedWrite,
   file(
     mode: PermissionMode,

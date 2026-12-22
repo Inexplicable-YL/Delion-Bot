@@ -1,7 +1,7 @@
 import { t as i18nT } from '../../protocol/i18n';
 import type { WorkspaceChat, PermissionMode } from '../../protocol/agent';
 import { requestApproval } from '../../ports';
-import { cancelPermissionOperations } from '../sandbox/live-permissions';
+import { cancelPermissionOperations } from '../permissions/live-permissions';
 import { stopSessionCommands } from '../tasks/tasks';
 import { publish, snapshot } from './projection';
 import { readPermissionMode, row, writePermissionMode } from './store';

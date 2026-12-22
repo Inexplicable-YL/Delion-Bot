@@ -36,7 +36,7 @@ import { hostPorts, type Approval } from '../../../../src/core/ports';
 import { tempRoot } from '../../host';
 import { installCoreSchema, provideTestHostPorts } from '../../host-mock';
 import { agentEnvironment } from '../../../../src/core/agent/environment';
-import { permissionGates } from '../../../../src/core/agent/sandbox/permission-gates';
+import { permissionGates } from '../../../../src/core/agent/permissions/policy';
 import {
   chatSessionDirectory,
   insertSession,

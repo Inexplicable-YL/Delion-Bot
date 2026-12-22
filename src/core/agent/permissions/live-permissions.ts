@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import type { ExecutionMode } from './mode';
+import type { ExecutionMode } from '../sandbox/mode';
 
 const operations = new Map<string, Set<AbortController>>();
 

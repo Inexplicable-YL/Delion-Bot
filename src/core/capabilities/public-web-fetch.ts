@@ -1,39 +1,14 @@
 import { lookup } from 'node:dns/promises';
-import { waitForUser } from '../agent/tools/timeout';
 import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { BlockList, isIP } from 'node:net';
+import { isIP } from 'node:net';
+import { hostVisibility, publicAddress } from '../agent/permissions/network';
 import { Readable } from 'node:stream';
-
-const special = new BlockList();
-for (const [address, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.0.2.0', 24],
-  ['192.88.99.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['198.51.100.0', 24],
-  ['203.0.113.0', 24],
-  ['224.0.0.0', 3],
-] as const)
-  special.addSubnet(address, prefix);
-special.addSubnet('2001::', 23, 'ipv6');
-special.addSubnet('2001:db8::', 32, 'ipv6');
-special.addSubnet('2002::', 16, 'ipv6');
-special.addSubnet('3fff::', 20, 'ipv6');
-const globalIPv6 = new BlockList();
-globalIPv6.addSubnet('2000::', 3, 'ipv6');
 
 export async function fetchPublicWebPage(
   url: URL,
   options: RequestInit,
-  approve?: (url: URL) => Promise<void>,
+  approve?: (url: URL, nonPublic: boolean) => Promise<void>,
 ): Promise<Response> {
   const { body } = options;
   if (body != null && typeof body !== 'string') throw new TypeError('Invalid HTTP request body');
@@ -43,22 +18,13 @@ export async function fetchPublicWebPage(
     ? [{ address: hostname, family }]
     : await lookup(hostname, { all: true });
   options.signal?.throwIfAborted();
-  if (
-    url.username ||
-    url.password ||
-    !addresses.length ||
-    addresses.some(({ address, family }) =>
-      family === 4
-        ? special.check(address)
-        : !globalIPv6.check(address, 'ipv6') || special.check(address, 'ipv6'),
-    )
-  ) {
-    if (approve) {
-      await waitForUser(() => approve(url));
-      options.signal?.throwIfAborted();
-    }
-    return fetch(url, options);
-  }
+  if (!addresses.length) throw new Error('The hostname did not resolve to an address.');
+  const nonPublic =
+    hostVisibility(url) !== 'public' || addresses.some(({ address }) => !publicAddress(address));
+  if (!approve && (nonPublic || url.username || url.password))
+    throw new Error('This request requires a public network address.');
+  if (approve) await approve(url, nonPublic);
+  options.signal?.throwIfAborted();
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     const requestOptions: RequestOptions & { autoSelectFamily: true } = {

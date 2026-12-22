@@ -1,4 +1,3 @@
-import { t as i18nT } from '../../protocol/i18n';
 import { inspectFile, fileInspectionParameters, type FileInspection } from './file-inspection';
 import { hasDeadline, runWithDeadline } from '../tools/timeout';
 import { execFile } from 'node:child_process';
@@ -6,14 +5,15 @@ import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import type { ReadToolInput, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { hostPorts, requestApproval, type ApprovalRequest } from '../../ports';
+import { fileApproval } from '../permissions/file';
+import { deniedMessage } from '../permissions/approve-tool';
+import { hostPorts } from '../../ports';
 import { imageMimeOf, imageMimeOfBytes, isTextContent } from '../../protocol/files';
 import {
   helperSession,
   type ScopedFileOperation,
   type ScopedFileResponse,
 } from '../../remote/helper';
-import { targetKey } from '../../remote/transport';
 import { notifyRemoteChange } from '../../remote/events';
 import {
   fullAccess,
@@ -25,9 +25,10 @@ import {
 } from './mode';
 import { row, sessionPreferences, type SessionRow } from '../session/store';
 import { documentJobsDirectory } from '../../capabilities/documents';
-import { permissionGates, webRouting } from './permission-gates';
-import { canRememberFileApproval } from './permission-grants';
-import { deniedMessage } from './approve-tool';
+import { approveDownload } from '../permissions/web';
+import { permissionGates } from '../permissions/policy';
+import { windowsDevice, sensitiveName } from '../permissions/paths';
+export { windowsDevice } from '../permissions/paths';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
 import { commandOutputDirectory } from './command-output';
@@ -56,10 +57,6 @@ type FileRequest = SearchOptions & {
   pattern?: string;
 };
 type Action = Exclude<ScopedFileOperation['action'], 'stat' | 'create' | 'read' | 'instructions'>;
-
-export const windowsDevice = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
-const sensitiveName =
-  /^(?:\.git|git~\d+|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.password-store|\.vault-token|\.env(?:\..*)?|\.nisyro|appdata|\$recycle\.bin|system volume information|ntuser\.dat(?:[.{].*)?|nisyro-command[-.].*|.*\.(?:key|pem|pfx|p12|kdbx))$/i;
 
 function absoluteLocalPath(input: string) {
   return process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(input) : /^\/(?!\/)/.test(input);
@@ -548,11 +545,16 @@ export function downloadTool(
   mode: ExecutionMode,
   checkInstructions?: CheckProjectInstructions,
 ): ToolDefinition | null {
-  const publicRouting = webRouting[mode] === 'public';
+  const publicRouting = mode !== 'full';
   const policy = resolvePolicy(meta, mode);
   const { directories } = policy;
   const unrestricted = policy.sandbox === 'danger-full-access';
-  if (!directories.length) return null;
+  if (
+    !directories.length ||
+    permissionGates.download(mode, Boolean(directories[0]?.remote)) === 'deny'
+  )
+    return null;
+  const owner = ownerRow(meta);
   return {
     name: 'download_file',
     label: 'Download file',
@@ -585,6 +587,15 @@ export function downloadTool(
           true,
         );
       }
+      const denied = await approveDownload(
+        owner.id,
+        mode,
+        url,
+        target.root,
+        target.key,
+        signal ?? new AbortController().signal,
+      );
+      if (denied) return textResult(denied, true);
       return runWithDeadline(signal, 15_000, 'DOWNLOAD_TIMEOUT', async (cancellation) => {
         await checkInstructions?.([input.path], cancellation);
         try {
@@ -966,75 +977,20 @@ export function scopedFileTools(
             : 'Choose a named file. Content is limited to 5 MB.',
           true,
         );
-      if (decision === 'ask') {
-        const approvalContext = { session: owner.id, signal: cancellation };
-        let request: ApprovalRequest;
-        if (externalApprovalPath) {
-          const create = operation === 'create' || operation === 'mkdir';
-          const directory = root.host;
-          request = {
-            ...approvalContext,
-            kind: 'tool',
-            title: create
-              ? i18nT('core.create_new_in_external')
-              : action === 'delete'
-                ? i18nT('core.delete_external_files')
-                : i18nT('core.modify_external_files'),
-
-            fields: [
-              { label: i18nT('core.path'), value: join(directory, key) },
-              ...(params.oldText === undefined
-                ? []
-                : [{ label: i18nT('core.before'), value: params.oldText }]),
-              ...(content === undefined ? [] : [{ label: i18nT('core.content'), value: content }]),
-            ],
-
-            ...(canRememberFileApproval(operation, true) && {
-              grant: {
-                keys: [
-                  `auto-create-entry:${process.platform === 'win32' ? directory.toLowerCase() : directory}`,
-                ],
-
-                label: i18nT('core.create_a_new_file', {
-                  value0: directory,
-                }),
-              },
-            }),
-          };
-        } else {
-          const executor = root.remote ? targetKey(root.remote) : 'local';
-          const parent = posix.dirname(key);
-          const directory = parent === '.' ? root.host : `${root.host}/${parent}`;
-          const verb = {
-            write: i18nT('core.write_file'),
-            edit: i18nT('core.edit_file'),
-            mkdir: i18nT('core.create_folder'),
-            delete: i18nT('core.delete_file'),
-          }[action];
-          request = {
-            ...approvalContext,
-            kind: 'file',
-            action,
-            path: root.remote
-              ? `${root.remote.host}: ${posix.join(root.host, key)}`
-              : join(root.host, key),
+      if (!unrestricted) {
+        const approval = await fileApproval(
+          {
+            session: owner.id,
+            signal: cancellation,
+            root,
+            key,
+            operation,
             oldText: params.oldText,
             content,
-            ...(canRememberFileApproval(action, false) && {
-              grant: {
-                keys: ['file-operation:' + JSON.stringify([executor, root.host, key, action])],
-                label: `${verb} ${visible}`,
-                directory: {
-                  key:
-                    'directory-operation:' + JSON.stringify([executor, root.host, parent, action]),
-                  label: i18nT('core.in_direct_entries_only', { value0: directory, value1: verb }),
-                },
-              },
-            }),
-          };
-        }
-        const approval = await requestApproval(request);
-        if (!approval.approved)
+          },
+          decision === 'ask',
+        );
+        if (approval && !approval.approved)
           return textResult(deniedMessage('File operation not approved', approval), true);
         cancellation.throwIfAborted();
       }

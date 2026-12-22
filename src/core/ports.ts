@@ -122,6 +122,7 @@ export interface SavePathOptions {
 
 export interface ApprovalGrant {
   keys: string[];
+  componentKeys?: string[];
   label: string;
   directory?: { key: string; label: string };
 }
@@ -147,12 +148,18 @@ export type ApprovalRequest = { session: string; signal: AbortSignal } & (
   | { kind: 'plan'; plan: string }
   | {
       kind: 'tool';
+      reason?: string;
       title: string;
       fields: { label: string; value: string }[];
       grant?: ApprovalGrant;
     }
   | {
       kind: 'command';
+      projectScript?: string;
+      shell: string;
+      background: boolean;
+      reason?: string;
+      grant?: ApprovalGrant;
       command: string;
       cwd: string;
       remote?: Pick<RemoteTarget, 'host' | 'port'>;
@@ -161,6 +168,7 @@ export type ApprovalRequest = { session: string; signal: AbortSignal } & (
     }
   | {
       kind: 'file';
+      reason?: string;
       action: 'write' | 'edit' | 'mkdir' | 'delete';
       path: string;
       oldText?: string;

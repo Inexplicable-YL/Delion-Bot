@@ -51,6 +51,7 @@ import { removeUpload, sessionUploadPath, uploadAttachments } from './main/attac
 import { projectFileSessions } from './main/project-file-sessions';
 import {
   decidePermissionRequest,
+  permissionActivity,
   permissionGrants,
   permissionRequests,
   revokePermissionGrant,
@@ -130,6 +131,7 @@ export const chatModule = defineModule({
       return insertSession(projectId);
     },
     permissionRequests,
+    permissionActivity,
     permissionGrants,
     revokePermissionGrant,
     decidePermissionRequest,

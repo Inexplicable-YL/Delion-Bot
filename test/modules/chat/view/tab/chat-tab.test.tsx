@@ -103,7 +103,7 @@ it.each([false, true])('计划审核替换输入框，提交决定后恢复输�
   expect(host.querySelector('textarea')).not.toBeNull();
 });
 
-it('命令审批将执行详情收在展开面板里', async () => {
+it('命令审批在选择授权范围前显示工作目录，展开后可逐项核实', async () => {
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
@@ -132,9 +132,10 @@ it('命令审批将执行详情收在展开面板里', async () => {
   );
   const details = document.getElementById(`${requestId}-fields`)!;
   expect(host.querySelector('textarea')).toBeNull();
-  expect(details.textContent).toBe(command);
+  expect(details.textContent).toContain(command);
+  expect(details.textContent).toContain(directory);
   await act(async () =>
     host.querySelector<HTMLButtonElement>(`button[aria-controls="${details.id}"]`)!.click(),
   );
-  expect(details.textContent).toContain(directory);
+  expect(details.querySelector('dl')?.textContent).toContain(directory);
 });

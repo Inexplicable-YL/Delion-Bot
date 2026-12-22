@@ -1,6 +1,9 @@
 import { t as i18nT } from '../../../../core/protocol/i18n';
 import { KeyIcon } from '@heroicons/react/24/outline';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { SegmentedControl } from '../../../../ui/SegmentedControl';
+import { PermissionActivityList } from './PermissionActivityList';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { Callout } from '../../../../ui/Alert';
 import { Button } from '../../../../ui/Button';
@@ -26,6 +29,8 @@ export function PermissionGrantsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [tab, setTab] = useState<'grants' | 'activity'>('grants');
+  const client = useQueryClient();
   const grants = useQuery({
     queryKey: ['chat', 'permission-grants', sessionId],
     queryFn: () => chatClient.permissionGrants(sessionId),
@@ -34,7 +39,7 @@ export function PermissionGrantsDialog({
   const revoke = useMutation({
     mutationFn: (grant: { scope: 'session' | 'project'; key: string }) =>
       chatClient.revokePermissionGrant({ sessionId, ...grant }),
-    onSuccess: () => void grants.refetch(),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['chat', 'permission-grants'] }),
     onError: (cause) =>
       showToast({
         variant: 'error',
@@ -54,21 +59,35 @@ export function PermissionGrantsDialog({
           <DialogTitle>{i18nT('chat.authorization_record')}</DialogTitle>
           <DialogClose />
         </DialogHeader>
-        {savedGrants.length > 0 ? (
+        <SegmentedControl
+          aria-label={i18nT('chat.authorization_record')}
+          className="mt-2 shrink-0 self-start"
+          options={['grants', 'activity'] as const}
+          labels={{
+            grants: i18nT('chat.permission_saved'),
+            activity: i18nT('chat.permission_recent'),
+          }}
+          value={tab}
+          onChange={setTab}
+        />
+        {tab === 'activity' ? (
+          <PermissionActivityList sessionId={sessionId} />
+        ) : savedGrants.length > 0 ? (
           <div
             className="mt-2 min-h-0 space-y-2.5 overflow-y-auto overscroll-contain p-px"
             data-slot="permission-grants-content"
           >
+            <p className="px-1 text-ui-caption text-ink-2">
+              {i18nT('chat.permission_revoke_hint')}
+            </p>
             {(['session', 'project'] as const).map((scope) => {
               const entries = savedGrants.filter((grant) => grant.scope === scope);
               if (entries.length === 0) return null;
               return (
                 <div key={scope}>
-                  {scope === 'project' && (
-                    <h3 className="mb-1 px-1 text-ui-caption text-ink-2">
-                      {i18nT('chat.this_project')}
-                    </h3>
-                  )}
+                  <h3 className="mb-1 px-1 text-ui-caption text-ink-2">
+                    {scope === 'project' ? i18nT('chat.this_project') : i18nT('chat.this_session')}
+                  </h3>
                   <ul className="grid gap-1.5" role="list">
                     {entries.map(({ key, label }) => (
                       <Card

@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { coreSchema } from '../../../../src/core/data/schema';
 import { provideTestHostPorts } from '../../../core/host-mock';
 import {
   decidePermissionRequest,
+  permissionActivity,
   permissionGrants,
   permissionRequests,
   requestChatPermission,
@@ -32,6 +34,9 @@ beforeEach(() => {
       scope TEXT NOT NULL, grant_fingerprints TEXT NOT NULL, decided_at TEXT NOT NULL
     );
   `);
+  db.exec(
+    coreSchema.tables.find((table) => table.includes('CREATE TABLE IF NOT EXISTS tool_audit '))!,
+  );
   for (const table of notificationsSchema.tables) db.exec(table);
   provideTestHostPorts({ database: () => db });
 });
@@ -56,6 +61,44 @@ const ask = (sessionId: string, keys: string[], capability: 'command' | 'file' =
   );
 
 describe('审批请求', () => {
+  it('仅展示当前会话需要解释的决策，优先报告实际沙箱拒绝', () => {
+    const id = session(null);
+    const add =
+      db.prepare(`INSERT INTO tool_audit (session_id, trace_id, tool_call_id, tool_name, started_at, duration_ms, child_count, permission, error_code)
+      VALUES (?, 'trace', ?, 'command', ?, 10, 0, ?, ?)`);
+    add.run(id, 'one', 1, 'model', null);
+    add.run(id, 'two', 2, 'grant', null);
+    add.run(id, 'three', 3, 'approved', 'SANDBOX_DENIED');
+    add.run(id, 'four', 4, 'allowed', null);
+    add.run(session(null), 'other', 5, 'blocked', null);
+    expect(permissionActivity(id)).toEqual([
+      { id: expect.any(Number), at: 3, tool: 'command', source: 'sandbox' },
+      { id: expect.any(Number), at: 2, tool: 'command', source: 'grant' },
+      { id: expect.any(Number), at: 1, tool: 'command', source: 'model' },
+    ]);
+  });
+
+  it('项目中的会话授权只合并本会话的同类请求，撤销后需要再次询问', async () => {
+    const projectId = randomUUID();
+    const sessionId = session(projectId);
+    const other = session(projectId);
+    const pending = [ask(sessionId, ['build']), ask(sessionId, ['build'])];
+    const different = ask(other, ['build']);
+    const decide = (id: string, decision: 'session' | 'once' | 'deny') =>
+      decidePermissionRequest({ sessionId: id, id: permissionRequests(id)[0]!.id, decision });
+    expect(decide(sessionId, 'session')).toBe(true);
+    await expect(Promise.all(pending)).resolves.toEqual([{ approved: true }, { approved: true }]);
+    await expect(ask(sessionId, ['build'])).resolves.toEqual({ approved: true });
+    expect(permissionRequests(other)).toHaveLength(1);
+    expect(permissionGrants(other)).toEqual([]);
+    expect(permissionGrants(sessionId)).toMatchObject([{ scope: 'session', key: 'build' }]);
+    expect(revokePermissionGrant({ sessionId, scope: 'session', key: 'build' })).toBe(true);
+    const next = ask(sessionId, ['build']);
+    decide(sessionId, 'deny');
+    decide(other, 'once');
+    await expect(next).resolves.toMatchObject({ approved: false });
+    await expect(different).resolves.toMatchObject({ approved: true });
+  });
   it('把同一会话的一批审批记成一条通知，全部处理后标为已读', async () => {
     const sessionId = session(null);
     const first = ask(sessionId, ['git status']);

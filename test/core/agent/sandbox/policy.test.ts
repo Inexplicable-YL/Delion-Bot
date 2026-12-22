@@ -141,7 +141,10 @@ function approvalHandlers(handlers: {
   };
 }
 
-function database(approveFileChange?: ApprovalHandler<'file'>) {
+function database(
+  approveFileChange?: ApprovalHandler<'file'>,
+  command?: ApprovalHandler<'command'>,
+) {
   state.mcpDefinitions.mockResolvedValue([]);
   db = new Database(':memory:');
   db.exec(`
@@ -159,7 +162,10 @@ function database(approveFileChange?: ApprovalHandler<'file'>) {
     );
   `);
   provideTestHostPorts({
-    desktop: { ...hostPorts().desktop, approve: approvalHandlers({ file: approveFileChange }) },
+    desktop: {
+      ...hostPorts().desktop,
+      approve: approvalHandlers({ file: approveFileChange, command }),
+    },
     paths: {
       userData: () => join(root, 'user'),
       storage: () => join(root, 'storage'),
@@ -401,22 +407,25 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
   const tool = customTools.find(({ name }) => name === 'command')!;
   const execute = (command: string) =>
     tool.execute('call', { command }, undefined, undefined, {} as never);
-  expect(await execute('cat note.txt')).toMatchObject({ isError: true });
+  expect(await execute('pnpm test')).toMatchObject({ isError: true });
   expect(state.remoteExec).not.toHaveBeenCalled();
-  expect(await execute('cat note.txt')).toMatchObject({
+  expect(await execute('pnpm test')).toMatchObject({
     content: [{ text: JSON.stringify({ exitCode: 0, output: 'staged' }) }],
   });
   expect(approveSandboxCommand).toHaveBeenLastCalledWith({
     kind: 'command',
     session: id,
-    command: 'cat note.txt',
+    command: 'pnpm test',
+    shell: 'bash',
+    background: false,
+    grant: expect.objectContaining({ keys: [expect.stringMatching(/^command:/)] }),
     cwd: '/srv/project',
     remote: { host: 'user@remote', port: 2222 },
     sandbox: 'workspace-write',
     signal: expect.any(AbortSignal),
   });
   expect(state.remoteExec).toHaveBeenCalledExactlyOnceWith(
-    'cat note.txt',
+    'pnpm test',
     expect.objectContaining({
       cwd: '/srv/project',
       sandbox: { mode: 'workspace-write', roots: ['/srv/project'] },
@@ -473,7 +482,7 @@ it.each([
   expect(parsed).toMatchObject({ exitCode: 0 });
   expect(parsed.output).toContain('sandboxed');
   expect(vi.mocked(confine).mock.lastCall?.[1]).toMatchObject({ mode: sandbox });
-  expect(approveSandboxCommand).toHaveBeenCalledTimes(mode === 'approval' ? 1 : 0);
+  expect(approveSandboxCommand).not.toHaveBeenCalled();
 });
 
 it('完全访问不进入沙箱', async () => {
@@ -531,7 +540,7 @@ it('审查只读任务只允许前台只读 git 或 gh 查询', async () => {
 });
 
 it('受限命令保留代理环境变量', async () => {
-  database();
+  database(undefined, async () => ({ approved: true }));
   const id = insertSession(null);
   writePermissionMode(id, 'auto-approval');
   process.env.HTTPS_PROXY = 'http://127.0.0.1:7890';
@@ -666,12 +675,10 @@ it('准备沙箱时取消命令会清理资源且不启动进程', async () => {
 });
 
 it('本地命令的标准错误包含拒绝标记时才提示升权', async () => {
-  database();
-  const host = hostPorts();
-  provideTestHostPorts({ ...host, desktop: { ...host.desktop, approve: approvalHandlers({}) } });
+  database(undefined, async () => ({ approved: true }));
   const id = insertSession(null);
   writePermissionMode(id, 'auto-approval');
-  const { customTools } = await agentEnvironment().sessionOptions(null, `${privatePath(id)}`, {
+  const { customTools } = await agentEnvironment().sessionOptions(null, privatePath(id), {
     sessionId: id,
   });
   const command = {
@@ -691,7 +698,7 @@ it('本地命令的标准错误包含拒绝标记时才提示升权', async () =
     });
   const tool = customTools.find(({ name }) => name === 'command')!;
   const execute = () =>
-    tool.execute('call', { command: 'touch ../x' }, undefined, undefined, {} as never);
+    tool.execute('call', { command: 'touch x' }, undefined, undefined, {} as never);
   const normalFailure = await execute();
   expect(normalFailure).toMatchObject({ isError: true });
   expect(JSON.stringify(normalFailure)).not.toContain('SANDBOX_DENIED');
@@ -741,7 +748,6 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
   const { customTools } = options;
   const prompt = modelPrompt(options);
   expect(prompt).toContain('Mode: request approval');
-  expect(prompt).toContain('Every shell command asks before it runs');
   expect(customTools.map((tool) => tool.name)).toEqual(
     expect.arrayContaining(['download_file', 'web_search', 'web_fetch', 'mail_send', 'nisyro']),
   );
@@ -764,14 +770,14 @@ it('请求批准提供联网和连接器，拒绝和取消均不调用连接器'
       fields: expect.arrayContaining([{ label: '连接器', value: 'Mailbox (mail.example.test)' }]),
     }),
   );
-  expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual(['mailbox:mail_send']);
+  expect(approveToolAction.mock.lastCall?.[0].grant).toBeUndefined();
   await expect(
     customTools
       .find(({ name }) => name === 'nisyro')!
       .execute('call', { command: 'list_workspace_entries' }, undefined, undefined, {} as never),
   ).resolves.toMatchObject({ isError: true });
   expect(approveToolAction.mock.lastCall?.[0].grant?.keys).toEqual([
-    'nisyro:list_workspace_entries',
+    'nisyro:read:list_workspace_entries',
   ]);
   approveToolAction.mockClear();
   const denied = await customTools
@@ -789,7 +795,12 @@ it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
     const approve = vi.fn().mockResolvedValue({ approved: true });
     provideTestHostPorts({ ...host, desktop: { ...host.desktop, approve } });
     const page = () => new Response('Test page', { headers: { 'content-type': 'text/plain' } });
-    vi.spyOn(publicWeb, 'fetchPublicWebPage').mockImplementation(async () => page());
+    vi.spyOn(publicWeb, 'fetchPublicWebPage').mockImplementation(
+      async (url, _options, approvePage) => {
+        await approvePage?.(url, false);
+        return page();
+      },
+    );
     vi.stubGlobal(
       'fetch',
       vi.fn(async (target: URL | string) =>
@@ -816,7 +827,9 @@ it.each(['plan', 'approval', 'auto-approval', 'full'] as const)(
     });
     expect(approve).toHaveBeenCalledTimes(mode === 'approval' ? 2 : 0);
     if (mode === 'approval') {
-      expect(approve.mock.calls[0]?.[0].grant?.keys).toEqual(['web-search']);
+      expect(approve.mock.calls[0]?.[0].grant?.keys).toEqual([
+        expect.stringContaining('https://search.example'),
+      ]);
       expect(approve.mock.calls[1]?.[0].grant?.keys).toEqual(['web-fetch:https://page.example']);
     }
   },
@@ -870,22 +883,16 @@ it.each(['auto-approval', 'plan'] as const)(
     await expect(run('read_item', {})).resolves.toMatchObject({
       content: [{ text: 'read result' }],
     });
-    if (mode === 'plan') expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
-    else expect(execute).toHaveBeenNthCalledWith(1, {}, undefined);
+    expect(execute).toHaveBeenNthCalledWith(1, {}, undefined, true);
     if (mode === 'auto-approval')
-      await expect(run('update_item', {})).resolves.toMatchObject({
-        content: [{ text: 'read result' }],
-      });
+      await expect(run('update_item', {})).resolves.toMatchObject({ isError: true });
     else expect(customTools.some(({ name }) => name === 'update_item')).toBe(false);
-    const fetched = run('web_fetch', { url: 'http://127.0.0.1/' });
-    if (mode === 'auto-approval')
-      await expect(fetched).resolves.toMatchObject({
-        content: [{ text: expect.stringContaining('Result') }],
-      });
-    else await expect(fetched).rejects.toThrow('Network access not approved');
-    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'plan' ? 1 : 0);
-    expect(execute).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
-    expect(fetch).toHaveBeenCalledTimes(mode === 'auto-approval' ? 2 : 1);
+    await expect(run('web_fetch', { url: 'http://127.0.0.1/' })).rejects.toThrow(
+      'Network access not approved',
+    );
+    expect(approveToolAction).toHaveBeenCalledTimes(mode === 'plan' ? 1 : 2);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -922,7 +929,7 @@ it.skipIf(
     grants.add(key);
     return { approved: true };
   });
-  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: false, reason: 'rejected' });
+  const approveSandboxCommand = vi.fn().mockResolvedValue({ approved: true });
   provideTestHostPorts({
     ...host,
     desktop: {
@@ -954,7 +961,7 @@ it.skipIf(
     const parsed = JSON.parse((executed as { content: { text: string }[] }).content[0]!.text);
     expect(parsed).toMatchObject({ exitCode: 0 });
     expect(readFileSync(join(chatShareDirectory(id), 'a.txt'), 'utf8')).toContain('changed');
-    expect(approveSandboxCommand).not.toHaveBeenCalled();
+    expect(approveSandboxCommand).toHaveBeenCalledOnce();
     expect(approveToolAction).not.toHaveBeenCalled();
     await expect(run('delete', { path: `${sharedPath(id)}/a.txt` })).resolves.toMatchObject({
       isError: true,
@@ -1308,7 +1315,7 @@ describe('受限普通对话', () => {
   it.skipIf(commandTools.length === 0)(
     '默认项目会话加载项目规则及技能描述，并可分页读取完整命令输出',
     async () => {
-      database();
+      database(undefined, async () => ({ approved: true }));
       const project = join(root, 'project');
       mkdirSync(project, { recursive: true });
       const rules = 'Use project naming rules.';
@@ -1609,7 +1616,7 @@ describe('受限普通对话', () => {
           }),
         )
         .mockResolvedValueOnce(new Response(data));
-      vi.stubGlobal('fetch', fetch);
+      vi.spyOn(publicWeb, 'fetchPublicWebPage').mockImplementation(fetch);
       const approveToolAction = vi
         .fn()
         .mockResolvedValueOnce({ approved: false, reason: 'rejected' })
@@ -1634,13 +1641,15 @@ describe('受限普通对话', () => {
         download.execute('1', { ...input, url }, undefined, undefined, {} as never);
       expect(await execute()).toMatchObject({ isError: true });
       expect(fetch).not.toHaveBeenCalled();
-      expect(approveToolAction.mock.calls[0]?.[0].grant?.keys).toEqual(['download-file']);
+      const grant = approveToolAction.mock.calls[0]?.[0].grant;
+      expect(grant).toBeDefined();
       const redirected = 'https://files.example.test/object';
       expect(await execute()).toMatchObject({
         content: [{ text: JSON.stringify({ redirect: redirected }) }],
       });
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(await execute(redirected)).toMatchObject({ content: [{ text: input.path }] });
+      expect(approveToolAction.mock.lastCall?.[0].grant?.keys).not.toEqual(grant.keys);
       expect(readFileSync(join(chatSessionDirectory(id), '原件.docx'))).toEqual(Buffer.from(data));
       expect(modelPrompt(options)).toContain(privatePath(id));
     },

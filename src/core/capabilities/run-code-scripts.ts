@@ -1,8 +1,8 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts, requestApproval } from '../ports';
-import { deniedMessage } from '../agent/sandbox/approve-tool';
+import { deniedMessage } from '../agent/permissions/approve-tool';
 import type { ExecutionMode, ScopedDirectory } from '../agent/sandbox/mode';
-import { permissionGates } from '../agent/sandbox/permission-gates';
+import { permissionGates } from '../agent/permissions/policy';
 import { runFileAction, type CheckProjectInstructions } from '../agent/sandbox/scoped-files';
 
 const scriptName = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
