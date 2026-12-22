@@ -69,7 +69,7 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
       cols: 80,
       rows: 24,
       ...(process.platform === 'win32' ? { useConptyDll: true } : {}),
-      env: { ...sshEnvironment(target.passwordId), TERM: 'xterm-256color' },
+      env: { ...sshEnvironment(target.credentialRef), TERM: 'xterm-256color' },
     });
     title = connection.label;
   } else {

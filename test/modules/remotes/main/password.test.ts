@@ -51,9 +51,9 @@ it('keeps credentials out of connection data and binds reuse to the original des
   expect([...secrets.values()]).toEqual([password]);
   saveRemote({ id: saved.id, host, rememberPassword: false });
   expect(secrets.size).toBe(0);
-  expect(readPassword(target.passwordId!)).toBe(password);
+  expect(readPassword(target.credentialRef!)).toBe(password);
   saveRemote({ id: saved.id, host, keyPath: 'identity' });
-  expect(() => readPassword(target.passwordId!)).toThrow();
+  expect(() => readPassword(target.credentialRef!)).toThrow();
   saveRemote({ id: saved.id, host, password, rememberPassword: true });
   await removeRemote(saved.id);
   expect(secrets.size).toBe(0);
@@ -68,7 +68,7 @@ it.skipIf(process.platform === 'linux')(
     provideTestHostPorts({ database: () => db });
     const password = ' ssh test 密码 & % ';
     const saved = saveRemote({ host: 'tester@host', password, rememberPassword: false });
-    const env = sshEnvironment(targetOf(saved).passwordId);
+    const env = sshEnvironment(targetOf(saved).credentialRef);
     expect(Object.values(env)).not.toContain(password);
     const ask = (prompt: string) =>
       promisify(execFile)(env.SSH_ASKPASS!, [prompt], { env, windowsHide: true, timeout: 5000 });

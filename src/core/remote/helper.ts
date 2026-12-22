@@ -121,7 +121,7 @@ interface Tunnel {
 async function openTunnel(target: RemoteTarget, remotePort: number): Promise<Tunnel> {
   const localPort = await freePort();
   const tunnel = spawn(locateSsh(), tunnelArguments(target, localPort, remotePort), {
-    env: sshEnvironment(target.passwordId),
+    env: sshEnvironment(target.credentialRef),
     windowsHide: true,
     stdio: ['ignore', 'ignore', 'pipe'],
   });

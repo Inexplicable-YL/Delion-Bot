@@ -35,7 +35,7 @@ interface RemoteRow {
 
 let removeRemoteProject: ((projectId: string) => Promise<void> | void) | null = null;
 
-function passwordId(id: string, host: string, port: number | null): string {
+function credentialRef(id: string, host: string, port: number | null): string {
   return createHash('sha256')
     .update(JSON.stringify([id, host, port]))
     .digest('hex');
@@ -50,7 +50,8 @@ const fromRow = (row: RemoteRow): RemoteConnection => ({
   ...(row.remember_password != null && {
     rememberPassword: Boolean(row.remember_password),
     passwordAvailable:
-      Boolean(row.remember_password) || hasSessionPassword(passwordId(row.id, row.host, row.port)),
+      Boolean(row.remember_password) ||
+      hasSessionPassword(credentialRef(row.id, row.host, row.port)),
   }),
   createdAt: row.created_at,
 });
@@ -74,7 +75,7 @@ export function targetOf(draft: RemoteDraft | RemoteConnection): RemoteTarget {
   const connection = 'remoteId' in draft && draft.remoteId ? remoteById(draft.remoteId) : draft;
   const { host, port = null, keyPath = null } = connection;
   if ('id' in connection && connection.rememberPassword !== undefined) {
-    return { host, port, passwordId: passwordId(connection.id, host, port) };
+    return { host, port, credentialRef: credentialRef(connection.id, host, port) };
   }
   return { host, port, keyPath };
 }
@@ -85,7 +86,7 @@ export function saveRemote(draft: RemoteSave): RemoteConnection {
   const previous = parsed.id ? remoteById(parsed.id) : null;
   const oldTarget = previous && targetOf(previous);
   const id = previous?.id ?? randomUUID();
-  const nextPasswordId = rememberPassword === undefined ? null : passwordId(id, host, port);
+  const nextCredentialRef = rememberPassword === undefined ? null : credentialRef(id, host, port);
   const database = hostPorts().database();
   database.transaction(() => {
     database
@@ -104,17 +105,20 @@ export function saveRemote(draft: RemoteSave): RemoteConnection {
         rememberPassword === undefined ? null : Number(rememberPassword),
         new Date().toISOString(),
       );
-    if (nextPasswordId && rememberPassword !== undefined) {
+    if (nextCredentialRef && rememberPassword !== undefined) {
       const password =
         parsed.password ??
-        (oldTarget?.passwordId === nextPasswordId ? readPassword(nextPasswordId) : null);
+        (oldTarget?.credentialRef === nextCredentialRef ? readPassword(nextCredentialRef) : null);
       if (!password) throw new Error(i18nT('remotes.password_required'));
-      storePassword(nextPasswordId, password, rememberPassword);
+      storePassword(nextCredentialRef, password, rememberPassword);
     }
-    if (oldTarget?.passwordId && oldTarget.passwordId !== nextPasswordId)
-      forgetPassword(oldTarget.passwordId);
+    if (oldTarget?.credentialRef && oldTarget.credentialRef !== nextCredentialRef)
+      forgetPassword(oldTarget.credentialRef);
   })();
-  if (oldTarget?.passwordId && (parsed.password || oldTarget.passwordId !== nextPasswordId))
+  if (
+    oldTarget?.credentialRef &&
+    (parsed.password || oldTarget.credentialRef !== nextCredentialRef)
+  )
     closeHelper(oldTarget);
   return remoteById(id);
 }
@@ -132,9 +136,9 @@ export async function removeRemote(id: string): Promise<void> {
     .prepare(`SELECT id FROM workspace_entries WHERE remote_id=? AND kind='project'`)
     .all(id) as { id: string }[];
   if (removeRemoteProject) for (const project of projects) await removeRemoteProject(project.id);
-  if (target.passwordId) {
+  if (target.credentialRef) {
     closeHelper(target);
-    forgetPassword(target.passwordId);
+    forgetPassword(target.credentialRef);
   }
   hostPorts().database().prepare('DELETE FROM remotes WHERE id=?').run(id);
 }

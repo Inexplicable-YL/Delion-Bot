@@ -9,11 +9,11 @@ export interface RemoteTarget {
   host: string;
   port?: number | null;
   keyPath?: string | null;
-  passwordId?: string;
+  credentialRef?: string;
 }
 
 export function targetKey(target: RemoteTarget): string {
-  return `${target.host}|${target.port ?? ''}|${target.passwordId ? `password:${target.passwordId}` : (target.keyPath ?? '')}`;
+  return `${target.host}|${target.port ?? ''}|${target.credentialRef ? `password:${target.credentialRef}` : (target.keyPath ?? '')}`;
 }
 
 interface ExecOptions {
@@ -74,7 +74,7 @@ export function shellQuote(value: string): string {
 
 export function sshBaseArguments(target: RemoteTarget, interactive = false): string[] {
   const args = [
-    ...(target.passwordId
+    ...(target.credentialRef
       ? [
           '-o',
           'BatchMode=no',
@@ -116,7 +116,7 @@ export function exec(
 ): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(locateSsh(), sshArguments(target, command), {
-      env: sshEnvironment(target.passwordId),
+      env: sshEnvironment(target.credentialRef),
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
