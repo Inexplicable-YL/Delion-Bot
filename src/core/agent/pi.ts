@@ -1,5 +1,4 @@
 import { t as i18nT } from '../protocol/i18n';
-import { validateToolArguments } from '@earendil-works/pi-ai';
 import type { SessionHooks } from './hooks/runner';
 import { requestApproval } from '../ports';
 import { ToolCalibration } from './context/tool-calibration';
@@ -439,6 +438,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             if (verdict.input) {
               const definition = api.getAllTools().find((tool) => tool.name === toolName);
               if (!definition) return { block: true, reason: `Unknown tool: ${toolName}` };
+              const { validateToolArguments } = await import('@earendil-works/pi-ai');
               const updated = validateToolArguments(definition, {
                 type: 'toolCall',
                 name: toolName,
