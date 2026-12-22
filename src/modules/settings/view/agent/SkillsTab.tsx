@@ -2,7 +2,6 @@ import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowPathIcon as RefreshCw,
   CloudArrowUpIcon as CloudUpload,
   CloudIcon as Cloud,
   DocumentTextIcon as FileText,
@@ -107,8 +106,6 @@ export function SkillsTab() {
   const [uploading, setUploading] = useState<SkillView | null>(null);
   const [configuringToken, setConfiguringToken] = useState(false);
 
-  const refresh = () => void list.refetch();
-
   const toggle = async (skill: SkillView, next: boolean) => {
     if (!window.nisyro || busy) return;
     setBusy(true);
@@ -154,38 +151,21 @@ export function SkillsTab() {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader
-        action={
-          <Button
-            aria-label={i18nT('settings.refresh_skill_list')}
-            onClick={refresh}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <RefreshCw />
-          </Button>
-        }
-        title={i18nT('settings.skills')}
-      />
+      <SectionHeader title={i18nT('settings.skills')} />
       <DocumentCapabilitiesSetup />
       {skills && skills.length > 0 && (
-        <div className="flex items-center justify-between gap-4">
-          <SegmentedControl
-            className="in-data-wallpaper:wallpaper-panel in-data-wallpaper:shadow-hairline"
-            labels={{
-              all: i18nT(FILTER_LABELS.all),
-              builtin: i18nT(FILTER_LABELS.builtin),
-              user: i18nT(FILTER_LABELS.user),
-              project: i18nT(FILTER_LABELS.project),
-            }}
-            onChange={setFilter}
-            options={['all', ...origins]}
-            value={filter}
-          />
-          <span className="text-ui-subhead tabular-nums text-ink-2">
-            {visible.length} {i18nT('settings.item')}
-          </span>
-        </div>
+        <SegmentedControl
+          className="justify-self-start in-data-wallpaper:wallpaper-panel in-data-wallpaper:shadow-hairline"
+          labels={{
+            all: i18nT(FILTER_LABELS.all),
+            builtin: i18nT(FILTER_LABELS.builtin),
+            user: i18nT(FILTER_LABELS.user),
+            project: i18nT(FILTER_LABELS.project),
+          }}
+          onChange={setFilter}
+          options={['all', ...origins]}
+          value={filter}
+        />
       )}
       {skills?.length === 0 && (
         <SettingsGroup>

@@ -51,26 +51,31 @@ export function RemoteSection({
       </div>
     );
 
+  const newConnection = (
+    <Button onClick={() => setEditing({})} size="sm" variant="secondary">
+      <Plus />
+      {i18nT('remotes.new_connection')}
+    </Button>
+  );
+
   return (
     <div className="grid gap-10">
       <SectionHeader
-        action={
-          <Button onClick={() => setEditing({})} size="sm" variant="secondary">
-            <Plus />
-            {i18nT('remotes.new_connection')}
-          </Button>
-        }
+        action={connections !== null && connections.length > 0 ? newConnection : undefined}
         title={i18nT('remotes.remote')}
       />
       {connections !== null && connections.length === 0 && (
         <SettingsGroup>
-          <div className="grid gap-1 py-3.5">
-            <span className="text-ui-headline text-ink">
-              {i18nT('remotes.no_ssh_connection_yet')}
-            </span>
-            <span className="text-ui-subhead text-ink-2">
-              {i18nT('remotes.click_new_connection_to')}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-4 py-3.5">
+            <div className="grid min-w-0 gap-1">
+              <span className="text-ui-headline text-ink">
+                {i18nT('remotes.no_ssh_connection_yet')}
+              </span>
+              <span className="text-ui-subhead text-ink-2">
+                {i18nT('remotes.click_new_connection_to')}
+              </span>
+            </div>
+            {newConnection}
           </div>
         </SettingsGroup>
       )}

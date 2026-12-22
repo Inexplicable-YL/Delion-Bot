@@ -3411,7 +3411,6 @@ export const messages: Record<string, string> = {
   'settings.it_will_be_used':
     'Takes effect starting with the next consolidation. Existing memories are kept.',
   'settings.it_will_take_effect': 'Takes effect after restarting the app.',
-  'settings.item': 'Item',
   'settings.keep_at_least_one': 'Keep at least one model',
   'settings.keep_recent_content': 'Keep recent content',
   'settings.keep_the_original_markdown': 'Keep the original Markdown when writing messages.',
@@ -3559,7 +3558,6 @@ export const messages: Record<string, string> = {
   'settings.recovery_notification_failed': 'Failed to resume notifications',
   'settings.recycle_bin': 'Trash',
   'settings.red': 'Red',
-  'settings.refresh_skill_list': 'Refresh skills list',
   'settings.reminder_when_task_fails': 'Notify when a task fails',
   'settings.reminder_when_task_is': 'Notify when a task completes',
   'settings.remote_connection': 'Remote connection',

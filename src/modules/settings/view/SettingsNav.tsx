@@ -62,7 +62,7 @@ type NavItem = {
 type NavGroup = { title: string; icon?: OutlineIcon; items: NavItem[] };
 
 const navRow =
-  'flex min-h-row-compact min-w-0 touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-3 text-left text-ui-body';
+  'flex min-h-row-compact min-w-0 touch:min-h-row-regular shrink-0 items-center gap-2.5 rounded-control px-3 text-left text-ui-body md:my-0.5 md:min-h-8';
 
 const sectionGroups = sections.reduce<NavGroup[]>((groups, section) => {
   const last = groups.at(-1);
