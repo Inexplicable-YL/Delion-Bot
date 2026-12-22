@@ -14,7 +14,6 @@ import {
   InformationCircleIcon as Info,
   PuzzlePieceIcon as Puzzle,
   LinkIcon,
-  ShareIcon,
   ShieldCheckIcon as ShieldCheck,
   BeakerIcon,
   Squares2X2Icon as LayoutGrid,
@@ -27,6 +26,7 @@ import { settingsSectionLabels, type SettingsSectionId } from '../contract';
 import { cn } from '../../../ui/cn';
 import { horizontalWheelRef } from '../../../ui/use-horizontal-wheel';
 import { SearchInput } from '../../../ui/SearchInput';
+import { HookIcon } from '../../../ui/HookIcon';
 import { IconButton } from '../../../ui/IconButton';
 import { settingsMatches } from '../search-index';
 
@@ -41,7 +41,7 @@ const sections: Array<{ id: SettingsSectionId; group: string; icon: OutlineIcon 
   { id: 'capabilities', group: 'settings.plug_in', icon: Blocks },
   { id: 'skills', group: 'settings.plug_in', icon: Puzzle },
   { id: 'mcp', group: 'settings.plug_in', icon: LinkIcon },
-  { id: 'hooks', group: 'settings.plug_in', icon: ShareIcon },
+  { id: 'hooks', group: 'settings.plug_in', icon: HookIcon },
   { id: 'providers', group: 'settings.management', icon: ChartBarIcon },
   { id: 'storage', group: 'settings.management', icon: FolderIcon },
   { id: 'remotes', group: 'settings.management', icon: GlobeAltIcon },

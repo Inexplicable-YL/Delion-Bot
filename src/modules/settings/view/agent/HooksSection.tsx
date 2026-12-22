@@ -9,7 +9,6 @@ import {
   ClockIcon,
   ChevronDownIcon,
   FolderIcon,
-  ShareIcon,
   BellIcon,
   CommandLineIcon,
   ChatBubbleLeftEllipsisIcon,
@@ -59,6 +58,7 @@ import { SearchInput } from '../../../../ui/SearchInput';
 import { ToggleChip } from '../../../../ui/ToggleChip';
 import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import { Textarea } from '../../../../ui/Textarea';
+import { HookIcon } from '../../../../ui/HookIcon';
 import { EmptyState } from '../../../../ui/EmptyState';
 import {
   DropdownMenu,
@@ -885,7 +885,7 @@ export function HooksSection() {
           ) : (
             <EmptyState
               className="rounded-card border border-dashed border-line"
-              icon={ShareIcon}
+              icon={HookIcon}
               title={label(query ? 'no_match' : 'no_rules')}
               description={query ? undefined : label('empty')}
               action={add}
