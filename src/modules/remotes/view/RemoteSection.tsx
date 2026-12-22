@@ -17,7 +17,6 @@ type Editing = { connection?: RemoteConnection } | null;
 
 export function RemoteSection({
   NewProjectDialog,
-  onOpenProject,
   useProjects,
   onProjectsRemoved,
 }: {
@@ -27,7 +26,6 @@ export function RemoteSection({
     onImported: () => void;
     open: boolean;
   }>;
-  onOpenProject: (projectId: string) => void;
   useProjects: (connectionId: string | undefined) => readonly ConnectionProject[];
   onProjectsRemoved: () => Promise<void> | void;
 }) {
@@ -46,10 +44,7 @@ export function RemoteSection({
 
   return (
     <div className="grid gap-10">
-      <SectionHeader
-        action={connections !== null && connections.length > 0 ? newConnection : undefined}
-        title={i18nT('remotes.remote')}
-      />
+      <SectionHeader title={i18nT('remotes.remote')} />
       {connections !== null && connections.length === 0 && (
         <SettingsGroup>
           <div className="flex flex-wrap items-center justify-between gap-4 py-3.5">
@@ -66,76 +61,77 @@ export function RemoteSection({
         </SettingsGroup>
       )}
       {connections !== null && connections.length > 0 && (
-        <SettingsGroup>
-          {connections.map((connection) => {
-            const channel = channels[connection.host];
-            const dot = channelDot(channel);
-            const target = `${connection.host}${connection.port === null ? '' : `:${connection.port}`}`;
-            return (
-              <SettingRow
-                description={
-                  <>
+        <div className="grid min-w-0 gap-3">
+          <SettingsGroup>
+            {connections.map((connection) => {
+              const channel = channels[connection.host];
+              const dot = channelDot(channel);
+              const target = `${connection.host}${connection.port === null ? '' : `:${connection.port}`}`;
+              return (
+                <SettingRow
+                  description={
                     <span className="block truncate" title={target}>
-                      {target} · {connection.keyPath ?? i18nT('remotes.ssh_default')}
+                      {target} ·{' '}
+                      {connection.keyPath ??
+                        i18nT(
+                          connection.rememberPassword === undefined
+                            ? 'remotes.ssh_default'
+                            : 'remotes.auth_password',
+                        )}
                     </span>
-                    {channel?.state === 'unavailable' && (
-                      <span className="block wrap-anywhere text-danger" role="alert">
-                        {channel.reason}
-                      </span>
-                    )}
-                  </>
-                }
-                key={connection.id}
-                leading={
-                  <span
-                    aria-hidden="true"
-                    className="grid size-8 shrink-0 place-items-center rounded-card"
-                    style={{ background: remoteAccent(connection.id, 'bg') }}
-                  >
-                    <Cloud
-                      className="size-4"
-
-                      style={{ color: remoteAccent(connection.id, 'text') }}
-                    />
-                  </span>
-                }
-                settingId={`remote-${connection.id}`}
-                title={connection.label}
-              >
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <span className="flex items-center gap-1.5 text-ui-subhead text-ink-2">
+                  }
+                  key={connection.id}
+                  leading={
                     <span
                       aria-hidden="true"
-                      className={cn('size-1.5 shrink-0 rounded-full', dot.className)}
-                    />
-                    {dot.label}
-                  </span>
-                  <Button
-                    onClick={() => setProjectFor(connection.id)}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {i18nT('remotes.new_project')}
-                  </Button>
-                  <Button
-                    className="text-ink-2 hover:text-ink"
-                    onClick={() => setEditing({ connection })}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    {i18nT('remotes.edit')}
-                  </Button>
-                </div>
-              </SettingRow>
-            );
-          })}
-        </SettingsGroup>
+                      className="grid size-8 shrink-0 place-items-center rounded-card"
+                      style={{ background: remoteAccent(connection.id, 'bg') }}
+                    >
+                      <Cloud
+                        className="size-4"
+
+                        style={{ color: remoteAccent(connection.id, 'text') }}
+                      />
+                    </span>
+                  }
+                  settingId={`remote-${connection.id}`}
+                  title={connection.label}
+                >
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <span className="flex items-center gap-1.5 text-ui-subhead text-ink-2">
+                      <span
+                        aria-hidden="true"
+                        className={cn('size-1.5 shrink-0 rounded-full', dot.className)}
+                      />
+                      {dot.label}
+                    </span>
+                    <Button
+                      onClick={() => setProjectFor(connection.id)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {i18nT('remotes.new_project')}
+                    </Button>
+                    <Button
+                      className="text-ink-2 hover:text-ink"
+                      onClick={() => setEditing({ connection })}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      {i18nT('remotes.edit')}
+                    </Button>
+                  </div>
+                </SettingRow>
+              );
+            })}
+          </SettingsGroup>
+          <div className="flex justify-end">{newConnection}</div>
+        </div>
       )}
       {editing && (
         <ConnectionDialog
           connection={editing.connection}
           onClose={() => setEditing(null)}
-          onOpenProject={onOpenProject}
           onProjectsRemoved={onProjectsRemoved}
           projects={projects}
         />

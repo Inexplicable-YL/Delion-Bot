@@ -8,7 +8,8 @@ const inputVariants = {
 } as const;
 
 const inputSizes = {
-  default: '',
+  default: 'h-control-sm',
+  sm: 'h-control-xs',
   lg: 'h-control-md rounded-control px-3',
 } as const;
 
@@ -25,7 +26,7 @@ function Input({
   return (
     <input
       className={cn(
-        'h-control-sm touch:h-control-lg touch:text-ui-input-touch py-1 file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui-body  file:text-ink',
+        'touch:h-control-lg touch:text-ui-input-touch py-1 file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-ui-body  file:text-ink',
         'placeholder:text-ink-2 selection:bg-accent-tint flex w-full min-w-0 rounded-control bg-transparent px-2.5 text-ui-body text-ink transition-[background-color,box-shadow] duration-base disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
         'outline-none aria-invalid:shadow-invalid',
         type === 'number' && 'tabular-nums [&::-webkit-inner-spin-button]:appearance-none',

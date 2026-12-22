@@ -41,7 +41,7 @@ function createDb(): Database.Database {
       updated_at TEXT NOT NULL);
     CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE remotes (id TEXT PRIMARY KEY, label TEXT NOT NULL, host TEXT NOT NULL,
-      port INTEGER, key_path TEXT, created_at TEXT NOT NULL);
+      port INTEGER, key_path TEXT, remember_password INTEGER, created_at TEXT NOT NULL);
     CREATE TABLE sessions (
       id TEXT PRIMARY KEY, project_id TEXT REFERENCES workspace_entries(id) ON DELETE SET NULL,
       file TEXT NOT NULL, title TEXT NOT NULL DEFAULT '新对话',

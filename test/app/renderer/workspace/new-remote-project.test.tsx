@@ -232,3 +232,29 @@ it('saves an ~/.ssh/config host as a connection when it is picked', async () => 
   expect(save).toHaveBeenCalledWith({ label: 'lab', host: 'lab', port: null, keyPath: null });
   expect(remotes.prepare).toHaveBeenLastCalledWith(expect.objectContaining({ host: 'lab' }));
 });
+
+it('waits for the edited port to connect before browsing a previously ready host', async () => {
+  let connection = saved;
+  const { remotes } = api({
+    list: async () => [connection],
+    helperStates: async () => [{ destination: saved.host, state: 'ready' }],
+    save: async ({ port }: { port: number }) => (connection = { ...saved, port }),
+  });
+  await render();
+  const pending = Promise.withResolvers<{ ok: boolean; message: string; home: string }>();
+  remotes.prepare.mockReturnValueOnce(pending.promise);
+  await act(async () => input('编辑连接').click());
+  await act(async () => setValue(input('SSH 端口'), '2200'));
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(),
+  );
+  await flush();
+  expect(remotes.prepare).toHaveBeenCalledTimes(2);
+  expect(remotes.prepare).toHaveBeenLastCalledWith(expect.objectContaining({ port: 2200 }));
+  expect(remotes.browse).toHaveBeenCalledTimes(1);
+  pending.resolve({ ok: true, message: '', home: '/home/u' });
+  await flush();
+  expect(remotes.browse).toHaveBeenLastCalledWith(
+    expect.objectContaining({ draft: expect.objectContaining({ port: 2200 }) }),
+  );
+});

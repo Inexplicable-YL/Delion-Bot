@@ -7,6 +7,7 @@ import {
   GlobeAltIcon as Globe,
   StopIcon as Square,
 } from '@heroicons/react/24/outline';
+import { IconButton } from '../../../ui/IconButton';
 import { Button } from '../../../ui/Button';
 import { remotesClient } from './client';
 import { ErrorText } from '../../../ui/Alert';
@@ -16,7 +17,8 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
+  DialogHeader,
+  DialogClose,
 } from '../../../ui/Dialog';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -37,8 +39,25 @@ export function RemotePortsDialog({
     gcTime: 0,
   });
   const state = ports.data ?? null;
+  const rows =
+    state?.ports.map(({ port, process }) => ({
+      port,
+      process,
+      listening: true,
+      tunnel: state.tunnels.find((item) => item.remotePort === port),
+    })) ?? [];
+  for (const tunnel of state?.tunnels ?? []) {
+    if (!rows.some((entry) => entry.port === tunnel.remotePort)) {
+      rows.push({
+        port: tunnel.remotePort,
+        process: i18nT('remotes.the_process_has_exited'),
+        listening: false,
+        tunnel,
+      });
+    }
+  }
   const working = ports.isFetching;
-  const [busyPort, setBusyPort] = useState<number | null>(null);
+  const [pending, setPending] = useState<{ port: number; action: 'open' | 'stop' } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const error = actionError ?? (ports.error ? errorMessage(ports.error) : null);
 
@@ -47,138 +66,126 @@ export function RemotePortsDialog({
     await queryClient.invalidateQueries({ queryKey: ['workspace', 'remote-ports', projectId] });
   };
 
-  const openPort = async (port: number) => {
-    if (!window.nisyro || busyPort !== null) return;
-    setBusyPort(port);
+  const updatePort = async (port: number, action: 'open' | 'stop') => {
+    if (!window.nisyro || pending) return;
+    setPending({ port, action });
+    setActionError(null);
     try {
-      await remotesClient.openPort({ projectId, port });
+      if (action === 'open') await remotesClient.openPort({ projectId, port });
+      else await remotesClient.closePort({ projectId, port });
       await reload();
     } catch (cause) {
       setActionError(errorMessage(cause));
+    } finally {
+      setPending(null);
     }
-    setBusyPort(null);
   };
-
-  const stopPort = async (port: number) => {
-    if (!window.nisyro || busyPort !== null) return;
-    setBusyPort(port);
-    try {
-      await remotesClient.closePort({ projectId, port });
-      await reload();
-    } catch (cause) {
-      setActionError(errorMessage(cause));
-    }
-    setBusyPort(null);
-  };
-
-  const tunnelOf = (port: number) => state?.tunnels.find((tunnel) => tunnel.remotePort === port);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!value && busyPort === null) onClose();
+        if (!value && !pending) onClose();
       }}
     >
-      <DialogContent className="p-5">
-        <div className="grid gap-1">
-          <DialogTitle className="text-ui-body">{i18nT('remotes.remote_port')}</DialogTitle>
+      <DialogContent size="lg" className="grid max-h-dialog grid-cols-1 gap-4 overflow-hidden p-5">
+        <div>
+          <DialogHeader>
+            <DialogTitle>{i18nT('remotes.remote_port')}</DialogTitle>
+            <div className="flex items-center gap-1">
+              <IconButton
+                size="sm"
+                aria-label={i18nT('remotes.refresh')}
+                title={i18nT('remotes.refresh')}
+                disabled={working || Boolean(pending)}
+                onClick={() => void reload()}
+              >
+                {working && state ? <Spinner size="sm" /> : <RefreshCw />}
+              </IconButton>
+              <DialogClose disabled={Boolean(pending)} />
+            </div>
+          </DialogHeader>
           <DialogDescription>{i18nT('remotes.the_port_being_monitored')}</DialogDescription>
         </div>
-        <div className="mt-4 grid max-h-80 min-h-0 content-start gap-0.5 overflow-y-auto">
-          {state === null && !error ? (
-            <p className="flex items-center gap-2 py-4 text-ui-subhead text-ink-2" role="status">
-              <Spinner size="sm" />
-              {i18nT('remotes.reading_remote_port')}
-            </p>
-          ) : (
-            state?.ports.map((entry) => {
-              const tunnel = tunnelOf(entry.port);
+        {rows.length > 0 ? (
+          <ul
+            className="max-h-80 min-h-0 divide-y divide-line overflow-y-auto rounded-card border border-line"
+            aria-busy={working}
+          >
+            {rows.map((entry) => {
+              const { tunnel } = entry;
+              const busy = pending?.port === entry.port;
               return (
-                <div
-                  className="flex min-w-0 items-center gap-2.5 rounded-control px-2 py-1.5 text-ui-body transition-colors duration-base hover:bg-hover"
+                <li
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5"
                   key={entry.port}
                 >
-                  <Globe className="size-4 shrink-0 text-ink-2" />
-                  <span className="min-w-0 flex-1 truncate text-ink-2" title={entry.process}>
-                    {entry.process || i18nT('remotes.unknown_process')}
-                  </span>
-                  <span className="shrink-0 font-mono text-ui-subhead text-ink-2 tabular-nums">
-                    :{entry.port}
-                  </span>
-                  {tunnel ? (
-                    <>
-                      <span className="shrink-0 font-mono text-ui-subhead text-success tabular-nums">
-                        → 127.0.0.1:{tunnel.localPort}
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 font-mono text-ui-body tabular-nums">
+                        :{entry.port}
                       </span>
-                      <Button
-                        disabled={busyPort !== null}
-                        onClick={() => void stopPort(entry.port)}
-                        size="sm"
-                        variant="ghost"
+                      <span className="truncate text-ui-callout text-ink-2" title={entry.process}>
+                        {entry.process || i18nT('remotes.unknown_process')}
+                      </span>
+                    </div>
+                    {tunnel && (
+                      <button
+                        type="button"
+                        className="flex w-fit max-w-full items-center gap-1 text-ui-callout text-accent-ink enabled:hover:underline disabled:text-ink-2"
+                        disabled={!entry.listening || Boolean(pending)}
+                        onClick={() => void updatePort(entry.port, 'open')}
                       >
-                        {busyPort === entry.port ? <Spinner /> : <Square />}
-                        {i18nT('remotes.stop')}
-                      </Button>
-                    </>
+                        <span className="truncate font-mono tabular-nums">
+                          127.0.0.1:{tunnel.localPort}
+                        </span>
+                        {busy && pending.action === 'open' ? (
+                          <Spinner size="sm" />
+                        ) : (
+                          <ExternalLink className="size-3.5 shrink-0" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  {tunnel ? (
+                    <Button
+                      disabled={Boolean(pending)}
+                      onClick={() => void updatePort(entry.port, 'stop')}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      {busy && pending.action === 'stop' ? <Spinner /> : <Square />}
+                      {i18nT('remotes.stop')}
+                    </Button>
                   ) : (
                     <Button
-                      disabled={busyPort !== null}
-                      onClick={() => void openPort(entry.port)}
+                      disabled={Boolean(pending)}
+                      onClick={() => void updatePort(entry.port, 'open')}
                       size="sm"
                       variant="secondary"
                     >
-                      {busyPort === entry.port ? <Spinner /> : <ExternalLink />}
+                      {busy ? <Spinner /> : <ExternalLink />}
                       {i18nT('remotes.open')}
                     </Button>
                   )}
-                </div>
+                </li>
               );
-            })
-          )}
-          {state && state.ports.length === 0 && state.tunnels.length === 0 && (
-            <p className="px-2 py-4 text-ui-subhead text-ink-2">
-              {i18nT('remotes.the_listening_port_was')}
-            </p>
-          )}
-          {state?.tunnels
-            .filter((tunnel) => !state.ports.some((entry) => entry.port === tunnel.remotePort))
-            .map((tunnel) => (
-              <div
-                className="flex min-w-0 items-center gap-2.5 rounded-control px-2 py-1.5 text-ui-body transition-colors duration-base hover:bg-hover"
-                key={`t-${tunnel.remotePort}`}
-              >
-                <Globe className="size-4 shrink-0 text-ink-2" />
-                <span className="min-w-0 flex-1 truncate text-ink-2">
-                  {i18nT('remotes.port')}
-                  {tunnel.remotePort}
-                  {i18nT('remotes.the_process_has_exited')}
-                </span>
-                <span className="shrink-0 font-mono text-ui-subhead text-success tabular-nums">
-                  → 127.0.0.1:{tunnel.localPort}
-                </span>
-                <Button
-                  disabled={busyPort !== null}
-                  onClick={() => void stopPort(tunnel.remotePort)}
-                  size="sm"
-                  variant="ghost"
-                >
-                  {busyPort === tunnel.remotePort ? <Spinner /> : <Square />}
-                  {i18nT('remotes.stop')}
-                </Button>
-              </div>
-            ))}
-        </div>
-        {error && <ErrorText className="mt-3">{error}</ErrorText>}
-        <DialogFooter>
-          <Button disabled={working} onClick={() => void reload()} size="sm" variant="ghost">
-            {working ? <Spinner /> : <RefreshCw />}
-            {i18nT('remotes.refresh')}
-          </Button>
-          <Button disabled={busyPort !== null} onClick={onClose} size="sm" variant="secondary">
-            {i18nT('remotes.close')}
-          </Button>
-        </DialogFooter>
+            })}
+          </ul>
+        ) : (
+          !error && (
+            <div
+              className="grid justify-items-center gap-2 py-6 text-ui-callout text-ink-2"
+              role="status"
+            >
+              {working ? <Spinner /> : <Globe className="size-6" />}
+              {working
+                ? i18nT('remotes.reading_remote_port')
+                : i18nT('remotes.the_listening_port_was')}
+            </div>
+          )
+        )}
+        {error && <ErrorText>{error}</ErrorText>}
       </DialogContent>
     </Dialog>
   );

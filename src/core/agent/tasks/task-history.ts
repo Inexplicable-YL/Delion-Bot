@@ -51,6 +51,8 @@ const parseRemoteTarget = (value: string | null): RemoteTarget | undefined => {
       ? {
           host: target.host,
           ...(typeof target.port === 'number' && { port: target.port }),
+          ...(typeof target.credentialRef === 'string' &&
+            /^[a-f0-9]{64}$/.test(target.credentialRef) && { credentialRef: target.credentialRef }),
           ...(typeof target.keyPath === 'string' && { keyPath: target.keyPath }),
         }
       : undefined;

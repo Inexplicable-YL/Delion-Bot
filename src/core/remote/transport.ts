@@ -2,16 +2,18 @@ import { t as i18nT } from '../protocol/i18n';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { sshEnvironment } from './password';
 import { hostPorts } from '../ports';
 
 export interface RemoteTarget {
   host: string;
   port?: number | null;
   keyPath?: string | null;
+  credentialRef?: string;
 }
 
 export function targetKey(target: RemoteTarget): string {
-  return `${target.host}|${target.port ?? ''}|${target.keyPath ?? ''}`;
+  return `${target.host}|${target.port ?? ''}|${target.credentialRef ? `password:${target.credentialRef}` : (target.keyPath ?? '')}`;
 }
 
 interface ExecOptions {
@@ -70,10 +72,26 @@ export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-export function sshBaseArguments(target: RemoteTarget): string[] {
+export function sshBaseArguments(target: RemoteTarget, interactive = false): string[] {
   const args = [
-    '-o',
-    'BatchMode=yes',
+    ...(target.credentialRef
+      ? [
+          '-o',
+          'BatchMode=no',
+          '-o',
+          'PreferredAuthentications=password',
+          '-o',
+          'PasswordAuthentication=yes',
+          '-o',
+          'NumberOfPasswordPrompts=1',
+          '-o',
+          'StrictHostKeyChecking=yes',
+          '-o',
+          'ControlPath=none',
+        ]
+      : interactive
+        ? []
+        : ['-o', 'BatchMode=yes']),
     '-o',
     `ConnectTimeout=${CONNECT_TIMEOUT_SECONDS}`,
     '-o',
@@ -83,7 +101,7 @@ export function sshBaseArguments(target: RemoteTarget): string[] {
   ];
 
   if (target.port) args.push('-p', String(target.port));
-  if (target.keyPath) args.push('-i', target.keyPath);
+  if (target.keyPath) args.push('-o', 'IdentitiesOnly=yes', '-i', target.keyPath);
   return args;
 }
 
@@ -98,6 +116,7 @@ export function exec(
 ): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(locateSsh(), sshArguments(target, command), {
+      env: sshEnvironment(target.credentialRef),
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });

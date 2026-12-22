@@ -19,7 +19,6 @@ export function SettingsPage(props: {
   zoom: ZoomPreference;
 }) {
   const section = useNavigationStore((state) => state.settingsSection);
-  const openProject = useNavigationStore((state) => state.openProject);
   const openSettings = useNavigationStore((state) => state.openSettings);
 
   return (
@@ -35,7 +34,6 @@ export function SettingsPage(props: {
         remotes: (
           <RemoteSection
             NewProjectDialog={NewRemoteProjectDialog}
-            onOpenProject={openProject}
             onProjectsRemoved={forgetRemoteProjects}
             useProjects={useRemoteProjects}
           />

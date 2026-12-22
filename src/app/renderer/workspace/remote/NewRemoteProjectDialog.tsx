@@ -34,7 +34,6 @@ import {
   useRemoteChannels,
   useRemoteState,
 } from '../../../../modules/remotes/view';
-import { useNavigationStore } from '../../navigation/view';
 import { forgetRemoteProjects, projectsOfConnection } from './connection-projects';
 import { ErrorText } from '../../../../ui/Alert';
 import { Spinner } from '../../../../ui/Spinner';
@@ -47,9 +46,11 @@ const NEW_CONNECTION = '__new__';
 const configValue = (alias: string) => `config:${alias}`;
 
 type Mode =
-  { kind: 'browse' } | { kind: 'form'; connection?: RemoteConnection; initial?: RemoteDraft };
+  | { kind: 'browse'; savedId?: string }
+  | { kind: 'form'; connection?: RemoteConnection; initial?: RemoteDraft };
 
 const draftOf = (connection: RemoteConnection): RemoteDraft => ({
+  ...(connection.rememberPassword !== undefined && { remoteId: connection.id }),
   label: connection.label,
   host: connection.host,
   port: connection.port,
@@ -93,7 +94,7 @@ export function NewRemoteProjectDialog({
           if ((event.target as Element | null)?.closest('[data-toast-host]'))
             event.preventDefault();
         }}
-        className="grid max-h-dialog max-w-xl grid-cols-1 grid-rows-[auto_1fr] gap-4 p-5"
+        className="grid max-h-dialog max-w-xl grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden p-5"
       >
         <NewRemoteProjectPanel
           importing={importing}
@@ -148,7 +149,17 @@ function NewRemoteProjectPanel({
   const name = typedName ?? (target ? basename(target) || target : '');
 
   const prepare = useQuery({
-    queryKey: ['remotes', 'prepare', connection?.host, connection?.port, connection?.keyPath],
+    enabled: mode.kind === 'browse',
+    staleTime: 0,
+    queryKey: [
+      'remotes',
+      'prepare',
+      connection?.id,
+      connection?.rememberPassword,
+      connection?.host,
+      connection?.port,
+      connection?.keyPath,
+    ],
     queryFn: connection
       ? async () => {
           useRemoteState.getState().clearSetupLog();
@@ -160,7 +171,8 @@ function NewRemoteProjectPanel({
       : skipToken,
     gcTime: 0,
   });
-  const warm = channels[destination]?.state === 'ready' && home !== null;
+  const justSaved = mode.kind === 'browse' && mode.savedId === connectionId;
+  const warm = !justSaved && channels[destination]?.state === 'ready' && home !== null;
   const connecting = prepare.isFetching && !warm;
   const failure = prepare.isFetching
     ? null
@@ -248,7 +260,6 @@ function NewRemoteProjectPanel({
           connection={mode.connection}
           initial={mode.initial}
           onBack={() => setMode({ kind: 'browse' })}
-          onOpenProject={(id) => useNavigationStore.getState().openProject(id)}
           projects={projectsOfConnection(projects, mode.connection?.id)}
           onProjectsRemoved={forgetRemoteProjects}
           onRemoved={(id) => {
@@ -256,13 +267,13 @@ function NewRemoteProjectPanel({
             if (id === connectionId) setChosenId(id);
           }}
           onSaved={(saved) => {
-            setMode({ kind: 'browse' });
+            setMode({ kind: 'browse', savedId: saved.id });
             choose(saved);
           }}
         />
       ) : (
         <form
-          className="grid min-h-0 grid-cols-1 grid-rows-[auto_auto_1fr_auto] gap-4"
+          className="grid min-h-0 grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void importProject();
@@ -278,19 +289,18 @@ function NewRemoteProjectPanel({
             />
           </Field>
 
-          <div className="grid grid-cols-1 gap-1.5 text-ui-subhead text-ink-2">
+          <div className="grid grid-cols-1 gap-2 text-ui-body">
             {t('shell.server')}
             <div className="flex items-center gap-2">
               <Select onValueChange={chooseValue} value={connectionId ?? ''}>
-                <SelectTrigger
-                  aria-label={t('shell.server')}
-                  className="w-full flex-1 text-ui-body"
-                >
+                <SelectTrigger aria-label={t('shell.server')} className="flex-1 shadow-hairline">
                   <SelectValue placeholder={t('shell.choose_a_server')} />
                 </SelectTrigger>
                 <SelectContent>
                   {(connections ?? []).map((item) => {
                     const dot = channelDot(channels[item.host]);
+                    const destination = destinationOf(item);
+                    const showLabel = item.label !== item.host && item.label !== destination;
                     return (
                       <SelectItem key={item.id} value={item.id}>
                         <span className="flex min-w-0 items-center gap-2">
@@ -298,11 +308,9 @@ function NewRemoteProjectPanel({
                             aria-label={dot.label}
                             className={cn('size-1.5 shrink-0 rounded-full', dot.className)}
                           />
-                          <span className="truncate">{item.label}</span>
-                          {destinationOf(item) !== item.label && (
-                            <span className="truncate font-normal text-ink-2">
-                              {destinationOf(item)}
-                            </span>
+                          <span className="truncate">{showLabel ? item.label : destination}</span>
+                          {showLabel && (
+                            <span className="truncate font-normal text-ink-2">{destination}</span>
                           )}
                         </span>
                       </SelectItem>
@@ -336,7 +344,7 @@ function NewRemoteProjectPanel({
                 aria-label={t('shell.edit_connection')}
                 disabled={!connection}
                 onClick={() => connection && setMode({ kind: 'form', connection })}
-                size="icon-sm"
+                size="icon"
                 title={t('shell.edit_connection')}
                 type="button"
                 variant="ghost"
@@ -372,7 +380,7 @@ function NewRemoteProjectPanel({
                 running={connecting}
               />
             )}
-            {connection && !failure && path !== null && (
+            {connection && ready && (
               <DirectoryBrowser
                 draft={draftOf(connection)}
                 home={home}
@@ -388,18 +396,19 @@ function NewRemoteProjectPanel({
           <div className="grid grid-cols-1 gap-2">
             {error && <ErrorText>{error}</ErrorText>}
             <div className="flex items-center justify-between gap-3">
-              <p
-                className="min-w-0 truncate text-ui-subhead text-ink-2"
-                title={target ?? undefined}
-              >
-                {target ? (
+              <div className="grid min-w-0 gap-0.5">
+                {target && (
                   <>
-                    {t('shell.project_directory')}{' '}
-                    <code className="font-mono text-ink-2">{tildePath(target, home)}</code>
-                    {existing && t('shell.already_a_project_it')}
+                    <span className="truncate text-ui-subhead text-ink-2">
+                      {t('shell.project_directory')}
+                      {existing && t('shell.already_a_project_it')}
+                    </span>
+                    <code className="truncate font-mono text-ui-callout text-ink" title={target}>
+                      {tildePath(target, home)}
+                    </code>
                   </>
-                ) : null}
-              </p>
+                )}
+              </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Button disabled={importing} onClick={onClose} type="button" variant="ghost">
                   {t('shell.cancel')}

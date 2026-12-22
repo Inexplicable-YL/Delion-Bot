@@ -164,7 +164,7 @@ The scheduler runs locally. **Keep the app running and the computer awake at the
 
 Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.
 
-1. Confirm that you can log in with SSH. Pick a host from `~/.ssh/config` in New remote project, or enter the destination, port, and key path under Settings → Remote connection.
+1. Confirm that you can log in with SSH. Pick a host from `~/.ssh/config` in New remote project, or enter the destination and optional port under Settings → Remote connection. Choose default SSH authentication, a private key file, or a password. Remembered passwords are encrypted on this device. Otherwise, enter the password again after restarting Nisyro.
 2. Connect and select the remote project directory. Nisyro installs a helper on the host. SSH reads your credentials. File operations and commands run on the host, while chat history stays on your desktop.
 3. Start a development server on the host. Choose Open beside a listening port to create an SSH tunnel and visit the service in your local browser. Stop forwarding to close the tunnel.
 
