@@ -16,7 +16,7 @@ import {
   ShieldCheckIcon,
   PencilSquareIcon,
   ArrowLeftIcon,
-  ArrowsRightLeftIcon,
+  ClipboardDocumentIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
 import { t as i18nT, intlDateTimeFormat } from '../../../../core/protocol/i18n';
@@ -642,7 +642,7 @@ export function HooksSection() {
                   setTransfer('');
                 }}
               >
-                <ArrowsRightLeftIcon />
+                <ClipboardDocumentIcon />
               </IconButton>
             </div>
           </>
@@ -729,7 +729,7 @@ export function HooksSection() {
                       leading={
                         <span
                           aria-hidden="true"
-                          className="grid size-8 shrink-0 place-items-center rounded-card bg-surface text-ink-2 shadow-hairline"
+                          className="grid size-8 shrink-0 place-items-center rounded-chip bg-surface text-ink-2 shadow-hairline"
                         >
                           <Icon className="size-4" />
                         </span>
