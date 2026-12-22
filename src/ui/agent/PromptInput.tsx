@@ -147,12 +147,7 @@ export function PromptInputSubmit({
   );
 
   return contextUsage ? (
-    <ContextIndicator
-      {...contextUsage}
-      disabled={disabled}
-      disabledReason={disabled && title !== label ? title : undefined}
-      renderButton={renderButton}
-    />
+    <ContextIndicator {...contextUsage} disabled={disabled} renderButton={renderButton} />
   ) : (
     renderButton()
   );

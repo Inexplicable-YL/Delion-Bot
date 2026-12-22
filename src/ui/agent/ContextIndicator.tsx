@@ -29,13 +29,11 @@ export function ContextIndicator({
   usage,
   cacheHitRate,
   disabled,
-  disabledReason,
   renderButton,
 }: {
   usage: ContextIndicatorUsage;
   cacheHitRate: string;
   disabled: boolean;
-  disabledReason?: string;
   renderButton: (ring: ReactNode) => ReactNode;
 }) {
   const tone = usageTone(usage.percent);
@@ -106,7 +104,6 @@ export function ContextIndicator({
             <span className="text-ui-subhead tabular-nums text-ink-2">{value}</span>
           </div>
         ))}
-        {disabledReason && <p className="mt-2 text-ink-2">{disabledReason}</p>}
       </TooltipContent>
     </Tooltip>
   );
