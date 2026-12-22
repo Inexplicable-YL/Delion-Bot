@@ -652,7 +652,6 @@ export function HooksSection() {
               <ArrowLeftIcon />
               {label('rules')}
             </Button>
-            <span className="text-ui-body">{label('history')}</span>
             <div className="flex items-center gap-2">
               <IconButton
                 aria-label={label('refresh')}
