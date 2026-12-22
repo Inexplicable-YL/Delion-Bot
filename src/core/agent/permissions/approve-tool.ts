@@ -1,12 +1,8 @@
 import { t as i18nT } from '../../protocol/i18n';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import {
-  approvalErrorCode,
-  requestApproval,
-  type ApprovalDenial,
-  type ApprovalGrant,
-} from '../../ports';
-import type { GateDecision } from './permission-gates';
+import { approvalErrorCode, type ApprovalDenial, type ApprovalGrant } from '../../ports';
+import { authorize, type ReviewAction } from './review';
+import type { GateDecision } from './policy';
 
 export const declinedByUser =
   ' The user declined it on the confirmation card, so this attempt is over. Tell the user it did not run, and do not call it again unless the user asks for it again.';
@@ -21,28 +17,18 @@ export const deniedMessage = (message: string, approval: ApprovalDenial, decline
   return `${message}.${reason}${approval.note ? ` User note: ${approval.note}` : ''}`;
 };
 
-export async function approveNonPublicRead(session: string, url: URL, signal: AbortSignal) {
-  const approval = await requestApproval({
-    kind: 'tool',
-    session,
-    title: i18nT('core.read_non_public_network'),
-    fields: [{ label: i18nT('core.address'), value: url.toString() }],
-    signal,
-  });
-  if (!approval.approved) throw new Error(deniedMessage('Network access not approved', approval));
-  signal.throwIfAborted();
-}
-
 export interface ToolConfirmation {
   title: string;
   fields: { label: string; value: string }[];
   grant?: ApprovalGrant;
+  review?: ReviewAction;
+  reason?: string;
 }
 
 export function confirmTool(
   tool: ToolDefinition,
   session: string,
-  describe: (input: unknown) => ToolConfirmation,
+  describe: (input: unknown) => ToolConfirmation | undefined,
   declined = '',
 ): ToolDefinition {
   return {
@@ -52,12 +38,18 @@ export function confirmTool(
       if (cancellation.aborted)
         return denied('The operation did not run', { approved: false, reason: 'cancelled' });
       const args = structuredClone(input);
-      const approval = await requestApproval({
-        kind: 'tool',
-        session,
-        ...describe(args),
-        signal: cancellation,
-      });
+      const decision = describe(args);
+      if (!decision) return tool.execute(id, args, signal, onUpdate, context);
+      const { review, ...confirmation } = decision;
+      const approval = await authorize(
+        {
+          kind: 'tool',
+          session,
+          ...confirmation,
+          signal: cancellation,
+        },
+        review,
+      );
       if (!approval.approved) return denied('The operation did not run', approval, declined);
       if (cancellation.aborted)
         return denied('The operation did not run', { approved: false, reason: 'cancelled' });
@@ -66,29 +58,20 @@ export function confirmTool(
   };
 }
 
-export function approveTool(
+export function gatedTools(
+  decision: Exclude<GateDecision, 'review'>,
   tool: ToolDefinition,
   session: string,
   title: string,
-  fields?: { label: string; value: string }[],
-  grant?: (input: unknown) => ApprovalGrant,
-): ToolDefinition {
-  return confirmTool(tool, session, (args) => ({
-    title,
-    fields: [
-      ...(fields ?? []),
-      { label: i18nT('core.parameters'), value: JSON.stringify(args ?? {}) },
-    ],
-    ...(grant && { grant: grant(args) }),
-  }));
-}
-
-export function gatedTools(
-  decision: GateDecision,
-  ...args: Parameters<typeof approveTool>
 ): ToolDefinition[] {
   if (decision === 'deny') return [];
-  return [decision === 'ask' ? approveTool(...args) : args[0]];
+  if (decision === 'never') return [tool];
+  return [
+    confirmTool(tool, session, (args) => ({
+      title,
+      fields: [{ label: i18nT('core.parameters'), value: JSON.stringify(args ?? {}) }],
+    })),
+  ];
 }
 
 const denied = (message: string, approval: ApprovalDenial, declined = '') => ({

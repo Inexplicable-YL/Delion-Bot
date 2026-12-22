@@ -1,3 +1,4 @@
+import { hostPorts, type ApprovalRequest } from '../../../../src/core/ports';
 import { sessionBranch } from '../../../../src/core/agent/session/live';
 import { recallOutput } from '../../../../src/core/agent/context/result-history';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
@@ -41,7 +42,16 @@ const echoConfig = {
   env: {},
 };
 
-provideTestHostPorts({ database: () => state.db!, paths: { userData: () => root } });
+const approve = vi.fn(async (request: ApprovalRequest) =>
+  request.kind === 'tool'
+    ? ({ approved: true } as const)
+    : ({ approved: false, reason: 'rejected' } as const),
+);
+provideTestHostPorts({
+  desktop: { ...hostPorts().desktop, approve },
+  database: () => state.db!,
+  paths: { userData: () => root },
+});
 
 let server: MockOpenAiServer;
 
@@ -80,6 +90,7 @@ it('连接器返回超长文本时只给出预览并保存完整输出', async (
 
   const chat = await askSession(id, askInput('回显一段长文本'));
 
+  expect(approve).toHaveBeenCalledOnce();
   expect(chat.messages.at(-1)?.content).toBe('完成');
   const body = JSON.stringify(server.requests[start + 1]?.body);
   expect(body).toContain('[Preview only. Use read or grep with full_output_path:');
@@ -107,12 +118,13 @@ it('keeps defined falsy connector data and failure details in model tool results
       mockFrames.finishFrame('tool_calls'),
     ],
   });
+  server.enqueue(reply('ALLOW'));
   server.enqueue(reply('完成'));
 
   const chat = await askSession(id, askInput('回显关闭状态'));
 
   expect(chat.messages.at(-1)?.content).toBe('完成');
-  expect(JSON.stringify(server.requests[start + 1]?.body)).toContain('off\\nfalse');
+  expect(JSON.stringify(server.requests[start + 2]?.body)).toContain('off\\nfalse');
 
   const failureStart = server.requests.length;
   server.enqueue({
@@ -127,9 +139,10 @@ it('keeps defined falsy connector data and failure details in model tool results
       mockFrames.finishFrame('tool_calls'),
     ],
   });
+  server.enqueue(reply('ALLOW'));
   server.enqueue(reply('处理失败'));
   await askSession(id, askInput('调用失败工具'));
-  const failureBody = JSON.stringify(server.requests[failureStart + 1]?.body);
+  const failureBody = JSON.stringify(server.requests[failureStart + 2]?.body);
   expect(failureBody).toContain('RATE_LIMITED');
   expect(failureBody).toContain('1x1');
   expect(failureBody).not.toContain('data:image/');
@@ -154,12 +167,13 @@ it('keeps a large plain connector result intact for a run_code child', async () 
       mockFrames.finishFrame('tool_calls'),
     ],
   });
+  server.enqueue(reply('ALLOW'));
   server.enqueue(reply('完成'));
 
   const chat = await askSession(id, askInput('读取完整长文本'));
 
   expect(chat.messages.at(-1)?.content).toBe('完成');
-  const body = JSON.stringify(server.requests[start + 1]?.body);
+  const body = JSON.stringify(server.requests[start + 2]?.body);
   expect(body).toContain('[false,70000,false]');
   const { branch } = sessionBranch(id);
   const index = recallOutput(branch, { tool: 'run_code' });

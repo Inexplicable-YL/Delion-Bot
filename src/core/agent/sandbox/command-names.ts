@@ -7,6 +7,12 @@ const shells = {
     expansion: '$',
     unquotedSpecial: /[<>(){}~$]/,
   },
+  powershell: {
+    quotes: new Set(['"', "'"]),
+    escape: '`',
+    expansion: '$',
+    unquotedSpecial: /[<>(){}~$@#,]/,
+  },
   cmd: {
     quotes: new Set(['"']),
     escape: '^',
@@ -14,7 +20,7 @@ const shells = {
     unquotedSpecial: /[<>()%]/,
   },
 };
-type Shell = keyof typeof shells;
+export type Shell = keyof typeof shells;
 interface Word {
   text: string;
   plain: boolean;
@@ -22,7 +28,7 @@ interface Word {
 }
 
 function commandWords(command: string, shell: Shell, operators?: ('&&' | '|')[]): Word[][] | null {
-  if (substitution.test(command)) return null;
+  if (operators && substitution.test(command)) return null;
   const { quotes, escape, expansion, unquotedSpecial } = shells[shell];
   const segments: Word[][] = [[]];
   let word = '';
@@ -77,7 +83,7 @@ function commandWords(command: string, shell: Shell, operators?: ('&&' | '|')[])
         (unquotedSpecial.test(char) && !(operators && shell === 'cmd' && char === '%')) ||
         (shell === 'bash' &&
           /[*?[]/.test(char) &&
-          (operators !== undefined || !word.includes('/') || /\/\.$/.test(word)));
+          (operators !== undefined || !word.includes('/') || word.endsWith('/.')));
       word += char;
     }
   }
@@ -86,13 +92,23 @@ function commandWords(command: string, shell: Shell, operators?: ('&&' | '|')[])
   return segments;
 }
 
+export function commandSegments(command: string, shell: Shell): string[][] {
+  const parts = commandWords(command, shell);
+  return parts?.filter((words) => words.length).map((words) => words.map(({ text }) => text)) ?? [];
+}
+
 export function literalCommands(command: string, shell: Shell): string[][] | null {
   const plan = literalPipelines(command, shell);
   return plan?.every((pipeline) => pipeline.length === 1) ? plan.map(([tokens]) => tokens!) : null;
 }
 
 export function literalPipelines(command: string, shell: Shell): string[][][] | null {
-  if (/[\r\n]/.test(command) || (shell === 'cmd' && /[!^]/.test(command))) return null;
+  if (
+    (shell === 'powershell' && /[#$@`{}()[\],]/.test(command)) ||
+    /[\r\n]/.test(command) ||
+    (shell === 'cmd' && /[!^]/.test(command))
+  )
+    return null;
   const operators: ('&&' | '|')[] = [];
   const segments = commandWords(command, shell, operators);
   if (

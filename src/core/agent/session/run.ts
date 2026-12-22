@@ -67,8 +67,8 @@ import { messageTokens, projectedUsage } from '../context/context-usage';
 import { compactionWindow, hasCompactionProgress, isSummaryFailure } from '../context/compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
-import { permissionGates } from '../sandbox/permission-gates';
-import { gatedTools } from '../sandbox/approve-tool';
+import { permissionGates } from '../permissions/policy';
+import { gatedTools } from '../permissions/approve-tool';
 import {
   isRemoteSession,
   childSessionIds,

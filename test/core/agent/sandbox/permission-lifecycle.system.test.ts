@@ -378,13 +378,12 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'sample.txt'), 'selected\nintermediate-only');
   const canRun = process.platform !== 'win32' || canCreateRestrictedProcess(localSandboxHelper());
-  approveCommand.mockResolvedValueOnce({ approved: true });
   const code = `
     const [text, found] = await Promise.all([
       tools.read({path: 'sample.txt'}), tools.grep({pattern: 'selected', path: 'sample.txt'})
     ]);
     const command = await tools.command({command: 'echo permitted'});
-    const denied=await tools.command({command:'echo forbidden'});
+    const denied=await tools.command({command:'echo forbidden > blocked.txt'});
     return [text.data.output.split('\\n')[0], found.data.matches.length, command.isError?null:command.data.output.trim(), denied.error.toolName];
   `;
   server.enqueue({
@@ -408,7 +407,8 @@ it('程序内的工具沿用审批，只有筛选结果进入下一轮，回复�
     { content: JSON.stringify(['selected', 1, canRun ? 'permitted' : null, 'command']) },
   ]);
   expect(JSON.stringify(request)).not.toContain('intermediate-only');
-  expect(approveCommand).toHaveBeenCalledTimes(2);
+  expect(approveCommand).toHaveBeenCalledOnce();
+  expect(existsSync(join(directory, 'blocked.txt'))).toBe(false);
   expect(chat.messages.at(-1)?.toolResults).toMatchObject([
     {
       name: 'run_code',
@@ -450,6 +450,7 @@ it('程序按当前权限列出工具，切换权限后清空暂存并允许读�
         mockFrames.finishFrame('tool_calls'),
       ],
     });
+    if (callId === 'change') server.enqueue(reply('ALLOW'));
     server.enqueue(reply('完成'));
     await askSession(id, input(callId));
     const request = server.requests.at(-1)!.body as {

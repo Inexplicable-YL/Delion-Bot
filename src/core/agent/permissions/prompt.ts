@@ -1,10 +1,10 @@
-import { permissionGates } from './permission-gates';
-import type { ExecutionMode, ScopedDirectory } from './mode';
+import { permissionGates } from './policy';
+import type { ExecutionMode, ScopedDirectory } from '../sandbox/mode';
 
 const recovery = [
   '## When a tool fails',
   '- Read the tool result before choosing the next action. A rejected or cancelled approval is a decision. Respect the user’s note and continue with an allowed alternative or explain the blocker. Do not resubmit the same operation through another command, tool, or subagent.',
-  '- A sandbox denial means the operating system refused a file effect outside the permitted roots. Retry the exact command once with sandbox_permissions and a justification when the wider mode is genuinely required; otherwise explain the blocker.',
+  '- For SANDBOX_DENIED check the target and hint first. Prefer a scoped file tool or a writable root. Check for partial changes before retrying. Request sandbox_permissions with a justification only once if a wider sandbox is essential. For SANDBOX_UNAVAILABLE use scoped tools or report the launcher failure.',
   '- On a path error, list the nearest permitted parent and use the returned name and casing. On a syntax or unsupported-command error, use a dedicated tool or a supported command form. Retry only after identifying a concrete correction. If the corrected operation still fails, report the cause and what remains.',
   '- An empty search supports a no-match conclusion only when the search completed without a diagnostic or a limit. If limited or searchLimited is true, narrow the search or read candidate files in pages. Follow returned pagination offsets.',
   '- If an operation may have partially changed data, inspect the target before retrying. Claim success only when the tool result or a follow-up read confirms it.',
@@ -17,15 +17,15 @@ const modeInstructions = {
   ],
   approval: [
     'Mode: request approval.',
-    'Every shell command asks before it runs. Approved commands still execute inside the workspace-write sandbox. File writes, binary downloads, web access, and connector calls keep their own approval checks.',
+    'Verified inspection commands and remembered operations run directly. Submit other commands normally for approval inside the workspace-write sandbox. File writes, binary downloads, web access, and connector calls keep their own approval checks.',
   ],
   'auto-approval': [
     'Mode: automatic approval.',
-    'File reads, web access, connector calls, and Nisyro app commands run directly. Deleting files, writing outside the session roots, and changes on an SSH project still require approval. Shell commands run in the workspace-write sandbox.',
+    'Reads, public web access and local workspace edits run directly. The app reviews other commands and connector actions against the user request and asks when needed. Submit the operation once without asking in chat. Deletion, external writes and SSH file changes need approval. Shell commands run in the workspace-write sandbox.',
   ],
   full: [
     'Mode: full access.',
-    'Nisyro runs commands under the current OS or SSH account without a file sandbox or per-command approval. The file tools still protect credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
+    'Nisyro runs commands under the current OS or SSH account without a file sandbox or per-command approval. Catastrophic operations such as erasing a filesystem are blocked. The file tools still protect credential paths such as .env and Git internals. Keep reads, writes, and network actions within the user’s request.',
   ],
 } satisfies Record<ExecutionMode, string[]>;
 
@@ -173,12 +173,14 @@ export function permissionPrompt(
           root
             ? '- The sandbox covers file effects only: the network stays available, and the writable roots are the session directories listed above. Writes elsewhere fail with an access error instead of being silently ignored.'
             : '',
-          root && !remote && windowsSandbox
+          root && !remote && windowsSandbox && mode !== 'plan'
             ? '- Windows system TLS (Schannel) cannot acquire credentials inside this sandbox: curl.exe and Invoke-WebRequest fail at the handshake with SEC_E_NO_CREDENTIALS (exit code 35), and TLS flags on curl do not help. When a shell command genuinely needs HTTPS, retry it once with sandbox_permissions danger-full-access and a justification; that retry runs outside the sandbox and asks for approval.'
             : '',
-          full
-            ? '- Native commands start in the working directory listed above. Use actual file paths as arguments and prefer the file tools for inspection and edits.'
-            : '- Confined commands start in the working directory listed above and see the real files, read-only except for the session roots. When a required step is denied, retry the exact command once with sandbox_permissions (the narrowest wider mode that suffices) and justification; the retry asks the user for approval.',
+          mode === 'plan'
+            ? '- Do not request escalation in plan mode.'
+            : full
+              ? '- Native commands start in the working directory listed above. Use actual file paths as arguments and prefer the file tools for inspection and edits.'
+              : '- Confined commands start in the working directory listed above and see the real files, read-only except for the session roots. When a required step is denied, retry the exact command once with sandbox_permissions (the narrowest wider mode that suffices) and justification; the retry asks the user for approval.',
         ]
           .filter(Boolean)
           .join('\n')
@@ -210,6 +212,9 @@ export function permissionPrompt(
         ]
           .filter(Boolean)
           .join('\n')
+      : '',
+    hasCommand && !full
+      ? 'Use direct, scoped commands. Separate unrelated actions. Prefer web_fetch for public pages when available. Never work around a PERMISSION_DENIED result. If blocked, follow the suggested alternative.'
       : '',
     recovery,
   ].filter(Boolean);

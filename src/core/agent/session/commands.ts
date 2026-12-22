@@ -1,3 +1,4 @@
+import { clearSessionGrants } from '../permissions/grants';
 import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -187,6 +188,7 @@ export function moveSession(id: string, projectId: string | null) {
   if (meta.parent_id) throw new Error(i18nT('core.please_move_the_main'));
   closeSessionExecution(id);
   storeProject(id, projectId);
+  clearSessionGrants(id);
   publish(id);
 }
 
@@ -212,6 +214,7 @@ export async function deleteSession(id: string) {
   const { file } = row(id);
   deleteSessionTaskFiles(id);
   removeSession(id);
+  clearSessionGrants(id);
   await changes.deleteTurnChanges(id);
   await deleteChatFiles(id);
   await rm(commandOutputDirectory(id), { recursive: true, force: true });

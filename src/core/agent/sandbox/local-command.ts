@@ -3,20 +3,21 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { approvalErrorCode, hostPorts, requestApproval } from '../../ports';
+import { approvalErrorCode, hostPorts } from '../../ports';
 import { helperSession } from '../../remote/helper';
 import { sessionShell, type SessionRow } from '../session/store';
 import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks/tasks';
 import { clampTimeout } from '../tools/timeout';
-import { permissionGates } from './permission-gates';
-import { deniedMessage } from './approve-tool';
+import { sandboxFailure, sandboxAdvice } from './diagnostics';
+import { commandPermission } from '../permissions/command';
+import { authorize } from '../permissions/review';
+import { deniedMessage } from '../permissions/approve-tool';
 import { CommandOutput } from './command-output';
 import { loadPi } from '../pi';
-import { runVcsReads, vcsReadCommands } from './read-vcs';
+import { runVcsReads } from './read-vcs';
 import {
   confine,
   escalationTarget,
-  isDeniedOutput,
   SANDBOX_UNAVAILABLE,
   SandboxEscalationError,
   type ConfinedCommand,
@@ -38,11 +39,6 @@ const commandResult = (value: object, isError = false) => ({
   },
   ...(isError ? { isError: true } : {}),
 });
-
-const escalationHint = (mode: SandboxMode) =>
-  mode === 'danger-full-access'
-    ? ''
-    : `[sandbox: escalation available — retry this exact command once with sandbox_permissions (the narrowest wider mode that suffices) + justification; the approval prompt asks the user]`;
 
 const windowsEnvironment = [
   'PATH',
@@ -80,8 +76,6 @@ const proxyEnvironment = [
   'no_proxy',
 ];
 
-const remoteDenials = ['read-only file system', 'permission denied'];
-
 function sandboxEnvironment(): NodeJS.ProcessEnv {
   const source = new Map(
     Object.entries(process.env).map(([name, value]) => [name.toLowerCase(), value]),
@@ -95,6 +89,7 @@ function sandboxEnvironment(): NodeJS.ProcessEnv {
     if (value !== undefined) environment[name] = value;
   }
   environment.TERM = 'dumb';
+  if (process.platform === 'win32') environment.NoDefaultCurrentDirectoryInExePath = '1';
   return environment;
 }
 
@@ -162,12 +157,11 @@ function spawnConfined(
     };
     const outcome = (code: number | null): TaskOutcome => {
       if (options.signal.aborted) return { status: 'stopped' };
-      const denied =
-        code !== null && code !== 0 && isDeniedOutput(stderrTail, command.denialSignatures);
+      const errorCode = sandboxFailure(code, stderrTail, command.denialSignatures);
       return {
         status: code === 0 ? 'completed' : 'failed',
         exitCode: code,
-        ...(denied && { errorCode: 'SANDBOX_DENIED' }),
+        ...(errorCode && { errorCode }),
       };
     };
     const awaitIdle = (code: number | null) => {
@@ -183,7 +177,16 @@ function spawnConfined(
       stderrTail = (stderrTail + chunk.toString('utf8')).slice(-4096);
       append(chunk);
     });
-    child.on('error', (error) => settle({ status: 'failed', error: error.message }));
+    child.on('error', (error: NodeJS.ErrnoException) =>
+      settle({
+        status: 'failed',
+        error: error.message,
+        ...(command.denialSignatures.length &&
+        ['ENOENT', 'EPERM', 'EACCES'].includes(error.code ?? '')
+          ? { errorCode: SANDBOX_UNAVAILABLE }
+          : {}),
+      }),
+    );
     child.on('exit', (code) => {
       exited = true;
       awaitIdle(code);
@@ -266,28 +269,6 @@ export function sandboxCommandTool(
           { error: 'Background execution requires a command runner and a task controller.' },
           true,
         );
-      const readOnly = taskParent?.readOnly === true;
-      let reviewReads: ReturnType<typeof vcsReadCommands> = null;
-      if (readOnly) {
-        const root = policy.directories[0]!;
-        reviewReads =
-          vcsReadCommands(command, 'bash', root) ?? vcsReadCommands(command, 'cmd', root);
-      }
-      if (
-        permissionGates.command(policy.mode, sandbox_permissions !== undefined, {
-          readOnly,
-          allowedCommand: Boolean(reviewReads),
-          background,
-        }) === 'deny'
-      ) {
-        return commandResult(
-          {
-            error:
-              'Code review is read-only: command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
-          },
-          true,
-        );
-      }
       let wider: SandboxMode | undefined;
       try {
         wider = escalationTarget(policy.sandbox, sandbox_permissions, justification);
@@ -297,17 +278,60 @@ export function sandboxCommandTool(
         throw error;
       }
       const effective = wider ?? policy.sandbox;
-      if (permissionGates.command(policy.mode, wider !== undefined) === 'ask') {
-        const approval = await requestApproval({
-          kind: 'command',
-          session,
-          command,
-          cwd: policy.cwd,
-          ...(remote && { remote: { host: remote.host, port: remote.port } }),
-          sandbox: policy.sandbox,
-          ...(wider && { escalation: { mode: wider, justification: justification! } }),
-          signal: cancellation,
-        });
+      const shell = sessionShell(session);
+      const bashPath =
+        !remote &&
+        process.platform === 'win32' &&
+        effective === 'danger-full-access' &&
+        shell === 'auto'
+          ? hostPorts().paths.bash()
+          : '';
+      const bash = bashPath && existsSync(bashPath) ? bashPath : undefined;
+      const interpreter =
+        remote || bash || process.platform !== 'win32'
+          ? 'bash'
+          : shell === 'powershell'
+            ? 'powershell'
+            : 'cmd';
+      const executionShell =
+        shell === 'sh' && !remote && process.platform !== 'win32' ? 'sh' : interpreter;
+      const permission = commandPermission(policy, {
+        command,
+        shell: executionShell,
+        background,
+        readOnly: taskParent?.readOnly === true,
+        escalation: wider,
+      });
+      if (permission.decision === 'outside')
+        return commandResult(
+          {
+            error: 'The requested output is outside the writable roots.',
+            errorCode: 'SANDBOX_DENIED',
+            ...sandboxAdvice('SANDBOX_DENIED', effective, Boolean(remote), permission.target),
+          },
+          true,
+        );
+      if (permission.decision === 'deny')
+        return commandResult({ error: permission.error, errorCode: 'PERMISSION_DENIED' }, true);
+      if (permission.decision === 'ask') {
+        const approval = await authorize(
+          {
+            kind: 'command',
+            shell: executionShell,
+            background,
+            session,
+            command,
+            cwd: policy.cwd,
+            ...(remote && { remote: { host: remote.host, port: remote.port } }),
+            sandbox: policy.sandbox,
+            grant: permission.grant,
+            reason: permission.reason,
+            projectScript: permission.projectScript,
+            ...(wider && { escalation: { mode: wider, justification: justification! } }),
+            signal: cancellation,
+          },
+          permission.review,
+        );
         if (!approval.approved)
           return commandResult(
             {
@@ -323,8 +347,8 @@ export function sandboxCommandTool(
           );
         cancellation.throwIfAborted();
       }
-      if (readOnly) {
-        const result = await runVcsReads(reviewReads!, policy.directories[0]!, cancellation);
+      if (permission.decision === 'allow' && permission.reads) {
+        const result = await runVcsReads(permission.reads, policy.directories[0]!, cancellation);
         return commandResult(
           {
             exitCode: result.exitCode ?? null,
@@ -336,7 +360,6 @@ export function sandboxCommandTool(
         );
       }
       const capture = new CommandOutput(session);
-      let deniedMode: SandboxMode | undefined;
       let transportLost = 0;
       const run = async (
         _command: string,
@@ -368,24 +391,18 @@ export function sandboxCommandTool(
           });
           transportLost += result.lost;
           const stopped = options.signal.aborted || result.state === 'cancelled';
-          const denied =
-            !stopped &&
-            effective !== 'danger-full-access' &&
-            result.state === 'exited' &&
-            result.code !== 0 &&
-            isDeniedOutput(outputTail, remoteDenials);
-          if (denied) deniedMode = effective;
+          const errorCode =
+            !stopped && effective !== 'danger-full-access' && result.state === 'exited'
+              ? sandboxFailure(result.code, outputTail)
+              : undefined;
           return {
             status: stopped ? 'stopped' : result.code === 0 ? 'completed' : 'failed',
             exitCode: result.code,
-            ...(denied && { errorCode: 'SANDBOX_DENIED' }),
+            ...(errorCode && { errorCode }),
           };
         }
-        const shell = sessionShell(session);
         if (effective === 'danger-full-access') {
-          const bash =
-            process.platform === 'win32' && shell === 'auto' ? hostPorts().paths.bash() : '';
-          if (bash && existsSync(bash)) {
+          if (bash) {
             const { createLocalBashOperations } = await loadPi();
             options.signal.throwIfAborted();
             options.onStart?.();
@@ -423,15 +440,13 @@ export function sandboxCommandTool(
           };
         }
         try {
-          const outcome = await spawnConfined(confined, {
+          return await spawnConfined(confined, {
             cwd: policy.cwd,
             signal: options.signal,
             onData: append,
             env: { ...sandboxEnvironment(), ...confined.env },
             ...(options.onStart && { onStart: options.onStart }),
           });
-          if (outcome.errorCode === 'SANDBOX_DENIED') deniedMode = effective;
-          return outcome;
         } finally {
           confined.cleanup?.();
         }
@@ -460,10 +475,7 @@ export function sandboxCommandTool(
           ...(result.outcome.error && { error: result.outcome.error }),
           ...(result.outcome.timedOut && { timedOut: true, errorCode: 'BASH_TIMEOUT' }),
           ...(result.outcome.errorCode && { errorCode: result.outcome.errorCode }),
-          ...(deniedMode && {
-            sandbox: `[sandbox: file access denied under ${deniedMode} mode]`,
-            ...(escalationHint(deniedMode) && { hint: escalationHint(deniedMode) }),
-          }),
+          ...sandboxAdvice(result.outcome.errorCode, effective, Boolean(remote)),
           ...(result.outcome.backgroundUnavailable && {
             backgroundUnavailable: result.outcome.backgroundUnavailable,
             retryable: false,

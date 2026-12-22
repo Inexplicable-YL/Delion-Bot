@@ -1,4 +1,4 @@
-import { permissionGates } from '../sandbox/permission-gates';
+import { permissionGates } from '../permissions/policy';
 
 export function reviewToolBlock(toolName: string) {
   if (permissionGates.reviewTool(toolName) !== 'deny') return undefined;

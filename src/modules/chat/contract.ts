@@ -20,11 +20,29 @@ const replyImageSource = z.union([
 ]);
 const replyImage = z.object({ sessionId, image: replyImageSource });
 const chatImage = z.object({ id: z.uuid(), name: z.string().min(1).max(255) });
-const permissionDecision = z.enum(['once', 'always', 'directory', 'deny']);
+const permissionActivity = z.object({
+  id: z.number(),
+  tool: z.string(),
+  at: z.number(),
+  source: z.enum([
+    'model',
+    'grant',
+    'approved',
+    'denied',
+    'blocked',
+    'cancelled',
+    'unavailable',
+    'sandbox',
+    'changed',
+  ]),
+});
+export type PermissionActivity = z.infer<typeof permissionActivity>;
+const permissionDecision = z.enum(['once', 'session', 'always', 'directory', 'deny']);
 const permissionRequest = z.object({
   id: z.uuid(),
   kind: z.enum(['full', 'operation', 'command', 'plan']),
   title: z.string(),
+  reason: z.string().optional(),
   fields: z.array(z.object({ label: z.string(), value: z.string() })),
   grant: z
     .object({
@@ -99,6 +117,7 @@ const procedures = {
   },
   createProjectFileSession: { input: projectId, output: sessionId },
   permissionRequests: { input: sessionId, output: z.array(permissionRequest) },
+  permissionActivity: { input: sessionId, output: z.array(permissionActivity) },
   permissionGrants: {
     input: sessionId,
     output: z.array(

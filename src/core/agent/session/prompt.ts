@@ -8,7 +8,7 @@ import { chatInputText, parseChatBlocks, stripChatImageTokens } from '../../prot
 import { hostPorts } from '../../ports';
 import { userChatWrite } from '../files/chat-files';
 import { readChatAttachment, readChatMediaBytes } from '../files/media';
-import { permissionGates } from '../sandbox/permission-gates';
+import { permissionGates } from '../permissions/policy';
 import { executionMode } from '../sandbox/mode';
 import { scopedPromptPath, windowsDevice } from '../sandbox/scoped-files';
 import { encodeMeta } from './projection';

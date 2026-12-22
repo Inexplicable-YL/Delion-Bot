@@ -427,8 +427,8 @@ export async function webSearch(
   count = 5,
   freshness?: string,
   signal?: AbortSignal,
+  config = readWebSearchConfig(),
 ) {
-  const config = readWebSearchConfig();
   if (!config)
     throw new Error(
       'No search service is selected. Choose one in the chat composer, or configure it in Settings › Built-in capabilities under Network.',

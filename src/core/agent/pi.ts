@@ -29,7 +29,7 @@ import { hostPorts } from '../ports';
 import { directOnly, PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
 import { MCP_INVOKE_TOOL, type ToolDisclosure } from '../capabilities/tool-search';
 import { connectorRecovery } from './context/connector-recovery';
-import { bindToolPermissions } from './sandbox/live-permissions';
+import { bindToolPermissions } from './permissions/live-permissions';
 import { bindToolTimeout } from './tools/tool-timeout';
 import { followServerRetryDelay } from './stream/retry-hint';
 import { exceedsEditBudget } from './tools/edit-budget';

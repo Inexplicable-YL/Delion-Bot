@@ -211,6 +211,23 @@ export const messages: Record<string, string> = {
   'chat.interrupted': ' · Interrupted',
   'chat.invalid_image_address': 'Invalid image URL',
   'chat.invalid_session_tag': 'Invalid session tag',
+  'chat.permission_same_command': 'Always allow this command in {value0}',
+  'chat.permission_recent': 'Recent decisions',
+  'chat.permission_saved': 'Saved grants',
+  'chat.permission_recent_description':
+    'Up to 50 recent checks in this chat. Only tools and decisions are shown.',
+  'chat.permission_no_checks': 'No checks in this chat yet',
+  'chat.permission_reviewed': 'Allowed by model',
+  'chat.permission_remembered': 'Saved grant',
+  'chat.permission_approved': 'Approved',
+  'chat.permission_declined': 'Declined',
+  'chat.permission_blocked': 'Blocked by policy',
+  'chat.permission_interrupted': 'Cancelled',
+  'chat.permission_unavailable': 'Unavailable',
+  'chat.permission_confined': 'Sandbox limit',
+  'chat.permission_mode_changed': 'Permissions changed',
+  'chat.permission_revoke_hint':
+    'Revoking a grant makes future calls go through permission checks again.',
   'chat.is_always_allowed_in': 'Always allow {value1} in {value0}',
   'chat.is_there_anything_you': 'What would you like to work on together?',
   'chat.just_a_casual_question': 'A quick question without interrupting the main thread',
@@ -250,7 +267,7 @@ export const messages: Record<string, string> = {
   'chat.need_your_answer': 'Needs your answer',
   'chat.need_your_approval': 'Needs your approval',
   'chat.networking_connectors_and_operations':
-    'Networking, connectors, and actions with side effects are approved one at a time.',
+    'Verified read-only commands run directly. Approve other actions once or remember them for this chat or project.',
   'chat.new_chat': 'New chat',
   'chat.no_archived_conversations': 'No archived conversations',
   'chat.no_authorization_record_yet': 'No authorization records yet',
@@ -330,7 +347,7 @@ export const messages: Record<string, string> = {
   'chat.reading': 'Reading',
   'chat.reading_instructions': 'Reading instructions…',
   'chat.reading_networking_additions_to':
-    'Automatically allows reads, network access, edits inside the working directory, connectors, and in-app actions. Deletions and changes outside the working directory require approval.',
+    'Reads and local workspace edits run directly. The current model reviews other commands and connector actions. Risky or unclear actions need your approval.',
   'chat.reading_session': 'Reading session',
   'chat.reading_task_output': 'Reading task output',
   'chat.reading_tool_description': 'Reading tool description',
@@ -728,6 +745,34 @@ export const messages: Record<string, string> = {
     'Authentication failed. Check that the public key has been added to authorized_keys on the remote host, or select the correct private key file.',
   'core.authorization_is_required_please':
     'Authorization required. Click Reconnect and sign in through your browser.',
+  'core.permission_same_arguments': '{value0} with the same arguments ({value1})',
+  'core.permission_search_with': 'Search with {value0}',
+  'core.permission_download_to': 'Download from {value0} to {value1}',
+  'core.permission_script_effect':
+    'A project script invoked by this command may access sensitive data, contact another service, or change files outside the workspace.',
+  'core.permission_masked':
+    'Possible credential values are hidden here. The original values will be used.',
+  'core.permission_data': 'This action may access credentials or private data.',
+  'core.permission_sensitive_file':
+    'This file may contain credentials or affect future execution. Confirm this change separately.',
+  'core.permission_effect': 'This action may affect an external service or be difficult to undo.',
+  'core.permission_scope': 'This action may go beyond your request.',
+  'core.permission_unavailable':
+    'The automatic check did not finish. Review this action to continue.',
+  'core.permission_background_command':
+    'Run this exact command in the background ({value1}) {value0}',
+  'core.permission_exact_command': 'Run this exact command ({value1}) {value0}',
+  'core.permission_delete': 'This command may remove or overwrite files.',
+  'core.permission_git':
+    'This command may rewrite Git history, discard changes, or update the remote.',
+  'core.permission_execution':
+    'This command may run with elevated privileges or execute external code.',
+  'core.permission_private_network': 'This command may access a local or private network.',
+  'core.permission_outside':
+    'The target may be outside the writable directories. Approval keeps the current sandbox.',
+  'core.permission_broad_search':
+    'This search covers a large area and may consume significant resources.',
+  'core.permission_plan': 'This command could not be verified as read-only in Plan mode.',
   'core.automatic_approval': 'Auto-approve',
   'core.automatic_compression': 'Auto-compression',
   'core.automatic_compression_is_turned':
@@ -2345,6 +2390,10 @@ export const messages: Record<string, string> = {
   'main.quit': 'Quit',
   'main.reason': 'Reason',
   'main.review_plan': 'Review plan',
+  'main.permission_shell': 'Shell',
+  'main.permission_project_script': 'Project script requiring confirmation',
+  'main.permission_background': '{value0} · Background',
+  'main.permission_foreground': '{value0} · Foreground',
   'main.run_command': 'Run command',
   'main.run_command_with_expanded': 'Run command with elevated sandbox',
   'main.sandbox': 'Sandbox',

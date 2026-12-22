@@ -1,6 +1,6 @@
 import { t as i18nT } from '../../../../core/protocol/i18n';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { errorMessage } from '../../../../core/protocol/contract';
 import { Card } from '../../../../ui/Card';
@@ -28,6 +28,7 @@ export function ChatPermissionRequest({
 }) {
   const [note, setNote] = useState('');
   const [detailed, setDetailed] = useState(false);
+  const client = useQueryClient();
   const decision = useMutation({
     mutationFn: async (choice: PermissionDecision) => {
       await chatClient.decidePermissionRequest({
@@ -36,6 +37,10 @@ export function ChatPermissionRequest({
         decision: choice,
         ...(choice === 'deny' && note.trim() && { note: note.trim() }),
       });
+    },
+    onSuccess: (_, choice) => {
+      if (choice !== 'deny' && choice !== 'once')
+        void client.invalidateQueries({ queryKey: ['chat', 'permission-grants'] });
     },
     onError: (cause) =>
       showToast({
@@ -68,6 +73,10 @@ export function ChatPermissionRequest({
   const planning = request.kind === 'plan';
   const grantScope =
     grant?.scope === 'project' ? i18nT('chat.this_project') : i18nT('chat.this_session');
+  const alwaysAllow = (scope: string, label: string) =>
+    request.kind === 'command'
+      ? i18nT('chat.permission_same_command', { value0: scope })
+      : i18nT('chat.is_always_allowed_in', { value0: scope, value1: label });
   const options: { label: string; choice: PermissionDecision }[] = [
     {
       label: planning ? i18nT('chat.approve_plan') : i18nT('chat.allow_this_time'),
@@ -75,11 +84,16 @@ export function ChatPermissionRequest({
     },
     ...(grant
       ? [
+          ...(grant.scope === 'project'
+            ? [
+                {
+                  label: alwaysAllow(i18nT('chat.this_session'), grant.label),
+                  choice: 'session' as const,
+                },
+              ]
+            : []),
           {
-            label: i18nT('chat.is_always_allowed_in', {
-              value0: grantScope,
-              value1: grant.label,
-            }),
+            label: alwaysAllow(grantScope, grant.label),
             choice: 'always' as const,
           },
           ...(grant.directoryLabel
@@ -110,8 +124,16 @@ export function ChatPermissionRequest({
     <Card asChild className={cn('p-4', floating && 'rounded-t-none')} variant="surface">
       <section
         aria-label={planning ? i18nT('chat.plan_review') : i18nT('chat.permission_approval')}
-        className="grid gap-2.5"
+        className="grid max-h-permission-grants min-w-0 gap-2.5 overflow-y-auto overscroll-contain"
         onKeyDown={(event) => {
+          if (
+            event.nativeEvent.isComposing ||
+            event.repeat ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey
+          )
+            return;
           const typing = event.target instanceof HTMLInputElement;
           if (event.key === 'Escape') {
             event.preventDefault();
@@ -131,7 +153,7 @@ export function ChatPermissionRequest({
 
           const index = targets.indexOf(event.target as HTMLElement);
           const next = targets[index + (event.key === 'ArrowDown' ? 1 : -1)];
-          if (index < 0 || !next) return;
+          if (!next) return;
           event.preventDefault();
           next.focus();
         }}
@@ -142,6 +164,7 @@ export function ChatPermissionRequest({
           </h3>
           {!planning && request.fields.length > 0 && (
             <IconButton
+              autoFocus={Boolean(request.reason)}
               aria-controls={`${request.id}-fields`}
               aria-expanded={detailed}
               aria-label={
@@ -159,6 +182,9 @@ export function ChatPermissionRequest({
             </IconButton>
           )}
         </div>
+        {request.reason && (
+          <p className="text-ui-callout wrap-anywhere text-ink-2">{visible(request.reason)}</p>
+        )}
         {planning && primary ? (
           <Card
             aria-label={i18nT('chat.plan_content')}
@@ -189,13 +215,13 @@ export function ChatPermissionRequest({
               ) : (
                 <>
                   <p
-                    className="line-clamp-8 font-mono text-ui-callout wrap-anywhere whitespace-pre-wrap text-ink"
+                    className="max-h-32 overflow-y-auto font-mono text-ui-callout wrap-anywhere whitespace-pre-wrap text-ink"
                     dir="auto"
                     title={primary.label}
                   >
                     {visible(primary.value)}
                   </p>
-                  {request.kind !== 'command' && secondary.length > 0 && (
+                  {secondary.length > 0 && (
                     <p className="line-clamp-3 text-ui-callout wrap-anywhere text-ink-2">
                       {secondary.map(({ value }) => visible(value)).join(' · ')}
                     </p>
@@ -208,7 +234,7 @@ export function ChatPermissionRequest({
         <div className="-mx-2 grid gap-0.5">
           {options.map(({ label, choice }, index) => (
             <button
-              autoFocus={index === 0}
+              autoFocus={!request.reason && index === 0}
               className={cn(
                 optionRow,
                 'text-ink outline-hidden enabled:hover:bg-hover focus-visible:bg-selected disabled:opacity-50',
@@ -239,7 +265,7 @@ export function ChatPermissionRequest({
             maxLength={2000}
             onChange={(event) => setNote(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && note.trim()) {
+              if (!event.nativeEvent.isComposing && event.key === 'Enter' && note.trim()) {
                 event.preventDefault();
                 decide('deny');
               }
