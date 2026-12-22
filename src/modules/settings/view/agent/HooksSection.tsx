@@ -8,6 +8,7 @@ import {
   EllipsisHorizontalIcon,
   ClockIcon,
   ChevronDownIcon,
+  FolderIcon,
   ShareIcon,
   BellIcon,
   CommandLineIcon,
@@ -180,21 +181,37 @@ function ProjectMenu({
   change: (projectId: string | undefined) => void;
   allowAll?: boolean;
 }) {
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { name } of projects.values()) {
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
   return (
-    <DropdownMenuContent align="start">
+    <DropdownMenuContent align="start" className="w-64">
       <DropdownMenuRadioGroup
         value={projectId ?? ''}
         onValueChange={(id) => change(id || undefined)}
       >
         {allowAll && (
-          <DropdownMenuRadioItem value="">{label('all_projects')}</DropdownMenuRadioItem>
+          <>
+            <DropdownMenuRadioItem value="">{label('all_projects')}</DropdownMenuRadioItem>
+            {projects.size > 0 && <DropdownMenuSeparator />}
+          </>
         )}
         {Array.from(projects.values(), (entry) => (
-          <DropdownMenuRadioItem key={entry.id} value={entry.id} textValue={entry.name}>
+          <DropdownMenuRadioItem
+            key={entry.id}
+            value={entry.id}
+            textValue={entry.name}
+            title={entry.path}
+            className="py-2"
+          >
+            <FolderIcon aria-hidden />
             <span className="grid min-w-0 gap-0.5">
               <span className="truncate">{entry.name}</span>
-              {entry.path && (
-                <span className="truncate text-ui-subhead text-ink-2">{entry.path}</span>
+              {duplicates.has(entry.name) && entry.path && (
+                <span className="break-all text-ui-subhead text-ink-2">{entry.path}</span>
               )}
             </span>
           </DropdownMenuRadioItem>
@@ -559,6 +576,14 @@ export function HooksSection() {
       rule.projectId && projects.get(rule.projectId)?.name,
     ].some((value) => value?.toLowerCase().includes(query));
   });
+  const groupByProject = scope === 'project' && !projectId;
+  const groups = new Map<string | undefined, HookRule[]>();
+  for (const rule of visible) {
+    const id = groupByProject ? rule.projectId : undefined;
+    const group = groups.get(id);
+    if (group) group.push(rule);
+    else groups.set(id, [rule]);
+  }
   const persist = (rules: HookRule[]) => update.mutate({ enabled: true, rules });
   const save = (rule: HookRule) =>
     persist(
@@ -566,10 +591,10 @@ export function HooksSection() {
         ? rules.map((item) => (item.id === rule.id ? rule : item))
         : [...rules, rule],
     );
-  const move = (index: number, delta: number) => {
+  const move = (group: HookRule[], index: number, delta: number) => {
     const reordered = [...rules];
-    const from = rules.indexOf(visible[index]!);
-    const to = rules.indexOf(visible[index + delta]!);
+    const from = rules.indexOf(group[index]!);
+    const to = rules.indexOf(group[index + delta]!);
     [reordered[from], reordered[to]] = [rules[to]!, rules[from]!];
     persist(reordered);
   };
@@ -707,146 +732,157 @@ export function HooksSection() {
         <>
           {visible.length ? (
             <>
-              <SettingsGroup
-                title={i18nT('settings.hook_count', { value0: visible.length })}
-                description={i18nT('settings.hooks_description')}
-              >
-                {visible.map((rule, index) => {
-                  const Icon = actionIcons[rule.action];
-                  const project = rule.projectId ? projects.get(rule.projectId) : undefined;
-                  const targets = rule.matcher
-                    .split('|')
-                    .map((target) => target.trim())
-                    .filter(Boolean)
-                    .join(', ');
-                  const summary = [
-                    label(rule.event),
-                    targets && i18nT('settings.hook_matches', { value0: targets }),
-                    rule.condition &&
-                      i18nT('settings.hook_input_pattern', { value0: rule.condition }),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  const location = [
-                    rule.projectId && !projectId && (project?.name ?? label('project_missing')),
-                    rule.directory,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  const edit = () => {
-                    update.reset();
-                    setEditing(rule);
-                  };
-                  return (
-                    <SettingRow
-                      key={rule.id}
-                      settingId={'hook-' + rule.id}
-                      leading={
-                        <span
-                          aria-hidden="true"
-                          className="grid size-8 shrink-0 place-items-center rounded-chip bg-surface text-ink-2 shadow-hairline"
-                        >
-                          <Icon className="size-4" />
-                        </span>
-                      }
-                      title={
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={edit}
-                          className="flex w-full min-w-0 items-center gap-2 rounded-control text-start focus-visible:shadow-focus"
-                        >
-                          <span className="truncate font-medium hover:underline" title={rule.name}>
-                            {rule.name}
-                          </span>
-                          <span className="shrink-0 text-ui-subhead text-ink-2">
-                            {label(rule.action)}
-                          </span>
-                        </button>
-                      }
-                      description={
-                        <>
+              {Array.from(groups, ([id, group]) => (
+                <SettingsGroup
+                  key={id ?? scope}
+                  title={
+                    id ? (
+                      <span className="break-all" title={projects.get(id)?.path}>
+                        {projects.get(id)?.name ?? label('project_missing')}
+                      </span>
+                    ) : (
+                      i18nT('settings.hook_count', { value0: group.length })
+                    )
+                  }
+                  description={id ? undefined : i18nT('settings.hooks_description')}
+                >
+                  {group.map((rule, index) => {
+                    const Icon = actionIcons[rule.action];
+                    const project = rule.projectId ? projects.get(rule.projectId) : undefined;
+                    const targets = rule.matcher
+                      .split('|')
+                      .map((target) => target.trim())
+                      .filter(Boolean)
+                      .join(', ');
+                    const summary = [
+                      label(rule.event),
+                      targets && i18nT('settings.hook_matches', { value0: targets }),
+                      rule.condition &&
+                        i18nT('settings.hook_input_pattern', { value0: rule.condition }),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    const edit = () => {
+                      update.reset();
+                      setEditing(rule);
+                    };
+                    return (
+                      <SettingRow
+                        key={rule.id}
+                        settingId={'hook-' + rule.id}
+                        leading={
                           <span
-                            className="block truncate text-ui-subhead"
-                            title={rule.event + ' · ' + summary}
+                            aria-hidden="true"
+                            className="grid size-8 shrink-0 place-items-center rounded-chip bg-surface text-ink-2 shadow-hairline"
                           >
-                            {summary}
+                            <Icon className="size-4" />
                           </span>
-                          {location && (
+                        }
+                        title={
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={edit}
+                            className="flex w-full min-w-0 items-center gap-2 rounded-control text-start focus-visible:shadow-focus"
+                          >
+                            <span
+                              className="truncate font-medium hover:underline"
+                              title={rule.name}
+                            >
+                              {rule.name}
+                            </span>
+                            <span className="shrink-0 text-ui-subhead text-ink-2">
+                              {label(rule.action)}
+                            </span>
+                          </button>
+                        }
+                        description={
+                          <>
                             <span
                               className="block truncate text-ui-subhead"
-                              title={project?.path ?? location}
+                              title={rule.event + ' · ' + summary}
                             >
-                              {location}
+                              {summary}
                             </span>
-                          )}
-                        </>
-                      }
-                    >
-                      <div className="flex items-center gap-2">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <IconButton
-                              disabled={busy}
-                              aria-label={i18nT('settings.hook_more', { value0: rule.name })}
-                              title={i18nT('settings.hook_more', { value0: rule.name })}
-                            >
-                              <EllipsisHorizontalIcon />
-                            </IconButton>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" onCloseAutoFocus={menu.onCloseAutoFocus}>
-                            <DropdownMenuItem onSelect={() => menu.defer(edit)}>
-                              <PencilSquareIcon />
-                              {label('edit')}
-                            </DropdownMenuItem>
-                            {visible.length > 1 && !query && (
-                              <>
-                                <DropdownMenuItem
-                                  disabled={index === 0}
-                                  onSelect={() => move(index, -1)}
-                                >
-                                  <ArrowUpIcon />
-                                  {label('up')}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  disabled={index === visible.length - 1}
-                                  onSelect={() => move(index, 1)}
-                                >
-                                  <ArrowDownIcon />
-                                  {label('down')}
-                                </DropdownMenuItem>
-                              </>
+                            {rule.directory && (
+                              <span
+                                className="block truncate text-ui-subhead"
+                                title={rule.directory}
+                              >
+                                {rule.directory}
+                              </span>
                             )}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onSelect={() => menu.defer(() => setRemoving(rule))}
+                          </>
+                        }
+                      >
+                        <div className="flex items-center gap-2">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <IconButton
+                                disabled={busy}
+                                aria-label={i18nT('settings.hook_more', { value0: rule.name })}
+                                title={i18nT('settings.hook_more', { value0: rule.name })}
+                              >
+                                <EllipsisHorizontalIcon />
+                              </IconButton>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              onCloseAutoFocus={menu.onCloseAutoFocus}
                             >
-                              <TrashIcon />
-                              {label('remove')}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                        <Switch
-                          label={rule.name}
-                          checked={rule.enabled}
-                          disabled={busy}
-                          onChange={(enabled) => {
-                            const next = { ...rule, enabled };
-                            if (
-                              enabled &&
-                              (rule.action === 'command' || (rule.projectId && !project))
-                            ) {
-                              update.reset();
-                              setEditing(next);
-                            } else save(next);
-                          }}
-                        />
-                      </div>
-                    </SettingRow>
-                  );
-                })}
-              </SettingsGroup>
+                              <DropdownMenuItem onSelect={() => menu.defer(edit)}>
+                                <PencilSquareIcon />
+                                {label('edit')}
+                              </DropdownMenuItem>
+                              {group.length > 1 && !query && (
+                                <>
+                                  <DropdownMenuItem
+                                    disabled={index === 0}
+                                    onSelect={() => move(group, index, -1)}
+                                  >
+                                    <ArrowUpIcon />
+                                    {label('up')}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    disabled={index === group.length - 1}
+                                    onSelect={() => move(group, index, 1)}
+                                  >
+                                    <ArrowDownIcon />
+                                    {label('down')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={() => menu.defer(() => setRemoving(rule))}
+                              >
+                                <TrashIcon />
+                                {label('remove')}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                          <Switch
+                            label={rule.name}
+                            checked={rule.enabled}
+                            disabled={busy}
+                            onChange={(enabled) => {
+                              const next = { ...rule, enabled };
+                              if (
+                                enabled &&
+                                (rule.action === 'command' || (rule.projectId && !project))
+                              ) {
+                                update.reset();
+                                setEditing(next);
+                              } else save(next);
+                            }}
+                          />
+                        </div>
+                      </SettingRow>
+                    );
+                  })}
+                </SettingsGroup>
+              ))}
               <div className="flex justify-end">{add}</div>
             </>
           ) : (
