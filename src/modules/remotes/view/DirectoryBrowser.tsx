@@ -73,6 +73,7 @@ export function DirectoryBrowser({
   const browseKey = [
     'remotes',
     'browse',
+    draft.remoteId,
     draft.host,
     draft.port ?? null,
     draft.keyPath ?? null,

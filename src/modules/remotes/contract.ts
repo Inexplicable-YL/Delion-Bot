@@ -29,10 +29,13 @@ export interface RemoteConnection {
   host: string;
   port: number | null;
   keyPath: string | null;
+  rememberPassword?: boolean;
+  passwordAvailable?: boolean;
   createdAt: string;
 }
 
 export interface RemoteDraft {
+  remoteId?: string;
   label?: string;
   host: string;
   port?: number | null;
@@ -88,6 +91,7 @@ export interface RemoteBrowseResult {
 const hostPattern = /^[A-Za-z0-9._@:[\]-]+$/;
 
 export const remoteDraftSchema = z.object({
+  remoteId: z.string().uuid().optional(),
   label: z.string().trim().max(80).optional(),
   host: z
     .string()
@@ -109,12 +113,33 @@ const remotePath = z.string().min(1).max(4096);
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
 const port = z.number().int().min(1).max(65535);
 
+export const remoteSaveSchema = remoteDraftSchema
+  .omit({ remoteId: true })
+  .extend({
+    id: remoteId.nullable().optional(),
+    rememberPassword: z.boolean().optional(),
+    password: z
+      .string()
+      .min(1)
+      .regex(/^[^\r\n\0]+$/)
+      .optional(),
+  })
+  .refine(
+    (input) =>
+      input.rememberPassword === undefined
+        ? input.password === undefined
+        : !input.keyPath && /^[^@]+@[^@]+$/.test(input.host),
+    'remotes.invalid_authentication',
+  );
+
+export type RemoteSave = z.infer<typeof remoteSaveSchema>;
+
 export const remotesContract = defineContract(
   'remotes',
   {
     list: { input: z.undefined(), output: z.custom<RemoteConnection[]>() },
     save: {
-      input: draft.extend({ id: remoteId.nullable().optional() }),
+      input: remoteSaveSchema,
       output: z.custom<RemoteConnection>(),
     },
     remove: { input: remoteId, output: z.void() },

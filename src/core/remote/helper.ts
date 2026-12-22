@@ -6,6 +6,7 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { join } from 'node:path';
 import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../protocol/remote';
+import { sshEnvironment } from './password';
 import { hostPorts } from '../ports';
 import {
   exec,
@@ -120,6 +121,7 @@ interface Tunnel {
 async function openTunnel(target: RemoteTarget, remotePort: number): Promise<Tunnel> {
   const localPort = await freePort();
   const tunnel = spawn(locateSsh(), tunnelArguments(target, localPort, remotePort), {
+    env: sshEnvironment(target.passwordId),
     windowsHide: true,
     stdio: ['ignore', 'ignore', 'pipe'],
   });

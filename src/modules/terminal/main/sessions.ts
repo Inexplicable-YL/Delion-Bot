@@ -5,12 +5,11 @@ import { lstatSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join, relative, isAbsolute, sep } from 'node:path';
 import { emit } from '../../../core/ports';
-import { locateSsh, shellQuote } from '../../../core/remote/transport';
-import { remoteById } from '../../remotes';
+import { sshEnvironment } from '../../../core/remote/password';
+import { locateSsh, shellQuote, sshBaseArguments } from '../../../core/remote/transport';
+import { remoteById, targetOf } from '../../remotes';
 import { projectLocation } from '../../workspace';
 import { terminalContract, type TerminalSession } from '../contract';
-
-const SSH_CONNECT_TIMEOUT_SECONDS = 10;
 
 function systemShell(): { file: string; args: string[]; title: string } {
   if (process.platform === 'win32') {
@@ -56,12 +55,10 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
   let title: string;
   if (location.kind === 'remote') {
     const connection = remoteById(location.remoteId);
+    const target = targetOf(connection);
     const sshArgs = [
       '-tt',
-      '-o',
-      `ConnectTimeout=${SSH_CONNECT_TIMEOUT_SECONDS}`,
-      ...(connection.port ? ['-p', String(connection.port)] : []),
-      ...(connection.keyPath ? ['-i', connection.keyPath] : []),
+      ...sshBaseArguments(target, true),
       connection.host,
       `cd ${shellQuote(location.path)} && exec bash -li`,
     ];
@@ -72,7 +69,7 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
       cols: 80,
       rows: 24,
       ...(process.platform === 'win32' ? { useConptyDll: true } : {}),
-      env: { ...process.env, TERM: 'xterm-256color' },
+      env: { ...sshEnvironment(target.passwordId), TERM: 'xterm-256color' },
     });
     title = connection.label;
   } else {

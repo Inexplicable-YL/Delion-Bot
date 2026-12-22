@@ -76,7 +76,13 @@ export function RemoteSection({
                 description={
                   <>
                     <span className="block truncate" title={target}>
-                      {target} · {connection.keyPath ?? i18nT('remotes.ssh_default')}
+                      {target} ·{' '}
+                      {connection.keyPath ??
+                        i18nT(
+                          connection.rememberPassword === undefined
+                            ? 'remotes.ssh_default'
+                            : 'remotes.auth_password',
+                        )}
                     </span>
                     {channel?.state === 'unavailable' && (
                       <span className="block wrap-anywhere text-danger" role="alert">

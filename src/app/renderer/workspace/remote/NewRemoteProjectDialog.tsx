@@ -50,6 +50,7 @@ type Mode =
   { kind: 'browse' } | { kind: 'form'; connection?: RemoteConnection; initial?: RemoteDraft };
 
 const draftOf = (connection: RemoteConnection): RemoteDraft => ({
+  ...(connection.rememberPassword !== undefined && { remoteId: connection.id }),
   label: connection.label,
   host: connection.host,
   port: connection.port,
@@ -148,7 +149,17 @@ function NewRemoteProjectPanel({
   const name = typedName ?? (target ? basename(target) || target : '');
 
   const prepare = useQuery({
-    queryKey: ['remotes', 'prepare', connection?.host, connection?.port, connection?.keyPath],
+    enabled: mode.kind === 'browse',
+    staleTime: 0,
+    queryKey: [
+      'remotes',
+      'prepare',
+      connection?.id,
+      connection?.rememberPassword,
+      connection?.host,
+      connection?.port,
+      connection?.keyPath,
+    ],
     queryFn: connection
       ? async () => {
           useRemoteState.getState().clearSetupLog();

@@ -77,3 +77,51 @@ it('连接名下没有已知项目时也刷新并清理工作区', async () => {
   expect(onProjectsRemoved).toHaveBeenCalledTimes(1);
   expect(onRemoved).toHaveBeenCalledWith('c1');
 });
+
+it('submits only the selected authentication fields when switching from a key to a password', async () => {
+  const save = vi.fn(async () => connection);
+  bridge.procedures.set('remotes:save', save);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConnectionForm
+          initial={{ host: 'tester@host', keyPath: 'identity' }}
+          onBack={() => {}}
+          onOpenProject={() => {}}
+          onSaved={() => {}}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  const options = container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+  const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  await act(async () => options[2]!.click());
+  expect(submit.disabled).toBe(true);
+  const field = container.querySelector<HTMLInputElement>('input[type="password"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      field,
+      ' secret ',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+  });
+  await act(async () => submit.click());
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      host: 'tester@host',
+      keyPath: null,
+      password: ' secret ',
+      rememberPassword: false,
+    }),
+  );
+  await act(async () => options[0]!.click());
+  await act(async () => submit.click());
+  expect(save).toHaveBeenLastCalledWith({
+    id: null,
+    host: 'tester@host',
+    port: null,
+    keyPath: null,
+    label: undefined,
+  });
+});

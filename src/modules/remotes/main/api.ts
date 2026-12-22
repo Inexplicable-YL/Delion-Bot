@@ -1,5 +1,5 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { hostPorts } from '../../../core/ports';
 import type {
   RemoteBrowseResult,
@@ -8,10 +8,17 @@ import type {
   RemotePrepare,
   RemoteProbe,
   RemoteSetupProgress,
+  RemoteSave,
   SshConfigHost,
 } from '../contract';
-import { remoteDraftSchema, withinRemotePath } from '../contract';
-import { prepareHelper } from '../../../core/remote/helper';
+import { remoteDraftSchema, remoteSaveSchema, withinRemotePath } from '../contract';
+import {
+  readPassword,
+  storePassword,
+  forgetPassword,
+  hasSessionPassword,
+} from '../../../core/remote/password';
+import { closeHelper, prepareHelper } from '../../../core/remote/helper';
 import { locateRemote, makeRemoteDirectory } from '../../../core/remote/operations';
 import { sshConfigHosts } from './ssh-config';
 import { probeRemote, type RemoteTarget } from '../../../core/remote/transport';
@@ -22,10 +29,17 @@ interface RemoteRow {
   host: string;
   port: number | null;
   key_path: string | null;
+  remember_password: number | null;
   created_at: string;
 }
 
 let removeRemoteProject: ((projectId: string) => Promise<void> | void) | null = null;
+
+function passwordId(id: string, host: string, port: number | null): string {
+  return createHash('sha256')
+    .update(JSON.stringify([id, host, port]))
+    .digest('hex');
+}
 
 const fromRow = (row: RemoteRow): RemoteConnection => ({
   id: row.id,
@@ -33,6 +47,11 @@ const fromRow = (row: RemoteRow): RemoteConnection => ({
   host: row.host,
   port: row.port,
   keyPath: row.key_path,
+  ...(row.remember_password != null && {
+    rememberPassword: Boolean(row.remember_password),
+    passwordAvailable:
+      Boolean(row.remember_password) || hasSessionPassword(passwordId(row.id, row.host, row.port)),
+  }),
   createdAt: row.created_at,
 });
 
@@ -51,34 +70,52 @@ export function remoteById(id: string): RemoteConnection {
   return fromRow(row);
 }
 
-export function targetOf(draft: RemoteDraft): RemoteTarget {
-  return { host: draft.host, port: draft.port ?? null, keyPath: draft.keyPath ?? null };
+export function targetOf(draft: RemoteDraft | RemoteConnection): RemoteTarget {
+  const connection = 'remoteId' in draft && draft.remoteId ? remoteById(draft.remoteId) : draft;
+  const { host, port = null, keyPath = null } = connection;
+  if ('id' in connection && connection.rememberPassword !== undefined) {
+    return { host, port, passwordId: passwordId(connection.id, host, port) };
+  }
+  return { host, port, keyPath };
 }
 
-export function saveRemote(draft: RemoteDraft & { id?: string | null }): RemoteConnection {
-  const parsed = remoteDraftSchema.parse(draft);
-  const label = parsed.label?.trim() || parsed.host;
+export function saveRemote(draft: RemoteSave): RemoteConnection {
+  const parsed = remoteSaveSchema.parse(draft);
+  const { host, port = null, rememberPassword } = parsed;
+  const previous = parsed.id ? remoteById(parsed.id) : null;
+  const oldTarget = previous && targetOf(previous);
+  const id = previous?.id ?? randomUUID();
+  const nextPasswordId = rememberPassword === undefined ? null : passwordId(id, host, port);
   const database = hostPorts().database();
-  if (draft.id) {
-    remoteById(draft.id);
+  database.transaction(() => {
     database
-      .prepare('UPDATE remotes SET label=?, host=?, port=?, key_path=? WHERE id=?')
-      .run(label, parsed.host, parsed.port ?? null, parsed.keyPath ?? null, draft.id);
-    return remoteById(draft.id);
-  }
-  const id = randomUUID();
-  database
-    .prepare(
-      'INSERT INTO remotes (id, label, host, port, key_path, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-    .run(
-      id,
-      label,
-      parsed.host,
-      parsed.port ?? null,
-      parsed.keyPath ?? null,
-      new Date().toISOString(),
-    );
+      .prepare(
+        `INSERT INTO remotes (id, label, host, port, key_path, remember_password, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET label=excluded.label, host=excluded.host, port=excluded.port,
+      key_path=excluded.key_path, remember_password=excluded.remember_password`,
+      )
+      .run(
+        id,
+        parsed.label || host,
+        host,
+        port,
+        parsed.keyPath || null,
+        rememberPassword === undefined ? null : Number(rememberPassword),
+        new Date().toISOString(),
+      );
+    if (nextPasswordId && rememberPassword !== undefined) {
+      const password =
+        parsed.password ??
+        (oldTarget?.passwordId === nextPasswordId ? readPassword(nextPasswordId) : null);
+      if (!password) throw new Error(i18nT('remotes.password_required'));
+      storePassword(nextPasswordId, password, rememberPassword);
+    }
+    if (oldTarget?.passwordId && oldTarget.passwordId !== nextPasswordId)
+      forgetPassword(oldTarget.passwordId);
+  })();
+  if (oldTarget?.passwordId && (parsed.password || oldTarget.passwordId !== nextPasswordId))
+    closeHelper(oldTarget);
   return remoteById(id);
 }
 
@@ -89,12 +126,16 @@ export function registerRemoteProjectCleanup(
 }
 
 export async function removeRemote(id: string): Promise<void> {
-  remoteById(id);
+  const target = targetOf(remoteById(id));
   const projects = hostPorts()
     .database()
     .prepare(`SELECT id FROM workspace_entries WHERE remote_id=? AND kind='project'`)
     .all(id) as { id: string }[];
   if (removeRemoteProject) for (const project of projects) await removeRemoteProject(project.id);
+  if (target.passwordId) {
+    closeHelper(target);
+    forgetPassword(target.passwordId);
+  }
   hostPorts().database().prepare('DELETE FROM remotes WHERE id=?').run(id);
 }
 
