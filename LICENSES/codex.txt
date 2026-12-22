@@ -1,13 +1,6 @@
 OpenAI Codex
 Copyright 2025 OpenAI
 
-src/core/agent/goal/goal-prompt.ts adapts the goal continuation prompt for Nisyro's round budget and available tools.
-https://github.com/openai/codex/blob/640a5d9e2442628656617620ff45059c2c2aacc2/codex-rs/ext/goal/templates/goals/continuation.md
-
-src/core/agent/prompt/review-prompt.ts adapts the review request prompts and review guidelines for Nisyro's /review command.
-https://github.com/openai/codex/blob/6837a0f91427b6e31a8b360befacdab0552bbc36/codex-rs/prompts/src/review_request.rs
-https://github.com/openai/codex/blob/6837a0f91427b6e31a8b360befacdab0552bbc36/codex-rs/prompts/templates/review/rubric.md
-
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
