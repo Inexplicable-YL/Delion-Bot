@@ -172,12 +172,12 @@ function ToolMatcher({ matcher, change }: { matcher: string; change: (matcher: s
 
 function ProjectMenu({
   projects,
-  projectId,
+  value,
   change,
   allowAll = false,
 }: {
   projects: ReadonlyMap<string, WorkspaceEntry>;
-  projectId?: string;
+  value?: string;
   change: (projectId: string | undefined) => void;
   allowAll?: boolean;
 }) {
@@ -189,10 +189,7 @@ function ProjectMenu({
   }
   return (
     <DropdownMenuContent align="start" className="w-64">
-      <DropdownMenuRadioGroup
-        value={projectId ?? ''}
-        onValueChange={(id) => change(id || undefined)}
-      >
+      <DropdownMenuRadioGroup value={value} onValueChange={(id) => change(id || undefined)}>
         {allowAll && (
           <>
             <DropdownMenuRadioItem value="">{label('all_projects')}</DropdownMenuRadioItem>
@@ -471,7 +468,7 @@ function HookEditor({
                   </DropdownMenuTrigger>
                   <ProjectMenu
                     projects={projects}
-                    projectId={draft.projectId}
+                    value={draft.projectId}
                     change={(projectId) => patch({ scope, projectId })}
                   />
                 </DropdownMenu>
@@ -654,7 +651,7 @@ export function HooksSection() {
                 project: (
                   <ProjectMenu
                     projects={projects}
-                    projectId={projectId}
+                    value={scope === 'project' ? (projectId ?? '') : undefined}
                     allowAll
                     change={(id) => {
                       setScope('project');
