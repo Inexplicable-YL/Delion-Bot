@@ -174,10 +174,10 @@ describe('sessions mirror store', () => {
   it('会话条数变化的推送触发该池列表重读，侧栏标题与排序才跟得上', async () => {
     vi.useFakeTimers();
     invoke.mockResolvedValue([summary('s1')]);
-    useSessions.setState({ lists: {}, chats: {} });
+    useSessions.setState({ lists: {}, chats: { s1: chat('s1', 0) } });
 
     pushUpdate('s1', chat('s1', 1));
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(0);
     expect(invoke).toHaveBeenCalledWith('chat:listSessions', { projectId: null });
     expect(useSessions.getState().lists.general?.map((item) => item.id)).toEqual(['s1']);
 

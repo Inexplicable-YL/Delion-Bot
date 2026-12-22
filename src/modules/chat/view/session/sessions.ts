@@ -91,7 +91,11 @@ export const useSessions = create<SessionsState>((set, get) => {
     putChat: (sessionId, chat) => {
       const previous = get().chats[sessionId];
       set((state) => ({ chats: { ...state.chats, [sessionId]: chat } }));
-      if ((previous?.messages.length ?? 0) !== chat.messages.length)
+      if (previous?.messages.length === 0 && chat.messages[0]?.role === 'user')
+        void get()
+          .refresh(chat.projectId)
+          .catch(() => {});
+      else if ((previous?.messages.length ?? 0) !== chat.messages.length)
         scheduleListRefresh(chat.projectId);
     },
     recoverStream: async (sessionId) => {

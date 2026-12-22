@@ -99,6 +99,7 @@ vi.mock('../../../../src/core/agent/pi', () => ({
       },
       sessionManager: {
         getBranch,
+        getLeafEntry: () => getBranch().at(-1),
         appendMessage: (message: AgentMessage) => {
           state.messages.push(message);
         },
@@ -126,7 +127,9 @@ vi.mock('../../../../src/core/agent/pi', () => ({
       getSteeringMessages: () => [],
       prompt: async (text: string) => {
         state.prompts.push(text);
-        state.messages.push({ role: 'user', content: text, timestamp: Date.now() });
+        const message = { role: 'user' as const, content: text, timestamp: Date.now() };
+        for (const listener of state.listeners) listener({ type: 'message_end', message });
+        state.messages.push(message);
         await state.onPrompt?.();
       },
     };
@@ -933,6 +936,18 @@ describe('会话归属与 cwd', () => {
 describe('会话命令', () => {
   const titleOf = (id: string) =>
     (state.db!.prepare('SELECT title FROM sessions WHERE id=?').get(id) as { title: string }).title;
+
+  it('首条消息写入后，模型回复和标题生成前就能列出新会话', async () => {
+    state.configured = true;
+    const id = (await newSession(null)).sessionId!;
+    let listed: string[] = [];
+    state.onPrompt = async () => {
+      await Promise.resolve();
+      listed = listSessions(null, '').map((session) => session.id);
+    };
+    await askSession(id, { text: 'hello', attachments: [], context: [], comments: [] });
+    expect(listed).toContain(id);
+  });
 
   it('仅用首条正文和当前会话模型的最低思考档位生成标题', async () => {
     state.configured = true;

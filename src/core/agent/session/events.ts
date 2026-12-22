@@ -97,6 +97,13 @@ export function onSessionEvent(id: string, entry: Live, event: AgentSessionEvent
       break;
     }
     case 'message_end':
+      if (event.message.role === 'user') {
+        queueMicrotask(() => {
+          touch(id, entry);
+          publish(id);
+        });
+        break;
+      }
       if (event.message.role === 'assistant') {
         if (entry.run) {
           entry.run.lastAssistant = event.message;
