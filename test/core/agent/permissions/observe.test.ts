@@ -14,8 +14,8 @@ let host: string;
 let outside: string;
 let policy: SessionPolicy;
 beforeEach(() => {
-  host = mkdtempSync(join(realpathSync.native(tmpdir()), 'permission-capabilities-'));
-  outside = mkdtempSync(join(realpathSync.native(tmpdir()), 'permission-external-'));
+  host = mkdtempSync(join(realpathSync(tmpdir()), 'permission-capabilities-'));
+  outside = mkdtempSync(join(realpathSync(tmpdir()), 'permission-external-'));
   policy = {
     cwd: host,
     directories: [{ host }],

@@ -75,7 +75,7 @@ function covers(parent: string, child: string): boolean {
 
 function resolvedPath(path: string): string {
   try {
-    return realpathSync.native(path);
+    return realpathSync(path);
   } catch {
     return resolve(path);
   }
@@ -87,7 +87,7 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
   const remote = owner.project_id ? projects.remoteOf(owner.project_id) : null;
   if (remote) return [{ host: remote.path, remote: remote.target }];
   mkdirSync(paths.storage(), { recursive: true });
-  const storage = realpathSync.native(paths.storage());
+  const storage = realpathSync(paths.storage());
   const application = resolvedPath(paths.applicationCode?.() ?? paths.bundled('scopedfs'));
   const blocked = [
     application,
@@ -101,7 +101,7 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
   ].map(resolvedPath);
   if (owner.project_id) {
     const path = sessionCwd(owner.project_id, null);
-    const host = realpathSync.native(path).replaceAll('\\', '/');
+    const host = realpathSync(path).replaceAll('\\', '/');
     if (blocked.some((path) => covers(path, host) || covers(host, path))) return [];
     return [{ host, ...(host !== path && { alias: path }) }];
   }
@@ -109,7 +109,7 @@ export function scopedDirectories(meta: SessionRow): ScopedDirectory[] {
     { path: chatSessionDirectory(owner.id), directory: 'chat-sessions' },
     { path: chatShareDirectory(owner.id), directory: 'chat-share' },
   ].map(({ path, directory }) => {
-    const host = realpathSync.native(path).replaceAll('\\', '/');
+    const host = realpathSync(path).replaceAll('\\', '/');
     if (
       relative(host, join(storage, directory, owner.id)) !== '' ||
       !statSync(host).isDirectory() ||

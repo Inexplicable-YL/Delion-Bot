@@ -8,7 +8,11 @@ import {
   isSensitiveGitFile,
   isSystemSensitivePath,
 } from './shell/file-risk';
-import { resolveOperationIdentities, unfoldedAbsolutePath } from './shell/path-identity';
+import {
+  resolveCanonicalPath,
+  resolveOperationIdentities,
+  unfoldedAbsolutePath,
+} from './shell/path-identity';
 import type { PathCapabilityIntent } from './shell/path-intents';
 import type { SessionPolicy } from '../sandbox/mode';
 
@@ -231,7 +235,19 @@ export function pathCapability(
       )
     : [absolute];
   if (!candidates?.length) return unknown;
+  const shortRoot = /~\d+(?:\.[^\\/]*)?(?:[\\/]|$)/;
   const roots = policy.directories.flatMap(({ host, alias }) => (alias ? [host, alias] : [host]));
+  const writableRoots = [...policy.writableRoots];
+  if (windows && local) {
+    for (const { host } of policy.directories) {
+      if (!shortRoot.test(host)) continue;
+      const expanded = resolveCanonicalPath(host);
+      if (!expanded || expanded === host) continue;
+      roots.push(expanded);
+      if (policy.writableRoots.some((root) => api.relative(root, host) === ''))
+        writableRoots.push(expanded);
+    }
+  }
   const capability: Capability = { absolute, writable: true, escapes: false, root: false };
   const regulated = policy.protectedRoots ?? [];
   for (const location of candidates) {
@@ -244,7 +260,7 @@ export function pathCapability(
     if (location === api.parse(location).root || roots.some((root) => inside(api, location, root)))
       capability.root = true;
     if (!writes) continue;
-    const writable = policy.writableRoots.some((root) => inside(api, root, location));
+    const writable = writableRoots.some((root) => inside(api, root, location));
     if (!writable) {
       capability.writable = false;
       capability.risk ??= 'outside';
