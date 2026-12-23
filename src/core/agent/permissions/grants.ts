@@ -19,7 +19,12 @@ function projectGrantStore(projectId: string): Map<string, string> {
     .get(projectGrantsKey(projectId)) as { value: string } | undefined;
   if (!stored) return new Map();
   try {
-    return new Map(Object.entries(JSON.parse(stored.value) as Record<string, string>));
+    const value: unknown = JSON.parse(stored.value);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return new Map();
+    const entries = new Map<string, string>();
+    for (const [key, label] of Object.entries(value))
+      if (key && typeof label === 'string' && label) entries.set(key, label);
+    return entries;
   } catch {
     return new Map();
   }
@@ -39,11 +44,12 @@ export function hasGrant(session: Pick<SessionRow, 'id' | 'project_id'>, grant: 
   const temporary = sessionGrants.get(session.id);
   if (temporary && grantCoversRequest(temporary, grant)) return true;
   return Boolean(
-    session.project_id && grantCoversRequest(projectGrantStore(session.project_id), grant),
+    session.project_id &&
+    grantCoversRequest(projectGrantStore(session.project_id), grant, temporary),
   );
 }
 
-export function savedGrants({ scope, id }: GrantTarget): Map<string, string> {
+function savedGrants({ scope, id }: GrantTarget): Map<string, string> {
   if (scope === 'session') return sessionGrants.get(id) ?? new Map();
   return projectGrantStore(id);
 }
@@ -99,12 +105,17 @@ export function revokePermissionGrant(input: {
   return true;
 }
 
-export function grantCoversRequest(saved: ReadonlyMap<string, string>, grant: ApprovalGrant) {
+export function grantCoversRequest(
+  saved: ReadonlyMap<string, string>,
+  grant: ApprovalGrant,
+  temporary?: ReadonlyMap<string, string>,
+) {
+  const covers = (key: string) => saved.has(key) || temporary?.has(key) === true;
   return (
-    (grant.keys.length > 0 && grant.keys.every((key) => saved.has(key))) ||
+    (grant.keys.length > 0 && grant.keys.every(covers)) ||
     (grant.componentKeys !== undefined &&
       grant.componentKeys.length > 0 &&
-      grant.componentKeys.every((key) => saved.has(key))) ||
-    (grant.directory !== undefined && saved.has(grant.directory.key))
+      grant.componentKeys.every(covers)) ||
+    (grant.directory !== undefined && covers(grant.directory.key))
   );
 }

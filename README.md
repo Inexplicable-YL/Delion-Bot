@@ -210,7 +210,7 @@ Restricted modes limit writes but do not isolate all reads or network access. Pr
 
 ## Build from source
 
-Use Node.js [24.22.1](.node-version), [pnpm 12.3.4](package.json), and Go 1.25.2 or later. On Windows, install Git for Windows for the agent’s Bash commands.
+Use Node.js [24.22.1](.node-version), [pnpm 12.10.0](package.json), and Go 1.25.2 or later. On Windows, install Git for Windows for the agent’s Bash commands.
 
 ```sh
 git clone https://github.com/Inexplicable-YL/nisyro.git

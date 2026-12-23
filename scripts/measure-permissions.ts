@@ -3,8 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const reference = resolve(
-  process.argv.slice(2).find((arg) => arg !== '--files') ??
-    '../minimax-code/packages/agent-modules/permission/src',
+  process.argv.slice(2).find((arg) => arg !== '--files') ?? '../minimax-code',
 );
 
 function productionFiles(directory: string) {
@@ -126,14 +125,22 @@ const local = {
     'src/core/capabilities/run-code-scripts.ts',
   ]),
 };
-const baseline = productionFiles(reference);
-const referenceLines = total(baseline);
+const core = productionFiles(join(reference, 'packages/agent-modules/permission/src'));
+const runtime = productionFiles(
+  join(reference, 'packages/local-runtime-v2/src/service/permission'),
+);
+if (!core.length || !runtime.length) throw new Error('Both permission source trees are required');
+const referenceCore = total(core);
+const referenceRuntime = total(runtime);
 const lines = Object.values(local).reduce((sum, value) => sum + value, 0);
 console.log({
   local,
-  lines,
   reference,
-  referenceFiles: baseline.length,
-  referenceLines,
-  difference: lines - referenceLines,
+  referenceFiles: { core: core.length, runtime: runtime.length },
+  referenceCore,
+  referenceRuntime,
+  coreDifference: local.policy - referenceCore,
+  lines,
+  referenceLines: referenceCore + referenceRuntime,
+  difference: lines - referenceCore - referenceRuntime,
 });

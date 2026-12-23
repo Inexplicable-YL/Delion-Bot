@@ -13,7 +13,20 @@ for (const binary of ['scopedfs', 'ssh-askpass']) {
   const name = process.platform === 'win32' ? `${binary}.exe` : binary;
   const result = spawnSync(go, ['build', '-trimpath', '-o', join(output, name), '.'], {
     cwd: join(root, 'helper', binary),
-    env: { ...process.env, CGO_ENABLED: '0' },
+    env: {
+      PATH: process.env.PATH,
+      PATHEXT: process.env.PATHEXT,
+      HOME: process.env.HOME,
+      USERPROFILE: process.env.USERPROFILE,
+      LOCALAPPDATA: process.env.LOCALAPPDATA,
+      SystemRoot: process.env.SystemRoot,
+      TEMP: process.env.TEMP,
+      TMP: process.env.TMP,
+      GOENV: 'off',
+      GOTOOLCHAIN: 'local',
+      GOPROXY: 'off',
+      CGO_ENABLED: '0',
+    },
     stdio: 'inherit',
     windowsHide: true,
   });

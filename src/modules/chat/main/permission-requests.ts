@@ -3,8 +3,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   grantTarget,
   hasGrant,
-  grantCoversRequest,
-  savedGrants,
   saveGrant,
   type GrantTarget,
 } from '../../../core/agent/permissions/grants';
@@ -48,14 +46,14 @@ export function decidePermissionRequest(input: { sessionId: string; id: string }
   if (!entry || entry.sessionId !== input.sessionId) return false;
   const result = entry.decide(input);
   if (!result || result === 'settled') return Boolean(result);
-  const grants = savedGrants(result);
   for (const other of pending.values()) {
     if (!other.grant) continue;
     const sameScope =
       result.scope === 'session'
         ? other.sessionId === result.id
         : other.grant.target.scope === 'project' && other.grant.target.id === result.id;
-    if (sameScope && grantCoversRequest(grants, other.grant)) other.decide({ decision: 'grant' });
+    if (sameScope && hasGrant(row(other.sessionId), other.grant))
+      other.decide({ decision: 'grant' });
   }
   return true;
 }

@@ -5,8 +5,14 @@ import { commandSegments, literalPipelines, type Shell } from '../sandbox/comman
 import type { SessionPolicy, SandboxMode } from '../sandbox/mode';
 import { vcsReadCommands } from '../sandbox/read-vcs';
 import { taskDefinition } from './task-definition';
-import { deletesRoot, outsideWrite } from './boundary';
-import { pathRisk, sensitivePath } from './paths';
+import {
+  deletesRoot,
+  inspectFromDirectory,
+  windowsRedirections,
+  certainOutside,
+  commandEffects,
+} from './boundary';
+import { pathRisk, sensitivePath, pathCapability } from './paths';
 import { parseScriptPlainCommands } from './shell/bash-ast';
 import {
   dynamicShellSyntax,
@@ -34,9 +40,11 @@ import { tokenizeSimplePowerShell } from './shell/safe-command';
 import { detectSlowCommand } from './shell/slow-command-scan';
 import { inlineEffect } from './shell/inline';
 import { nativeEffects } from './shell/native-effects';
-import { powerShellReadOnlyOperands } from './shell/powershell-read-only';
+import { pipelineEffects } from './operands/powershell';
+import { combine, effects } from './operands/effects';
 import { repositoryEffect } from './shell/repository';
 import { commandNetworkRisk } from './network';
+import { serviceEffects } from './operands/service';
 import { sensitiveValue } from './credentials';
 import type { ReviewAction } from './review';
 
@@ -95,6 +103,7 @@ function commandGrant(
   )
     return;
   if (
+    !(fingerprint && /^(?:node|nodejs|python|python3|tsx|ts-node)$/i.test(program)) &&
     !/^(?:pnpm|npm|yarn|bun|cargo|go|make|cmake|dotnet|gradle|mvn|pytest|ruff|uv|tsc|vitest|eslint|prettier|git|mkdir|touch|copy|cp|echo|ls|cat|type|dir|rg|grep|head|tail|wc)$/i.test(
       program,
     )
@@ -170,23 +179,28 @@ function inspectCommand(
   const plan = policy.mode === 'plan';
   const full = policy.mode === 'full';
   const plain = plainCommands(command, shell);
+  const pipeline = shell === 'powershell' ? pipelineEffects(command) : undefined;
   if (!escalation && !sensitiveValue(command)) {
     const reads =
       !background && plain && vcsReadCommands(command, shell === 'bash' ? 'bash' : 'cmd', root);
     if (reads && reads.every(({ program, args }) => program === 'git' && !args.some(sensitivePath)))
       return { decision: 'allow', reads };
-    const operands = shell === 'powershell' && powerShellReadOnlyOperands(command);
-    if (operands && operands.every((path) => !pathRisk({ path, action: 'read' }, policy)))
+    if (pipeline?.inspected && pipeline.paths.every((intent) => !pathRisk(intent, policy)))
       return { decision: 'allow' };
     if (plain?.length && plain.every((tokens) => verifiedRead(tokens, shell, policy)))
       return { decision: 'allow' };
   }
 
+  if (!escalation && !background && inspectFromDirectory(command, shell, policy))
+    return { decision: 'allow' };
   const surface = shell === 'bash' ? stripDataHeredocBodies(command) : command;
   const segments = new Set([surface, ...splitCommand(surface)]);
   let reason: string | undefined;
   let uncertain = false;
   let mutation = false;
+  const analysis = effects();
+  if (pipeline) combine(analysis, pipeline);
+  if (shell !== 'bash') combine(analysis, windowsRedirections(surface, shell));
   const nativePaths: PathCapabilityIntent[] = [];
   for (const part of segments) {
     const candidates = new Set(unwrapCommandWrappers(part));
@@ -210,14 +224,27 @@ function inspectCommand(
             ?.split(/[\\/]/)
             .at(-1)
             ?.replace(/\.exe$/i, '') ?? '';
+        const service = serviceEffects(executable, args);
+        const parsed = commandEffects(executable, args, shell);
+        if (service) {
+          combine(analysis, service);
+          if (service.consequences.has('write')) reason ??= t('core.permission_scope');
+        }
+        if (parsed) combine(analysis, parsed);
         const native =
           shell === 'bash' ? undefined : nativeEffects(candidate, shell, executable, args);
-        if (destructive.test(executable) || native?.effect === 'delete') {
+        if (
+          destructive.test(executable) ||
+          native?.effect === 'delete' ||
+          parsed?.consequences.has('delete')
+        ) {
           if (
-            (
-              native?.paths.filter(({ action }) => action === 'delete').map(({ path }) => path) ??
-              args
-            ).some((target) => deletesRoot(target, policy, shell))
+            [...(native?.paths ?? []), ...(parsed?.paths ?? [])].some(
+              ({ action, path }) => action === 'delete' && deletesRoot(path, policy),
+            ) ||
+            (destructive.test(executable) &&
+              !native &&
+              args.some((target) => deletesRoot(target, policy)))
           )
             return {
               decision: 'deny',
@@ -229,7 +256,7 @@ function inspectCommand(
         }
         if (full) continue;
         if (native) {
-          nativePaths.push(...native.paths);
+          if (!parsed) nativePaths.push(...native.paths);
           mutation = true;
           if (native.effect === 'privilege' || native.effect === 'system')
             reason ??= t('core.permission_execution');
@@ -258,7 +285,7 @@ function inspectCommand(
           if (network === 'upload' || network === 'remote') mutation = true;
         }
         const effect = repositoryEffect(executable, args);
-        if (effect && effect !== 'inspect') {
+        if (effect && effect !== 'inspect' && !service?.inspected) {
           if (effect !== 'network') mutation = true;
           if (effect !== 'script' && effect !== 'write') uncertain = true;
           if (effect === 'credential') reason = t('core.permission_data');
@@ -294,22 +321,45 @@ function inspectCommand(
     }
   }
   if (full) return { decision: 'allow' };
+  for (const effect of analysis.consequences) {
+    if (effect !== 'write') uncertain = true;
+    if (effect !== 'private' && effect !== 'opaque' && effect !== 'remote') mutation = true;
+    if (effect === 'private') reason = t('core.permission_data');
+    if (effect === 'publish' || effect === 'remote') reason ??= t('core.permission_effect');
+    if (effect === 'execute' || effect === 'access') reason ??= t('core.permission_execution');
+    if (effect === 'delete') reason ??= t('core.permission_delete');
+    if (effect === 'opaque') reason ??= t('core.permission_scope');
+  }
   let outside: string | undefined;
-  const changesDirectory = commandChangesDirectory(command);
+  const changesDirectory =
+    commandChangesDirectory(command) ||
+    (shell !== 'bash' &&
+      /(?:^|[;&|]\s*)(?:chdir|cd|sl|set-location|push-location|pop-location)\s/i.test(command));
   for (const intent of [
     ...nativePaths,
-    ...extractBashPathIntents(surface, shell !== 'bash', { retainDynamicTargets: true }),
+    ...analysis.paths,
+    ...(shell === 'bash'
+      ? extractBashPathIntents(surface, false, { retainDynamicTargets: true })
+      : []),
   ]) {
-    const risk = pathRisk(intent, policy);
+    const capability = pathCapability(intent, policy);
+    const { risk } = capability;
     if (intent.action === 'delete' || intent.action === 'write') {
       mutation = true;
       if (intent.action === 'delete') reason ??= t('core.permission_delete');
       if (risk === 'outside') {
         reason ??= t('core.permission_outside');
-        if (!changesDirectory && segments.size === 1)
-          outside ??= outsideWrite(policy, shell, intent);
+        if (
+          intent.action === 'write' &&
+          capability.escapes &&
+          !changesDirectory &&
+          splitCommand(surface).length <= 1 &&
+          certainOutside(policy, shell, intent.path)
+        )
+          outside ??= capability.absolute;
       }
     }
+    if (risk === 'ambiguous') reason ??= t('core.permission_scope');
     if (risk === 'sensitive') reason = t('core.permission_data');
     if (risk || intent.action === 'execute') uncertain = true;
   }
@@ -326,6 +376,12 @@ function inspectCommand(
   const words = plain?.length === 1 && !changesDirectory ? plain[0] : undefined;
   const definition = !insideTask && words ? taskDefinition(policy, words) : undefined;
   if (definition && definition !== 'unresolved') {
+    if (definition.affectedFile)
+      return {
+        decision: 'ask',
+        reason: t('core.permission_script_effect'),
+        projectScript: definition.affectedFile,
+      };
     for (const script of definition.scripts) {
       const checked = inspectCommand(
         policy,

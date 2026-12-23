@@ -9,6 +9,7 @@ import { sessionShell, type SessionRow } from '../session/store';
 import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks/tasks';
 import { clampTimeout } from '../tools/timeout';
 import { sandboxFailure, sandboxAdvice } from './diagnostics';
+import { externalProtectedPaths } from '../permissions/roots';
 import { commandPermission } from '../permissions/command';
 import { authorize } from '../permissions/review';
 import { deniedMessage } from '../permissions/approve-tool';
@@ -295,13 +296,16 @@ export function sandboxCommandTool(
             : 'cmd';
       const executionShell =
         shell === 'sh' && !remote && process.platform !== 'win32' ? 'sh' : interpreter;
-      const permission = commandPermission(policy, {
-        command,
-        shell: executionShell,
-        background,
-        readOnly: taskParent?.readOnly === true,
-        escalation: wider,
-      });
+      const permission = commandPermission(
+        remote ? policy : { ...policy, protectedRoots: externalProtectedPaths(true) },
+        {
+          command,
+          shell: executionShell,
+          background,
+          readOnly: taskParent?.readOnly === true,
+          escalation: wider,
+        },
+      );
       if (permission.decision === 'outside')
         return commandResult(
           {
