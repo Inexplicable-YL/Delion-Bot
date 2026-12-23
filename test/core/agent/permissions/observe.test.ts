@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -15,8 +15,8 @@ let host: string;
 let outside: string;
 let policy: SessionPolicy;
 beforeEach(() => {
-  host = mkdtempSync(join(tmpdir(), 'permission-capabilities-'));
-  outside = mkdtempSync(join(tmpdir(), 'permission-external-'));
+  host = mkdtempSync(join(realpathSync(tmpdir()), 'permission-capabilities-'));
+  outside = mkdtempSync(join(realpathSync(tmpdir()), 'permission-external-'));
   policy = {
     cwd: host,
     directories: [{ host }],
