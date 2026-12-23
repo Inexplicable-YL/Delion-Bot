@@ -66,6 +66,7 @@ export function HookConfigDialog(
   const { scope, projectId = null, close, settings, scopeLabel, projects } = props;
   const hasFile = scope === 'global' || (scope === 'project' && !!projectId);
   const [page, setPage] = useState<Page>('rules');
+  const [dialogBoundary, setDialogBoundary] = useState<HTMLDivElement | null>(null);
   const client = useQueryClient();
   const queryKey = ['settings', 'hook-config', projectId];
   const config = useQuery({
@@ -149,15 +150,15 @@ export function HookConfigDialog(
         if (!open && !busy) close();
       }}
     >
-      <DialogContent size="lg" className="flex min-h-0 flex-col">
+      <DialogContent ref={setDialogBoundary} size="lg" className="flex min-h-80 flex-col">
         <DialogHeader>
           <DialogTitle className="min-w-0 truncate" title={transferring ? undefined : scopeLabel}>
             {title}
-            {!transferring && ' · ' + scopeLabel}
+            {!transferring && (projectId || !fileEditor) && ' · ' + scopeLabel}
           </DialogTitle>
           <DialogClose disabled={busy} />
         </DialogHeader>
-        <DialogDescription className={fileEditor ? undefined : 'sr-only'}>
+        <DialogDescription className="sr-only">
           {page === 'import'
             ? t('settings.hook_transfer_hint')
             : page === 'export'
@@ -170,6 +171,7 @@ export function HookConfigDialog(
           <HookTransfer
             {...props}
             file={data?.entries.length ? data : undefined}
+            dialogBoundary={dialogBoundary}
             fileError={hasFile ? config.error : null}
             loading={hasFile && config.isPending}
             mode={page}
@@ -209,7 +211,7 @@ export function HookConfigDialog(
                         <EllipsisHorizontalIcon />
                       </IconButton>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent align="end" collisionBoundary={dialogBoundary}>
                       <DropdownMenuItem
                         onSelect={() => {
                           setRemove(undefined);
@@ -260,7 +262,7 @@ export function HookConfigDialog(
                 )}
               </div>
             )}
-            <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
+            <div className="mt-3 grid min-h-0 flex-1 gap-3 overflow-y-auto p-1">
               {hasFile && config.isPending && <p>{t('settings.hook_loading')}</p>}
               {overview && (
                 <>
@@ -383,7 +385,10 @@ export function HookConfigDialog(
                                             <EllipsisHorizontalIcon />
                                           </IconButton>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
+                                        <DropdownMenuContent
+                                          align="end"
+                                          collisionBoundary={dialogBoundary}
+                                        >
                                           <DropdownMenuItem
                                             onSelect={() =>
                                               setRule({
@@ -463,7 +468,7 @@ export function HookConfigDialog(
                     </SettingsGroup>
                   ) : (
                     !(hasFile && config.isPending) && (
-                      <p className="py-4 text-center text-ui-body text-ink-2">
+                      <p className="grid h-full min-h-32 place-items-center rounded-card border border-dashed border-line-strong px-4 text-center text-ui-body text-ink-2">
                         {t('settings.hook_no_rules')}
                       </p>
                     )
@@ -473,7 +478,6 @@ export function HookConfigDialog(
               )}
               {fileEditor && data && (
                 <>
-                  <p className="break-all text-ui-subhead text-ink-2">{data.path}</p>
                   {rule ? (
                     <div className="grid gap-3">
                       {!rule.repair && (
@@ -487,10 +491,10 @@ export function HookConfigDialog(
                                   setRule({ ...rule, definition: { ...rule.definition, event } });
                               }}
                             >
-                              <SelectTrigger>
+                              <SelectTrigger className="w-full">
                                 <SelectValue />
                               </SelectTrigger>
-                              <SelectContent>
+                              <SelectContent collisionBoundary={dialogBoundary}>
                                 {hookEvents.map((event) => (
                                   <SelectItem key={event} value={event}>
                                     {event}

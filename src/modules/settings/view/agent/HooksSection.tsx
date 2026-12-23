@@ -92,11 +92,13 @@ function Choice<T extends string>({
   value,
   options,
   change,
+  collisionBoundary,
 }: {
   title: string;
   value: T;
   options: readonly T[];
   change: (next: T) => void;
+  collisionBoundary?: HTMLElement | null;
 }) {
   return (
     <Field label={title}>
@@ -104,7 +106,7 @@ function Choice<T extends string>({
         <SelectTrigger aria-label={title} className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent collisionBoundary={collisionBoundary}>
           {options.map((item) => (
             <SelectItem key={item} value={item}>
               {item === 'powershell' ? 'PowerShell' : item === 'bash' ? 'Bash' : label(item)}
@@ -116,7 +118,15 @@ function Choice<T extends string>({
   );
 }
 
-function ToolMatcher({ matcher, change }: { matcher: string; change: (matcher: string) => void }) {
+function ToolMatcher({
+  matcher,
+  change,
+  collisionBoundary,
+}: {
+  matcher: string;
+  change: (matcher: string) => void;
+  collisionBoundary?: HTMLElement | null;
+}) {
   const tools = useQuery({
     queryKey: ['capabilities', 'builtin'],
     queryFn: () => capabilitiesClient.listBuiltinCapabilities(),
@@ -145,7 +155,7 @@ function ToolMatcher({ matcher, change }: { matcher: string; change: (matcher: s
             <ChevronDownIcon />
           </IconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" collisionBoundary={collisionBoundary}>
           {tools.data?.map(({ name: tool }) => (
             <DropdownMenuCheckboxItem
               key={tool}
@@ -185,6 +195,7 @@ function HookEditor({
   error: Error | null;
 }) {
   const [draft, setDraft] = useState(initial);
+  const [dialogBoundary, setDialogBoundary] = useState<HTMLDivElement | null>(null);
   const patch = (values: Partial<HookRule>) => setDraft({ ...draft, ...values });
   const actions = availableHookActions(draft.event);
   const parsed = hookRuleSchema.safeParse(draft);
@@ -198,7 +209,12 @@ function HookEditor({
         if (!open && !busy) close();
       }}
     >
-      <DialogContent size="lg" aria-describedby={undefined} className="flex min-h-0 flex-col">
+      <DialogContent
+        ref={setDialogBoundary}
+        size="lg"
+        aria-describedby={undefined}
+        className="flex min-h-0 flex-col"
+      >
         <DialogHeader>
           <DialogTitle>{label(initial.name ? 'edit' : 'new')}</DialogTitle>
           <DialogClose disabled={busy} />
@@ -216,6 +232,7 @@ function HookEditor({
               title={label('event')}
               options={hookEvents}
               value={draft.event}
+              collisionBoundary={dialogBoundary}
               change={(event) =>
                 patch({
                   event,
@@ -230,11 +247,16 @@ function HookEditor({
               title={label('action')}
               options={actions}
               value={draft.action}
+              collisionBoundary={dialogBoundary}
               change={(action) => patch({ action, value: '' })}
             />
           </div>
           {['PreToolUse', 'PostToolUse', 'PostToolUseFailure'].includes(draft.event) ? (
-            <ToolMatcher matcher={draft.matcher} change={(matcher) => patch({ matcher })} />
+            <ToolMatcher
+              matcher={draft.matcher}
+              collisionBoundary={dialogBoundary}
+              change={(matcher) => patch({ matcher })}
+            />
           ) : (
             <Field label={label('target')} hint={label('target_hint')}>
               <Input
@@ -324,6 +346,7 @@ function HookEditor({
                   title={label('shell')}
                   options={['native', 'bash', 'powershell', 'exec'] as const}
                   value={draft.shell}
+                  collisionBoundary={dialogBoundary}
                   change={(shell) => patch({ shell })}
                 />
               )}
@@ -333,6 +356,7 @@ function HookEditor({
                     title={label('format')}
                     options={hookFormats}
                     value={draft.format ?? 'native'}
+                    collisionBoundary={dialogBoundary}
                     change={(format) => patch({ format })}
                   />
                   {draft.shell === 'exec' && (
@@ -374,6 +398,7 @@ function HookEditor({
                       title={label('on_error')}
                       options={['skip', 'block'] as const}
                       value={draft.onError}
+                      collisionBoundary={dialogBoundary}
                       change={(onError) => patch({ onError })}
                     />
                   )}
@@ -419,6 +444,7 @@ function HookEditor({
                   <ProjectMenu
                     projects={projects}
                     value={draft.projectId}
+                    collisionBoundary={dialogBoundary}
                     change={(projectId) => patch({ scope, projectId })}
                   />
                 </DropdownMenu>

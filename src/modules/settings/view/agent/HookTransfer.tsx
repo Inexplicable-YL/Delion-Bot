@@ -34,6 +34,7 @@ export interface HookTransferProps extends HookScopeProps {
   busy: boolean;
   error: Error | null;
   importRules: (rules: HookRule[], onSuccess: () => void) => void;
+  dialogBoundary?: HTMLElement | null;
 }
 
 interface TransferPageProps extends HookTransferProps {
@@ -45,7 +46,7 @@ interface TransferPageProps extends HookTransferProps {
 }
 
 export function HookTransfer(props: TransferPageProps) {
-  const { mode, scope, projectId, projects, changeScope, busy } = props;
+  const { mode, scope, projectId, projects, changeScope, busy, dialogBoundary } = props;
   const [text, setText] = useState('');
   const [all, setAll] = useState(false);
   const importing = mode === 'import';
@@ -78,7 +79,7 @@ export function HookTransfer(props: TransferPageProps) {
           <SelectTrigger className="w-full" aria-label={scopeLabel}>
             <SelectValue placeholder={t('settings.hook_pick_project')} />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent collisionBoundary={dialogBoundary}>
             <SelectItem value="global">{t('settings.hook_global')}</SelectItem>
             <SelectItem value="chat">{t('settings.hook_chat')}</SelectItem>
             {!importing && (
@@ -125,6 +126,7 @@ function TransferContent({
   text,
   setText,
   needsProject,
+  dialogBoundary,
 }: TransferPageProps & {
   all: boolean;
   text: string;
@@ -185,13 +187,6 @@ function TransferContent({
     const limit = !grouped && rulesCount > 128;
     const json = grouped?.text ?? JSON.stringify(selected, null, 2);
     const canChooseFormat = !all && (scope !== 'project' || !!projectId);
-    const hint = grouped
-      ? 'settings.hook_commands_hint'
-      : all
-        ? 'settings.hook_backup_hint'
-        : scope === 'project' && !projectId
-          ? 'settings.hook_projects_hint'
-          : 'settings.hook_rules_hint';
     return (
       <>
         <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
@@ -209,14 +204,13 @@ function TransferContent({
                 <SelectTrigger className="w-full" aria-label={t('settings.hook_export_format')}>
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent collisionBoundary={dialogBoundary}>
                   <SelectItem value="rules">{t('settings.hook_export_rules')}</SelectItem>
                   <SelectItem value="commands">{t('settings.hook_export_grouped')}</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
           )}
-          <p className="text-ui-subhead text-ink-2">{t(hint)}</p>
           {pending ? (
             <p>{t('settings.hook_loading')}</p>
           ) : readError ? (
@@ -240,20 +234,15 @@ function TransferContent({
                 <ErrorText>{t('settings.hook_export_limit')}</ErrorText>
               ) : (
                 rulesCount > 0 && (
-                  <details>
-                    <summary className="cursor-pointer text-ui-callout text-ink-2">
-                      {t('settings.hook_preview_json')}
-                    </summary>
-                    <Textarea
-                      readOnly
-                      rows={8}
-                      className="mt-2 font-mono"
-                      aria-label={t('settings.export')}
-                      value={json}
-                      spellCheck={false}
-                      onFocus={(event) => event.currentTarget.select()}
-                    />
-                  </details>
+                  <Textarea
+                    readOnly
+                    rows={8}
+                    className="font-mono"
+                    aria-label={t('settings.export')}
+                    value={json}
+                    spellCheck={false}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
                 )
               )}
             </>
@@ -289,47 +278,40 @@ function TransferContent({
   return (
     <>
       <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
-        <p className="text-ui-subhead text-ink-2">
-          {t(all ? 'settings.hook_restore_hint' : 'settings.hook_transfer_hint')}
-        </p>
-        <Textarea
-          aria-label={t('settings.hook_import')}
-          rows={plan ? 4 : 9}
-          className="font-mono"
-          placeholder={t('settings.hook_paste')}
-          value={text}
-          disabled={busy}
-          onChange={(event) => change(event.target.value)}
-          spellCheck={false}
-        />
-        <details>
-          <summary className="cursor-pointer text-ui-callout text-ink-2">
-            {t('settings.hook_format')} · {t('settings.hook_' + format)}
-          </summary>
-          <div className="pt-2">
-            <Select
-              value={format}
-              onValueChange={(value) => {
-                const next = hookFormats.find((item) => item === value);
-                if (next) {
-                  setFormat(next);
-                  change(text);
-                }
-              }}
-            >
-              <SelectTrigger className="w-full" aria-label={t('settings.hook_format')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {hookFormats.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {t('settings.hook_' + value)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </details>
+        <Field className="min-w-0" label={t('settings.hook_format')}>
+          <Select
+            value={format}
+            onValueChange={(value) => {
+              const next = hookFormats.find((item) => item === value);
+              if (next) {
+                setFormat(next);
+                change(text);
+              }
+            }}
+          >
+            <SelectTrigger className="w-full" aria-label={t('settings.hook_format')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent collisionBoundary={dialogBoundary}>
+              {hookFormats.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t('settings.hook_' + value)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field className="min-w-0" label={t('settings.hook_content')}>
+          <Textarea
+            rows={plan ? 4 : 9}
+            className="font-mono"
+            placeholder={t('settings.hook_paste')}
+            value={text}
+            disabled={busy}
+            onChange={(event) => change(event.target.value)}
+            spellCheck={false}
+          />
+        </Field>
         {plan && (
           <>
             {plan.candidates.some((candidate) => candidate.duplicate) && (

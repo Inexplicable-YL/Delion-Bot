@@ -28,15 +28,17 @@ export function ProjectMenu({
   value,
   change,
   allowAll = false,
+  collisionBoundary,
 }: {
   projects: ReadonlyMap<string, WorkspaceEntry>;
   value?: string;
   change: (projectId: string | undefined) => void;
   allowAll?: boolean;
+  collisionBoundary?: HTMLElement | null;
 }) {
   const duplicates = duplicateProjectNames(projects);
   return (
-    <DropdownMenuContent align="start" className="w-64">
+    <DropdownMenuContent align="start" className="w-64" collisionBoundary={collisionBoundary}>
       <DropdownMenuRadioGroup value={value} onValueChange={(id) => change(id || undefined)}>
         {allowAll && (
           <>
