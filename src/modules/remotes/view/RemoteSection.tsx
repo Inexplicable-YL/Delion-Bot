@@ -26,7 +26,6 @@ import {
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import { remotesClient } from './client';
-import { remoteAccent } from './remote-color';
 import { ConnectionDialog } from './ConnectionDialog';
 import { RemoveConnectionDialog, type ConnectionProject } from './ConnectionForm';
 import { channelDot, remoteConnectionsQuery, useRemoteChannels } from './remote-state';
@@ -109,14 +108,9 @@ export function RemoteSection({
                   leading={
                     <span
                       aria-hidden="true"
-                      className="grid size-8 shrink-0 place-items-center rounded-chip"
-                      style={{ background: remoteAccent(connection.id, 'bg') }}
+                      className="grid size-8 shrink-0 place-items-center rounded-chip bg-surface text-ink-2"
                     >
-                      <Cloud
-                        className="size-4"
-
-                        style={{ color: remoteAccent(connection.id, 'text') }}
-                      />
+                      <Cloud className="size-4" />
                     </span>
                   }
                   settingId={`remote-${connection.id}`}

@@ -770,7 +770,7 @@ export function HooksSection() {
                         leading={
                           <span
                             aria-hidden="true"
-                            className="grid size-8 shrink-0 place-items-center rounded-chip bg-surface text-ink-2 shadow-hairline"
+                            className="grid size-8 shrink-0 place-items-center rounded-chip bg-surface text-ink-2"
                           >
                             <Icon className="size-4" />
                           </span>
