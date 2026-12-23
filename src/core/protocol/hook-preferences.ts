@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validHookMatcher } from './hook-matching';
 
 export const hookEvents = [
   'SessionStart',
@@ -33,6 +34,8 @@ export function availableHookActions(event: HookEvent): HookAction[] {
       'PostToolUse',
       'PostToolUseFailure',
       'PostCompact',
+      'Stop',
+      'SubagentStop',
     ].includes(event)
   )
     actions.push('context');
@@ -42,10 +45,12 @@ export function availableHookActions(event: HookEvent): HookAction[] {
     )
   )
     actions.push('block');
-  if (event === 'PreToolUse') actions.push('ask');
+  if (event === 'PreToolUse' || event === 'PermissionRequest') actions.push('ask');
   return actions;
 }
 
+export const hookFormats = ['native', 'claude', 'codex'] as const;
+export type HookFormat = (typeof hookFormats)[number];
 export const hookScopes = ['global', 'chat', 'project'] as const;
 
 export const hookRuleSchema = z
@@ -61,7 +66,7 @@ export const hookRuleSchema = z
       .trim()
       .max(4096)
       .refine((value) => !value || /^(?:[A-Za-z]:[\\/]|\/|\\\\)/.test(value)),
-    matcher: z.string().trim().max(256),
+    matcher: z.string().trim().max(256).refine(validHookMatcher),
     condition: z.string().trim().max(1024),
     action: z.enum(hookActions),
     value: z.string().trim().min(1).max(8192),
@@ -69,6 +74,9 @@ export const hookRuleSchema = z
     args: z.array(z.string().max(8192)).max(64),
     timeout: z.number().int().min(1).max(120),
     onError: z.enum(['skip', 'block']),
+    additionalContextLimit: z.int().min(0).optional(),
+    allowApproval: z.boolean().optional(),
+    format: z.enum(hookFormats).optional(),
   })
   .refine((rule) => (rule.scope === 'project') === (rule.projectId !== undefined))
   .refine((rule) => availableHookActions(rule.event).includes(rule.action));
@@ -87,36 +95,15 @@ export const hookRunSchema = z.object({
   name: z.string(),
   event: z.enum(hookEvents),
   sessionId: z.string(),
+  turnId: z.string().optional(),
+  ruleId: z.string().optional(),
+  toolUseId: z.string().optional(),
+  target: z.string().optional(),
+  origin: z.enum(['settings', 'user', 'project']).optional(),
+  exitCode: z.number().optional(),
   at: z.number(),
   duration: z.number(),
   status: z.enum(['ok', 'blocked', 'ask', 'error', 'timeout', 'cancelled']),
   message: z.string(),
 });
 export type HookRun = z.output<typeof hookRunSchema>;
-
-function wildcard(pattern: string, value: string) {
-  if (!pattern) return true;
-  const parts = pattern.toLowerCase().split('*');
-  const candidate = value.toLowerCase();
-  if (parts.length === 1) return candidate === parts[0];
-  const prefix = parts.shift()!;
-  const suffix = parts.pop()!;
-  if (!candidate.startsWith(prefix) || !candidate.endsWith(suffix)) return false;
-  let offset = prefix.length;
-  for (const part of parts) {
-    const found = candidate.indexOf(part, offset);
-    if (found < 0) return false;
-    offset = found + part.length;
-  }
-  return offset <= candidate.length - suffix.length;
-}
-
-export function matchesHook(rule: HookRule, target: string, input: string) {
-  return (
-    (!rule.matcher ||
-      rule.matcher
-        .split('|')
-        .some((pattern) => pattern.trim() && wildcard(pattern.trim(), target))) &&
-    wildcard(rule.condition, input)
-  );
-}

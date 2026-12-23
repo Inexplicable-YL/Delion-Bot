@@ -335,6 +335,7 @@ export function sandboxCommandTool(
             signal: cancellation,
           },
           permission.review,
+          true,
         );
         if (!approval.approved)
           return commandResult(

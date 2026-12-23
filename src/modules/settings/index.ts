@@ -8,7 +8,17 @@ import {
   personalization,
   savePersonalization,
 } from '../../core/agent/prompt/instruction';
-import { hookHistory, hookSettings } from '../../core/agent/hooks/runner';
+import { replaceHookSettings } from '../../core/agent/hooks/preferences';
+import { hookAccess, revokeHookAccess } from '../../core/agent/hooks/access';
+import { hookAudit } from '../../core/agent/hooks/audit';
+import { hookSettings } from '../../core/agent/hooks/settings';
+import { previewHook } from '../../core/agent/hooks/preview';
+import {
+  hookVersions,
+  hookVersion,
+  clearHookVersions,
+} from '../../core/agent/hooks/config-history';
+import { hookConfig, reviewHookConfig, updateHookConfig } from '../../core/agent/hooks/config';
 import { sessionPreferences } from '../../core/agent/session/store';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -69,11 +79,17 @@ export const settingsModule = defineModule({
   },
   ipc: implement(settingsContract, {
     hooks: hookSettings,
-    setHooks: (settings) => {
-      writeSetting('agent-hooks', JSON.stringify(settings));
-      return settings;
-    },
-    hookHistory,
+    hookConfig,
+    hookVersions,
+    hookVersion,
+    clearHookVersions,
+    reviewHookConfig,
+    previewHook,
+    updateHookConfig,
+    setHooks: replaceHookSettings,
+    hookAudit,
+    hookAccess,
+    revokeHookAccess,
     clearHookHistory: () => writeSetting('agent-hook-history', '[]'),
     locale: savedLocale,
     setLocale: (next) => {

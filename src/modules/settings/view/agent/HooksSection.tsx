@@ -1,5 +1,6 @@
+import { HookPermissions } from './HookPermissions';
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpIcon,
   ArrowDownIcon,
@@ -17,6 +18,7 @@ import {
   PencilSquareIcon,
   ArrowLeftIcon,
   ClipboardDocumentIcon,
+  DocumentTextIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
 import { t as i18nT, intlDateTimeFormat } from '../../../../core/protocol/i18n';
@@ -24,9 +26,9 @@ import { errorMessage } from '../../../../core/protocol/contract';
 import {
   availableHookActions,
   hookEvents,
+  hookFormats,
   hookRuleSchema,
   hookScopes,
-  matchesHook,
   type HookRule,
   type HookSettings,
 } from '../../../../core/protocol/hook-preferences';
@@ -74,7 +76,9 @@ import {
 import { ErrorText } from '../../../../ui/Alert';
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import { useWorkspaceStore } from '../../../workspace/view';
-import { importHookRules } from '../hook-import';
+import { HookPreview } from './HookPreview';
+import { HookConfigDialog } from './HookConfigDialog';
+import { HookTransfer } from './HookTransfer';
 import { capabilitiesClient, settingsClient } from '../client';
 
 const label = (key: string) => i18nT('settings.hook_' + key.toLowerCase());
@@ -235,7 +239,6 @@ function HookEditor({
   error: Error | null;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [sample, setSample] = useState({ target: '', input: '' });
   const patch = (values: Partial<HookRule>) => setDraft({ ...draft, ...values });
   const actions = availableHookActions(draft.event);
   const parsed = hookRuleSchema.safeParse(draft);
@@ -355,6 +358,8 @@ function HookEditor({
               (initial.action === 'command' &&
                 (initial.shell !== 'native' ||
                   initial.timeout !== 10 ||
+                  initial.allowApproval ||
+                  initial.format ||
                   initial.onError !== 'skip')),
             )}
           >
@@ -378,6 +383,12 @@ function HookEditor({
               )}
               {command && (
                 <>
+                  <Choice
+                    title={label('format')}
+                    options={hookFormats}
+                    value={draft.format ?? 'native'}
+                    change={(format) => patch({ format })}
+                  />
                   {draft.shell === 'exec' && (
                     <Field label={label('args')}>
                       <Textarea
@@ -398,6 +409,20 @@ function HookEditor({
                       onChange={(event) => patch({ timeout: Number(event.target.value) })}
                     />
                   </Field>
+                  {(draft.event === 'PreToolUse' || draft.event === 'PermissionRequest') && (
+                    <SettingRow
+                      settingId="hook-approval"
+                      title={label('allow_approval')}
+                      description={label('approval_hint')}
+                    >
+                      <Switch
+                        label={label('allow_approval')}
+                        checked={draft.allowApproval === true}
+                        onChange={(allowApproval) => patch({ allowApproval })}
+                      />
+                    </SettingRow>
+                  )}
+                  {initial.allowApproval && <HookPermissions ruleId={initial.id} />}
                   {actions.includes('block') && (
                     <Choice
                       title={label('on_error')}
@@ -408,27 +433,7 @@ function HookEditor({
                   )}
                 </>
               )}
-              <details className="text-ui-body">
-                <summary className="cursor-pointer">{label('preview')}</summary>
-                <div className="grid gap-2 pt-3">
-                  <p className="text-ui-subhead text-ink-2">{label('preview_hint')}</p>
-                  <Input
-                    aria-label={label('target')}
-                    placeholder={label('target')}
-                    value={sample.target}
-                    onChange={(event) => setSample({ ...sample, target: event.target.value })}
-                  />
-                  <Input
-                    aria-label={label('sample')}
-                    placeholder={label('sample')}
-                    value={sample.input}
-                    onChange={(event) => setSample({ ...sample, input: event.target.value })}
-                  />
-                  <output>
-                    {label(matchesHook(draft, sample.target, sample.input) ? 'match' : 'miss')}
-                  </output>
-                </div>
-              </details>
+              <HookPreview rule={draft} valid={parsed.success && !missingProject} />
             </div>
           </details>
         </div>
@@ -518,13 +523,17 @@ export function HooksSection() {
   const selectedProject = scope === 'project' && selectedId ? projects.get(selectedId) : undefined;
   const projectId = selectedProject?.id;
   const menu = useAfterMenuClose();
-  const history = useQuery({
-    queryKey: historyKey,
-    queryFn: () => settingsClient.hookHistory(),
+  const [historySearch, setHistorySearch] = useState('');
+  const history = useInfiniteQuery({
+    queryKey: [...historyKey, historySearch],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      settingsClient.hookAudit({ search: historySearch, cursor: pageParam }),
+    getNextPageParam: (page) => page.cursor,
     enabled: tab === 'history',
   });
-  const [transfer, setTransfer] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  const [config, setConfig] = useState<string | null>();
+  const [transfer, setTransfer] = useState(false);
   const [editing, setEditing] = useState<HookRule | null>(null);
   const [removing, setRemoving] = useState<HookRule | 'history' | null>(null);
   const update = useMutation({
@@ -539,7 +548,7 @@ export function HooksSection() {
           setSearch('');
         }
       }
-      setTransfer(null);
+      setTransfer(false);
       setEditing(null);
       setRemoving(null);
     },
@@ -547,7 +556,7 @@ export function HooksSection() {
   const clear = useMutation({
     mutationFn: () => settingsClient.clearHookHistory(),
     onSuccess: () => {
-      client.setQueryData(historyKey, []);
+      void client.resetQueries({ queryKey: historyKey });
       setRemoving(null);
     },
   });
@@ -681,14 +690,23 @@ export function HooksSection() {
               >
                 <ClockIcon />
               </IconButton>
+              {(scope === 'global' || (scope === 'project' && projectId)) && (
+                <IconButton
+                  aria-label={label(scope === 'global' ? 'user_file' : 'project_file')}
+                  title={label(scope === 'global' ? 'user_file' : 'project_file')}
+                  disabled={busy}
+                  onClick={() => setConfig(scope === 'global' ? null : projectId)}
+                >
+                  <DocumentTextIcon />
+                </IconButton>
+              )}
               <IconButton
                 aria-label={label('transfer')}
                 title={label('transfer')}
                 disabled={busy}
                 onClick={() => {
-                  setInvalid(false);
                   update.reset();
-                  setTransfer('');
+                  setTransfer(true);
                 }}
               >
                 <ClipboardDocumentIcon />
@@ -702,6 +720,13 @@ export function HooksSection() {
               {label('rules')}
             </Button>
             <div className="flex items-center gap-2">
+              <SearchInput
+                className="max-w-48"
+                aria-label={label('search')}
+                placeholder={label('search')}
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.target.value)}
+              />
               <IconButton
                 aria-label={label('refresh')}
                 title={label('refresh')}
@@ -713,7 +738,7 @@ export function HooksSection() {
               <IconButton
                 aria-label={label('clear')}
                 title={label('clear')}
-                disabled={busy || !history.data?.length}
+                disabled={busy || !history.data?.pages[0]?.summary.total}
                 onClick={() => setRemoving('history')}
               >
                 <TrashIcon />
@@ -722,9 +747,7 @@ export function HooksSection() {
           </>
         )}
       </div>
-      {error && !editing && !removing && transfer === null && (
-        <ErrorText>{errorMessage(error)}</ErrorText>
-      )}
+      {error && !editing && !removing && !transfer && <ErrorText>{errorMessage(error)}</ErrorText>}
       {tab === 'rules' ? (
         <>
           {visible.length ? (
@@ -894,84 +917,94 @@ export function HooksSection() {
         </>
       ) : history.isPending ? (
         <p className="text-ui-body text-ink-2">{label('loading')}</p>
-      ) : history.data?.length === 0 ? (
+      ) : history.data?.pages[0]?.summary.total === 0 ? (
         <EmptyState icon={ClockIcon} title={label('no_history')} />
       ) : (
         <SettingsGroup>
           {history.error && <ErrorText>{errorMessage(history.error)}</ErrorText>}
-          {history.data?.map((run, index) => (
-            <div
-              key={`${run.at}-${index}`}
-              className="grid min-w-0 gap-1 py-3 text-ui-subhead text-ink-2"
-            >
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="truncate text-ui-body text-ink">{run.name}</span>
-                <span>{label('status_' + run.status)}</span>
+          {history.data?.pages
+            .flatMap((page) => page.runs)
+            .map((run, index) => (
+              <div
+                key={run.trace?.id ?? `${run.at}-${index}`}
+                className="grid min-w-0 gap-1 py-3 text-ui-subhead text-ink-2"
+              >
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span className="truncate text-ui-body text-ink">{run.name}</span>
+                  <span>{label('status_' + run.status)}</span>
+                </div>
+                <span title={run.sessionId}>
+                  {[
+                    label(run.event),
+                    run.target && run.target !== run.event ? run.target : '',
+                    run.origin === 'project'
+                      ? label('project_file')
+                      : run.origin === 'user'
+                        ? label('user_file')
+                        : '',
+                    date.format(run.at),
+                    `${run.duration} ms`,
+                  ]
+                    .filter(Boolean)
+                    .join(' \u00b7 ')}
+                </span>
+                {run.message && <p className="whitespace-pre-wrap break-words">{run.message}</p>}
+                {run.trace && (
+                  <details>
+                    <summary className="cursor-pointer">
+                      {[
+                        run.trace.format,
+                        run.trace.permission?.outcome,
+                        run.trace.cause ? run.trace.stage : undefined,
+                        ...run.trace.effects,
+                        run.exitCode === undefined
+                          ? undefined
+                          : label('exit_code') + ' ' + run.exitCode,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </summary>
+                    <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-ui-caption">
+                      {JSON.stringify(
+                        {
+                          ...run.trace,
+                          sessionId: run.sessionId,
+                          turnId: run.turnId,
+                          toolUseId: run.toolUseId,
+                        },
+                        null,
+                        2,
+                      )}
+                    </pre>
+                  </details>
+                )}
               </div>
-              <span title={run.sessionId}>
-                {[label(run.event), date.format(run.at), `${run.duration} ms`].join(' \u00b7 ')}
-              </span>
-              {run.message && <p className="whitespace-pre-wrap break-words">{run.message}</p>}
-            </div>
-          ))}
+            ))}
+          {history.hasNextPage && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={history.isFetching}
+              onClick={() => void history.fetchNextPage()}
+            >
+              {label('older')}
+            </Button>
+          )}
         </SettingsGroup>
       )}
-      {transfer !== null && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open && !busy) setTransfer(null);
-          }}
-        >
-          <DialogContent size="lg">
-            <DialogHeader>
-              <DialogTitle>{label('transfer')}</DialogTitle>
-            </DialogHeader>
-            <DialogDescription>{label('transfer_hint')}</DialogDescription>
-            <Textarea
-              aria-label={label('transfer')}
-              rows={10}
-              className="mt-4 font-mono"
-              value={transfer}
-              onChange={(event) => {
-                setInvalid(false);
-                setTransfer(event.target.value);
-              }}
-            />
-            {invalid && <ErrorText>{label('bad_document')}</ErrorText>}
-            {update.error && <ErrorText>{errorMessage(update.error)}</ErrorText>}
-            <DialogFooter>
-              <Button
-                disabled={busy || !rules.length || !!transfer}
-                variant="ghost"
-                onClick={() => setTransfer(JSON.stringify(settings.data, null, 2))}
-              >
-                {label('export')}
-              </Button>
-              <Button disabled={busy} variant="secondary" onClick={() => setTransfer(null)}>
-                {i18nT('settings.cancel')}
-              </Button>
-              <Button
-                variant="accent"
-                disabled={busy || !transfer.trim()}
-                onClick={() => {
-                  try {
-                    const imported = importHookRules(transfer, window.nisyro?.platform === 'win32');
-                    if (!imported.length || rules.length + imported.length > 128) {
-                      setInvalid(true);
-                      return;
-                    }
-                    persist([...rules, ...imported]);
-                  } catch {
-                    setInvalid(true);
-                  }
-                }}
-              >
-                {label('import')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+      {config !== undefined && (
+        <HookConfigDialog projectId={config} close={() => setConfig(undefined)} />
+      )}
+      {transfer && (
+        <HookTransfer
+          settings={settings.data}
+          scope={scope}
+          projectId={projectId}
+          busy={busy}
+          error={update.error}
+          close={() => setTransfer(false)}
+          importRules={(imported) => persist([...rules, ...imported])}
+        />
       )}
       {editing && (
         <HookEditor

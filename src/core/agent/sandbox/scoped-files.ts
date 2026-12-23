@@ -32,6 +32,7 @@ import { windowsDevice, sensitiveName } from '../permissions/paths';
 export { windowsDevice } from '../permissions/paths';
 import { fetchPublicWebPage } from '../../capabilities/public-web-fetch';
 import { CONTEXT_FILE_NAMES } from '../../capabilities/context-files';
+import { hookReadDirectories } from '../hooks/artifacts';
 import { commandOutputDirectory } from './command-output';
 import { taskOutputDirectory } from '../tasks/tasks';
 import { loadPi } from '../pi';
@@ -425,6 +426,7 @@ function sessionReadDirectories(meta: SessionRow, directories: ScopedDirectory[]
     ...directories,
     { host: join(hostPorts().paths.storage(), 'workspace') },
     { host: commandOutputDirectory(owner.id) },
+    ...hookReadDirectories(meta.id),
     { host: taskOutputDirectory(owner.id) },
     { host: documentJobsDirectory(owner.id) },
   ];
@@ -783,7 +785,6 @@ export function scopedFileTools(
       action: 'write',
       remote,
     }) === 'deny';
-  const readableDirectories = sessionReadDirectories(meta, directories);
   const cwd = directories[0]?.host ?? commandOutputDirectory(owner.id);
   const fileKey = (path: string) => {
     const full = fullAccess(meta);
@@ -796,7 +797,7 @@ export function scopedFileTools(
         !insideDirectories(path, directories)
       )
         return realpathSync.native(path);
-      const { root, key } = targetPath(path, readableDirectories, full);
+      const { root, key } = targetPath(path, sessionReadDirectories(meta, directories), full);
       return root.remote ? posix.join(root.host, key) : realpathSync.native(join(root.host, key));
     } catch {
       return null;
@@ -810,7 +811,13 @@ export function scopedFileTools(
       : 'Read a command output file from this session using its full_output_path. Each text page contains up to 200 KB.',
     async (path, request, signal) => {
       await checkInstructions?.([path], signal);
-      return inspectCommandPath(readableDirectories, path, request, signal, unrestricted);
+      return inspectCommandPath(
+        sessionReadDirectories(meta, directories),
+        path,
+        request,
+        signal,
+        unrestricted,
+      );
     },
   );
   const createTool = (
@@ -826,6 +833,7 @@ export function scopedFileTools(
       const cancellation = signal ?? new AbortController().signal;
       if (cancellation.aborted) return textResult('The operation was cancelled.', true);
       await checkInstructions?.([params.path ?? '.'], cancellation);
+      const readableDirectories = sessionReadDirectories(meta, directories);
       if (action === 'ls' || action === 'find' || action === 'grep') {
         const input = params.path ?? '.';
         const result = await inspectCommandPath(

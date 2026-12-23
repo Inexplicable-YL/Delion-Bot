@@ -49,6 +49,7 @@ export function confirmTool(
           signal: cancellation,
         },
         review,
+        true,
       );
       if (!approval.approved) return denied('The operation did not run', approval, declined);
       if (cancellation.aborted)

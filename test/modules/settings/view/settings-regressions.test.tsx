@@ -17,7 +17,7 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   return { api, bridge, invoke };
 });
 import { HooksSection } from '../../../../src/modules/settings/view/agent/HooksSection';
-import { importHookRules } from '../../../../src/modules/settings/view/hook-import';
+import { importedRules, planHookImport } from '../../../../src/core/protocol/hook-transfer';
 import { LlmSection } from '../../../../src/modules/settings/view/agent/LlmSection';
 import { GeneralSection } from '../../../../src/modules/settings/view/GeneralSection';
 import { SettingsNav } from '../../../../src/modules/settings/view/SettingsNav';
@@ -77,9 +77,14 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
 });
 
 it('reviews a disabled command before enabling it and only toggles the selected rule', async () => {
-  const command = importHookRules(
-    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo review' }] }] } }),
-    false,
+  const command = importedRules(
+    planHookImport(
+      JSON.stringify({
+        hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo review' }] }] },
+      }),
+      { windows: false },
+    ),
+    true,
   )[0]!;
   const notice = {
     ...command,

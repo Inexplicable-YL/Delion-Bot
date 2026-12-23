@@ -82,5 +82,5 @@ export function fileApproval(change: FileChange, ask: boolean) {
       },
     };
   }
-  return authorize(request);
+  return authorize(request, undefined, action === 'write' || action === 'edit');
 }

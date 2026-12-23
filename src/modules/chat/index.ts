@@ -145,7 +145,7 @@ export const chatModule = defineModule({
     compactionHistory: withPi((id) => {
       const { branch } = sessionBranch(id);
       const transcript = projectAfterCompaction(id, branch);
-      return transcript && { ...transcript, history: projectCompactionHistory(branch) };
+      return transcript && { ...transcript, history: projectCompactionHistory(branch, id) };
     }),
     projectContext: getProjectChatContext,
     setProjectInstruction: ({ projectId, instruction }) =>

@@ -1,6 +1,7 @@
 import { t as i18nT } from '../protocol/i18n';
 import type { SessionHooks } from './hooks/runner';
-import { requestApproval } from '../ports';
+import { hookModelHistory } from './hooks/result-projection';
+import { HookToolLifecycle } from './hooks/tool-lifecycle';
 import { ToolCalibration } from './context/tool-calibration';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
@@ -210,12 +211,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   view.calibration = calibration;
   view.canReadSession =
     visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
+  const toolHooks = input.hooks ? new HookToolLifecycle(input.hooks) : undefined;
   const executionTools = new Set<string>();
   const pendingCalls = new Map<
     string,
     Parameters<NonNullable<OpenSessionInput['beforeTool']>>[0]
   >();
   let pendingImageCount = () => 0;
+  const readFiles = new Set<string>();
+  const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
+  function validateEdit(name: string, args: Record<string, unknown>) {
+    if (name !== 'edit' || typeof args.path !== 'string') return;
+    const key = fileKey(args.path);
+    if (key === null || !readFiles.has(key)) return 'Read the file before changing it.';
+    if (Array.isArray(args.edits) && exceedsEditBudget(args.edits))
+      return 'This edit would compare too many changed lines. Split the replacements into smaller targeted edits. No changes were written.';
+  }
   const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
     executionTools.add(tool.name);
     const timed = interruptibleTool(bindToolTimeout(tool), () => session);
@@ -255,7 +266,16 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             );
           return timed.execute(id, args, signal, onUpdate, runCodeContext);
         };
-        return audit ? audit.execute(id, execute) : execute();
+        const invoke = () =>
+          toolHooks
+            ? toolHooks.execute(id, execute, async (updated) => {
+                const reason = validateEdit(tool.name, updated);
+                if (reason) return reason;
+                await input.afterTool?.(id);
+                return input.beforeTool?.({ toolName: tool.name, toolCallId: id, input: updated });
+              })
+            : execute();
+        return audit ? audit.execute(id, invoke) : invoke();
       },
     };
   };
@@ -351,10 +371,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         );
         guardRunaway(api, (toolName) => input.onRunaway?.(toolName));
         const { beforeTool, afterTool, hooks } = input;
-        const toolContexts = new Map<string, string>();
-        api.on('agent_end', () => toolContexts.clear());
-        const readFiles = new Set<string>();
-        const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
+        api.on('agent_end', () => {
+          toolHooks?.reset();
+          pendingCalls.clear();
+        });
         let pendingCheckpoint = '';
         api.on('session_compact', async ({ fromExtension, reason, compactionEntry }) => {
           if (!fromExtension && pendingCheckpoint)
@@ -364,9 +384,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           refreshScripts = true;
           readFiles.clear();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
-          await hooks?.emit('PostCompact', { trigger: reason, summary: compactionEntry.summary });
+          await hooks?.afterCompact(reason, compactionEntry.summary);
         });
         api.on('session_compact_failed', async ({ reason, errorMessage }) => {
+          hooks?.compactionFinished();
           await hooks?.emit('CompactFailed', { trigger: reason, error: errorMessage });
         });
         api.on('before_agent_start', async ({ systemPromptOptions }, context) => {
@@ -390,7 +411,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           readFiles.clear();
         });
         api.on('session_before_compact', async (event) => {
-          const verdict = await hooks?.emit('PreCompact', { trigger: event.reason }, event.signal);
+          const verdict = await hooks?.beforeCompact(
+            event.reason,
+            event.customInstructions,
+            event.signal,
+          );
           if (verdict?.block) return { cancel: true };
           pendingCheckpoint = '';
           const plan = await planCompaction(
@@ -402,7 +427,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             input.compactionSelection,
             view,
           );
-          if (plan.kind === 'cancel') return { cancel: true };
+          if (plan.kind === 'cancel') {
+            hooks?.compactionFinished();
+            return { cancel: true };
+          }
           if (plan.kind === 'trim') return { compaction: plan.compaction };
           pendingCheckpoint = plan.evidence;
           try {
@@ -425,59 +453,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
                 : `${toolName} did not run. Use run_code with return await tools[${JSON.stringify(toolName)}](args).`,
             };
           }
-          if (hooks) {
-            const verdict = await hooks.emit(
-              'PreToolUse',
-              { tool_name: toolName, tool_input: args, tool_use_id: toolCallId },
-              hooks.signal,
+          if (toolHooks) {
+            const blocked = await toolHooks.before(
+              { toolName, toolCallId, parentToolCallId, input: args },
+              () => api.getAllTools().find((tool) => tool.name === toolName),
             );
-            if (verdict.block) {
+            if (blocked?.block) {
               audit?.deny(toolCallId);
-              return { block: true, reason: verdict.block, terminate: verdict.halt };
+              return blocked;
             }
-            if (verdict.input) {
-              const definition = api.getAllTools().find((tool) => tool.name === toolName);
-              if (!definition) return { block: true, reason: `Unknown tool: ${toolName}` };
-              const { validateToolArguments } = await import('@earendil-works/pi-ai');
-              const updated = validateToolArguments(definition, {
-                type: 'toolCall',
-                name: toolName,
-                id: toolCallId,
-                arguments: verdict.input,
-              }) as Record<string, unknown>;
-              for (const key of Object.keys(args)) Reflect.deleteProperty(args, key);
-              for (const [key, value] of Object.entries(updated))
-                Object.defineProperty(args, key, {
-                  value,
-                  enumerable: true,
-                  configurable: true,
-                  writable: true,
-                });
-            }
-            if (verdict.ask) {
-              const approval = await requestApproval({
-                kind: 'tool',
-                session: hooks.parentId ?? hooks.sessionId,
-                signal: hooks.signal,
-                title: toolName,
-                reason: verdict.ask,
-                fields: [{ label: toolName, value: JSON.stringify(args) }],
-              });
-              if (!approval.approved) return { block: true, reason: approval.note || verdict.ask };
-            }
-            if (verdict.context) toolContexts.set(toolCallId, verdict.context);
           }
-          if (toolName === 'edit' && typeof args.path === 'string') {
-            const key = fileKey(args.path);
-            if (key === null || !readFiles.has(key))
-              return { block: true, reason: 'Read the file before changing it.' };
-            if (Array.isArray(args.edits) && exceedsEditBudget(args.edits))
-              return {
-                block: true,
-                reason:
-                  'This edit would compare too many changed lines. Split the replacements into smaller targeted edits. No changes were written.',
-              };
-          }
+          const invalid = validateEdit(toolName, args);
+          if (invalid) return { block: true, reason: invalid };
           if (executionTools.has(toolName)) {
             pendingCalls.set(toolCallId, { toolName, toolCallId, input: args });
             return;
@@ -485,7 +472,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           const reason = await beforeTool?.({ toolName, toolCallId, input: args });
           return reason ? { block: true, reason } : undefined;
         });
-        api.on('tool_result', async ({ toolName, toolCallId, input: args, isError, content }) => {
+        api.on('tool_result', async (event) => {
+          const { toolName, toolCallId, input: args, isError } = event;
           pendingCalls.delete(toolCallId);
           if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
           if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
@@ -493,27 +481,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             if (key !== null) readFiles.add(key);
           }
           await afterTool?.(toolCallId);
-          if (!hooks) return;
-          const previous = toolContexts.get(toolCallId);
-          toolContexts.delete(toolCallId);
-          const verdict = await hooks.emit(
-            isError ? 'PostToolUseFailure' : 'PostToolUse',
-            {
-              tool_name: toolName,
-              tool_input: args,
-              tool_use_id: toolCallId,
-              tool_response: content.filter((block) => block.type === 'text'),
-            },
-            hooks.signal,
-          );
-          if (!previous && !verdict.context && verdict.result === undefined) return;
-          const result =
-            verdict.result === undefined
-              ? [...content]
-              : [{ type: 'text' as const, text: verdict.result }];
-          for (const text of [previous, verdict.context])
-            if (text) result.push({ type: 'text', text });
-          return { content: result };
+          return toolHooks?.after(event, sessionManager);
         });
       },
     ],
@@ -771,8 +739,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const currentModel = session.model ?? model;
     const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     signal?.throwIfAborted();
+    const branch = session.sessionManager.getBranch();
     const projection = requestProjection(
-      messages,
+      input.hooks ? hookModelHistory(messages, branch) : messages,
       currentModel,
       pi.estimateTokens,
       getCurrentSystemMessage,
@@ -780,6 +749,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     );
     const { prepared, inputLimit } = projection;
     const context = projection.context(previous ? await previous(prepared, signal) : prepared);
+    const hookContext = input.hooks?.takeContext();
+    if (hookContext)
+      context.push({
+        role: 'custom',
+        customType: 'nisyro-hook-context',
+        display: false,
+        content: hookContext,
+        timestamp: Date.now(),
+      });
     const tools = getCurrentSystemMessage(
       context.filter((message) => message.role === 'system'),
     )?.toolsAdded;
@@ -790,7 +768,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         return resolved?.auth.apiKey;
       });
     const budget = workspaceBudget(inputLimit);
-    const branch = session.sessionManager.getBranch();
     const connectors = recoverConnectors?.(branch, inputLimit);
     const compaction = recoverContext && branch.findLast(({ type }) => type === 'compaction');
     if (

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { hookRunSchema, hookSettingsSchema } from '../../core/protocol/hook-preferences';
+import { hookAccessProcedures } from '../../core/protocol/hook-access';
+import { hookAuditProcedures } from '../../core/protocol/hook-audit';
+import { hookInspectionProcedures } from '../../core/protocol/hook-inspection';
+import { hookFileProcedures } from '../../core/protocol/hook-file-settings';
+import { hookSettingsSchema } from '../../core/protocol/hook-preferences';
 import { defineContract } from '../../core/protocol/contract';
 import {
   personalizationSchema,
@@ -133,7 +137,10 @@ export const settingsContract = defineContract('settings', {
   setLocale: { input: localeSchema, output: localeSchema },
   hooks: { input: z.undefined(), output: hookSettingsSchema },
   setHooks: { input: hookSettingsSchema, output: hookSettingsSchema },
-  hookHistory: { input: z.undefined(), output: z.array(hookRunSchema) },
+  ...hookFileProcedures,
+  ...hookInspectionProcedures,
+  ...hookAuditProcedures,
+  ...hookAccessProcedures,
   clearHookHistory: { input: z.undefined(), output: z.void() },
   personalization: { input: z.undefined(), output: personalizationSchema },
   setPersonalization: { input: personalizationSchema.partial(), output: personalizationSchema },
