@@ -54,13 +54,12 @@ export async function readHookFile(location: HookLocation) {
   try {
     const directory = await checkDirectory(location);
     const path = join(directory, 'hooks.json');
-    const entry = await lstat(path);
-    if (!entry.isFile()) throw new Error('HOOK_CONFIG_NOT_FILE');
     const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
     try {
       const stat = await file.stat();
-      if (!stat.isFile() || stat.dev !== entry.dev || stat.ino !== entry.ino)
-        throw new Error('HOOK_CONFIG_CHANGED');
+      const entry = await lstat(path);
+      if (!stat.isFile() || !entry.isFile()) throw new Error('HOOK_CONFIG_NOT_FILE');
+      if (stat.dev !== entry.dev || stat.ino !== entry.ino) throw new Error('HOOK_CONFIG_CHANGED');
       if (stat.size > maxFileBytes) throw new Error('HOOK_CONFIG_TOO_LARGE');
       const buffer = Buffer.alloc(stat.size + 1);
       let count = 0;
@@ -76,6 +75,8 @@ export async function readHookFile(location: HookLocation) {
     }
   } catch (error) {
     if (missing(error)) return null;
+    if (error instanceof Error && 'code' in error && error.code === 'ELOOP')
+      throw new Error('HOOK_CONFIG_NOT_FILE');
     throw error;
   }
 }

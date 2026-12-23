@@ -35,7 +35,8 @@ function directory(path: string, prefix = '') {
     (file) =>
       file.startsWith(prefix) &&
       file.endsWith('.ts') &&
-      !/(?:^|[\\/])(?:__tests__|tests?|fixtures)[\\/]|\.(?:d|test|spec)\.ts$/i.test(file),
+      !/(?:^|[\\/])(?:__tests__|tests?|fixtures)[\\/]/i.test(file) &&
+      !/\.(?:d|test|spec)\.ts$/i.test(file),
   );
   if (!files.length) throw new Error('Missing source files in ' + path);
   return total(files.sort().map((file) => count(join(path, file))));

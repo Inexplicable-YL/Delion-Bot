@@ -143,14 +143,17 @@ export function HookTransfer({
           <Button
             variant="accent"
             disabled={limit || (grouped ? !grouped.count : !selected.rules.length)}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(json);
-                setCopied(true);
-                setMessage('');
-              } catch (error) {
-                setMessage(errorMessage(error));
-              }
+            onClick={() => {
+              void navigator.clipboard.writeText(json).then(
+                () => {
+                  setCopied(true);
+                  setMessage('');
+                },
+                (error: unknown) => {
+                  setCopied(false);
+                  setMessage(errorMessage(error));
+                },
+              );
             }}
           >
             {copied ? t('settings.hook_copied') : t('ui.copy')}
