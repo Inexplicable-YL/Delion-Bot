@@ -23,21 +23,66 @@ import {
   SelectContent,
   SelectItem,
 } from '../../../../ui/Select';
+import { HookScopePicker, type HookScopeProps } from './HookScopePicker';
+import { SegmentedControl } from '../../../../ui/SegmentedControl';
 import { Switch } from '../../../../ui/Switch';
 import { Textarea } from '../../../../ui/Textarea';
 import { ErrorText } from '../../../../ui/Alert';
 
-export interface HookTransferProps {
+export interface HookTransferProps extends HookScopeProps {
   settings: HookSettings;
-  scope: HookRule['scope'];
-  projectId?: string;
-  projects: ReadonlyMap<string, { name: string }>;
   busy: boolean;
   error: Error | null;
   importRules: (rules: HookRule[], onSuccess: () => void) => void;
 }
 
-export function HookTransfer({
+interface TransferPageProps extends HookTransferProps {
+  mode: 'import' | 'export';
+  file?: { text: string; revision: string };
+  loading: boolean;
+  fileError: Error | null;
+  back: () => void;
+}
+
+export function HookTransfer(props: TransferPageProps) {
+  const { mode, scope, projectId, projects, changeScope, busy } = props;
+  const [text, setText] = useState('');
+  const [all, setAll] = useState(false);
+  const importing = mode === 'import';
+  const needsProject = importing && !all && scope === 'project' && !projectId;
+  return (
+    <>
+      <fieldset
+        disabled={busy}
+        className="mt-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 px-1"
+      >
+        <span className="text-ui-body text-ink">
+          {t(importing ? 'settings.hook_import_to' : 'settings.hook_export_from')}
+        </span>
+        <HookScopePicker
+          projects={projects}
+          scope={scope}
+          projectId={projectId}
+          changeScope={(next, id) => {
+            setAll(false);
+            changeScope(next, id);
+          }}
+          transfer={{ mode, selected: all, select: () => setAll(true) }}
+        />
+      </fieldset>
+      <TransferContent
+        key={all ? 'all' : scope + ':' + (projectId ?? '') + ':' + (props.file?.revision ?? '')}
+        {...props}
+        all={all}
+        text={text}
+        setText={setText}
+        needsProject={needsProject}
+      />
+    </>
+  );
+}
+
+function TransferContent({
   settings,
   scope,
   projectId,
@@ -45,22 +90,38 @@ export function HookTransfer({
   busy,
   error,
   importRules,
-  fileRules,
+  file,
+  loading,
+  fileError,
   mode,
   back,
-}: HookTransferProps & {
-  mode: 'import' | 'export';
-  fileRules: HookRule[];
-  back: () => void;
+  all,
+  text,
+  setText,
+  needsProject,
+}: TransferPageProps & {
+  all: boolean;
+  text: string;
+  setText: (value: string) => void;
+  needsProject: boolean;
 }) {
-  const [text, setText] = useState('');
+  const target = { scope, projectId };
+  const [fileRules] = useState(() =>
+    !all && file
+      ? planHookImport(file.text, {
+          windows: window.nisyro?.platform === 'win32',
+          target,
+        }).candidates.map((item) => item.rule)
+      : [],
+  );
+  const pending = !all && loading;
+  const readError = !all && fileError;
   const [format, setFormat] = useState<HookFormat>('native');
   const [duplicates, setDuplicates] = useState(false);
   const [plan, setPlan] = useState<HookImportPlan>();
   const [message, setMessage] = useState('');
-  const [output, setOutput] = useState('scope');
+  const [output, setOutput] = useState<'rules' | 'commands'>('rules');
   const [copied, setCopied] = useState(false);
-  const target = { scope, projectId };
   const count =
     plan?.candidates.filter((candidate) => duplicates || !candidate.duplicate).length ?? 0;
   function change(value: string) {
@@ -74,7 +135,7 @@ export function HookTransfer({
       const next = planHookImport(text, {
         windows: window.nisyro?.platform === 'win32',
         format: format === 'native' ? undefined : format,
-        target,
+        target: all ? 'original' : target,
         existing: settings.rules,
         fileRules,
       });
@@ -85,55 +146,90 @@ export function HookTransfer({
       );
     } catch (error) {
       setMessage(
-        errorMessage(error) === 'HOOK_PROJECT_UNAVAILABLE'
-          ? t('settings.hook_project_required')
+        errorMessage(error) === 'HOOK_SCOPE_REQUIRED'
+          ? t('settings.hook_scope_required')
           : errorMessage(error),
       );
     }
   }
   if (mode === 'export') {
-    const scoped = scopedHookSettings(settings, target, fileRules);
-    const grouped = output === 'commands' ? exportHookCommands(scoped, target) : null;
-    const selected = output === 'all' ? settings : scoped;
-    const limit = !grouped && selected.rules.length > 128;
+    const selected = all ? settings : scopedHookSettings(settings, target, fileRules);
+    const grouped = output === 'commands' ? exportHookCommands(selected, target) : null;
+    const rulesCount = grouped?.count ?? selected.rules.length;
+    const limit = !grouped && rulesCount > 128;
     const json = grouped?.text ?? JSON.stringify(selected, null, 2);
+    const canChooseFormat = !all && (scope !== 'project' || !!projectId);
+    const hint = grouped
+      ? 'settings.hook_commands_hint'
+      : all
+        ? 'settings.hook_backup_hint'
+        : scope === 'project' && !projectId
+          ? 'settings.hook_projects_hint'
+          : 'settings.hook_rules_hint';
     return (
       <>
         <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
-          <Select
-            value={output}
-            onValueChange={(value) => {
-              setOutput(value);
-              setMessage('');
-              setCopied(false);
-            }}
-          >
-            <SelectTrigger aria-label={t('settings.export')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="scope">{t('settings.hook_export_scope')}</SelectItem>
-              <SelectItem value="all">{t('settings.hook_export')}</SelectItem>
-              {(scope === 'global' || projectId) && (
-                <SelectItem value="commands">{t('settings.hook_export_grouped')}</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-          <Textarea
-            readOnly
-            rows={10}
-            className="font-mono"
-            aria-label={t('settings.export')}
-            value={json}
-            spellCheck={false}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          {grouped && grouped.excluded.length > 0 && (
-            <p className="text-ui-subhead text-ink-2">
-              {t('settings.hook_excluded', { value0: grouped.excluded.join(', ') })}
-            </p>
+          {canChooseFormat && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-ui-body text-ink">{t('settings.hook_export_format')}</span>
+              <SegmentedControl
+                aria-label={t('settings.hook_export_format')}
+                options={['rules', 'commands'] as const}
+                labels={{
+                  rules: t('settings.hook_export_rules'),
+                  commands: t('settings.hook_export_grouped'),
+                }}
+                value={output}
+                onChange={(next) => {
+                  setOutput(next);
+                  setMessage('');
+                  setCopied(false);
+                }}
+              />
+            </div>
           )}
-          {limit && <ErrorText>{t('settings.hook_bad_document')}</ErrorText>}
+          <p className="text-ui-subhead text-ink-2">{t(hint)}</p>
+          {pending ? (
+            <p>{t('settings.hook_loading')}</p>
+          ) : readError ? (
+            <ErrorText>{errorMessage(readError)}</ErrorText>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2 text-ui-body">
+                <span>{t('settings.hook_export_count', { value0: rulesCount })}</span>
+                {!!fileRules.length && !grouped && (
+                  <span className="text-ui-subhead text-ink-2">
+                    {t('settings.hook_file_count', { value0: fileRules.length })}
+                  </span>
+                )}
+              </div>
+              {grouped && grouped.excluded.length > 0 && (
+                <p className="break-words text-ui-subhead text-ink-2">
+                  {t('settings.hook_excluded', { value0: grouped.excluded.join(', ') })}
+                </p>
+              )}
+              {limit ? (
+                <ErrorText>{t('settings.hook_export_limit')}</ErrorText>
+              ) : (
+                rulesCount > 0 && (
+                  <details>
+                    <summary className="cursor-pointer text-ui-callout text-ink-2">
+                      {t('settings.hook_preview_json')}
+                    </summary>
+                    <Textarea
+                      readOnly
+                      rows={8}
+                      className="mt-2 font-mono"
+                      aria-label={t('settings.export')}
+                      value={json}
+                      spellCheck={false}
+                      onFocus={(event) => event.currentTarget.select()}
+                    />
+                  </details>
+                )
+              )}
+            </>
+          )}
           {message && <ErrorText>{message}</ErrorText>}
         </div>
         <DialogFooter>
@@ -142,7 +238,7 @@ export function HookTransfer({
           </Button>
           <Button
             variant="accent"
-            disabled={limit || (grouped ? !grouped.count : !selected.rules.length)}
+            disabled={pending || !!readError || limit || !rulesCount}
             onClick={() => {
               void navigator.clipboard.writeText(json).then(
                 () => {
@@ -156,7 +252,7 @@ export function HookTransfer({
               );
             }}
           >
-            {copied ? t('settings.hook_copied') : t('ui.copy')}
+            {copied ? t('settings.hook_copied') : t('settings.hook_copy_rules')}
           </Button>
         </DialogFooter>
       </>
@@ -165,6 +261,9 @@ export function HookTransfer({
   return (
     <>
       <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
+        <p className="text-ui-subhead text-ink-2">
+          {t(all ? 'settings.hook_restore_hint' : 'settings.hook_transfer_hint')}
+        </p>
         <Textarea
           aria-label={t('settings.hook_import')}
           rows={plan ? 4 : 9}
@@ -180,7 +279,6 @@ export function HookTransfer({
             {t('settings.hook_format')} · {t('settings.hook_' + format)}
           </summary>
           <div className="pt-2">
-            {' '}
             <Select
               value={format}
               onValueChange={(value) => {
@@ -235,6 +333,7 @@ export function HookTransfer({
           </>
         )}
         {message && <ErrorText>{message}</ErrorText>}
+        {readError && <ErrorText>{errorMessage(readError)}</ErrorText>}
         {error && <ErrorText>{errorMessage(error)}</ErrorText>}
       </div>
       <DialogFooter>
@@ -242,8 +341,12 @@ export function HookTransfer({
           {t('ui.back')}
         </Button>
         {!plan ? (
-          <Button variant="accent" disabled={busy || !text.trim()} onClick={inspect}>
-            {t('settings.hook_inspect')}
+          <Button
+            variant="accent"
+            disabled={busy || pending || !!readError || needsProject || !text.trim()}
+            onClick={inspect}
+          >
+            {pending ? t('settings.hook_loading') : t('settings.hook_inspect')}
           </Button>
         ) : (
           <Button

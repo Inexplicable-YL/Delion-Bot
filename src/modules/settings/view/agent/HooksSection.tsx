@@ -9,7 +9,6 @@ import {
   EllipsisHorizontalIcon,
   ClockIcon,
   ChevronDownIcon,
-  FolderIcon,
   BellIcon,
   CommandLineIcon,
   ChatBubbleLeftEllipsisIcon,
@@ -57,7 +56,7 @@ import { Switch } from '../../../../ui/Switch';
 import { SectionHeader } from '../../../../ui/SectionHeader';
 import { SearchInput } from '../../../../ui/SearchInput';
 import { ToggleChip } from '../../../../ui/ToggleChip';
-import { SegmentedControl } from '../../../../ui/SegmentedControl';
+import { HookScopePicker, ProjectMenu } from './HookScopePicker';
 import { Textarea } from '../../../../ui/Textarea';
 import { HookIcon } from '../../../../ui/HookIcon';
 import { EmptyState } from '../../../../ui/EmptyState';
@@ -67,8 +66,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   useAfterMenuClose,
 } from '../../../../ui/DropdownMenu';
@@ -169,55 +166,6 @@ function ToolMatcher({ matcher, change }: { matcher: string; change: (matcher: s
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
-  );
-}
-
-function ProjectMenu({
-  projects,
-  value,
-  change,
-  allowAll = false,
-}: {
-  projects: ReadonlyMap<string, WorkspaceEntry>;
-  value?: string;
-  change: (projectId: string | undefined) => void;
-  allowAll?: boolean;
-}) {
-  const names = new Set<string>();
-  const duplicates = new Set<string>();
-  for (const { name } of projects.values()) {
-    if (names.has(name)) duplicates.add(name);
-    names.add(name);
-  }
-  return (
-    <DropdownMenuContent align="start" className="w-64">
-      <DropdownMenuRadioGroup value={value} onValueChange={(id) => change(id || undefined)}>
-        {allowAll && (
-          <>
-            <DropdownMenuRadioItem value="">{label('all_projects')}</DropdownMenuRadioItem>
-            {projects.size > 0 && <DropdownMenuSeparator />}
-          </>
-        )}
-        {Array.from(projects.values(), (entry) => (
-          <DropdownMenuRadioItem
-            key={entry.id}
-            value={entry.id}
-            textValue={entry.name}
-            title={entry.path}
-            className="py-2"
-          >
-            <FolderIcon aria-hidden />
-            <span className="grid min-w-0 gap-0.5">
-              <span className="truncate">{entry.name}</span>
-              {duplicates.has(entry.name) && entry.path && (
-                <span className="break-all text-ui-subhead text-ink-2">{entry.path}</span>
-              )}
-            </span>
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-      {!projects.size && <DropdownMenuItem disabled>{label('no_projects')}</DropdownMenuItem>}
-    </DropdownMenuContent>
   );
 }
 
@@ -520,6 +468,11 @@ export function HooksSection() {
   const [search, setSearch] = useState('');
   const selectedProject = scope === 'project' && selectedId ? projects.get(selectedId) : undefined;
   const projectId = selectedProject?.id;
+  function changeScope(next: HookRule['scope'], id?: string) {
+    setScope(next);
+    setSelectedId(id);
+    setSearch('');
+  }
   const menu = useAfterMenuClose();
   const [historySearch, setHistorySearch] = useState('');
   const history = useInfiniteQuery({
@@ -540,9 +493,7 @@ export function HooksSection() {
       if (editing) {
         const saved = next.rules.find((rule) => rule.id === editing.id);
         if (saved) {
-          setScope(saved.scope);
-          setSelectedId(saved.projectId);
-          setSearch('');
+          changeScope(saved.scope, saved.projectId);
         }
       }
       setEditing(null);
@@ -643,33 +594,11 @@ export function HooksSection() {
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         {tab === 'rules' ? (
           <>
-            <SegmentedControl
-              aria-label={label('scope')}
-              options={hookScopes}
-              labels={{
-                global: label('global'),
-                chat: label('chat'),
-                project: selectedProject?.name ?? label('project'),
-              }}
-              menus={{
-                project: (
-                  <ProjectMenu
-                    projects={projects}
-                    value={scope === 'project' ? (projectId ?? '') : undefined}
-                    allowAll
-                    change={(id) => {
-                      setScope('project');
-                      setSelectedId(id);
-                      setSearch('');
-                    }}
-                  />
-                ),
-              }}
-              value={scope}
-              onChange={(next) => {
-                setScope(next);
-                setSearch('');
-              }}
+            <HookScopePicker
+              projects={projects}
+              scope={scope}
+              projectId={projectId}
+              changeScope={changeScope}
             />
             <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
               <SearchInput
@@ -982,7 +911,7 @@ export function HooksSection() {
       )}
       {configOpen && (
         <HookConfigDialog
-          key={projectId ?? scope}
+          changeScope={changeScope}
           scopeLabel={selectedProject?.name ?? label(scope === 'project' ? 'all_projects' : scope)}
           projects={projects}
           settings={settings.data}

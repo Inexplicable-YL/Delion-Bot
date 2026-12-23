@@ -3603,12 +3603,34 @@ export const messages: Record<string, string> = {
   'settings.hook_destination_localSettings': 'Working directory',
   'settings.hook_include_duplicates': 'Include duplicates',
   'settings.hook_duplicate': 'Duplicate',
-  'settings.hook_export_grouped': 'Compatible commands only (hooks.json)',
+  'settings.hook_import_to': 'Import to',
+  'settings.hook_export_from': 'Export from',
+  'settings.hook_all_scopes': 'All scopes',
+  'settings.hook_original_scope': 'Keep original scopes',
+  'settings.hook_export_format': 'Export format',
+  'settings.hook_export_rules': 'All rules (Nisyro)',
+  'settings.hook_export_grouped': 'Commands only (hooks.json)',
+  'settings.hook_rules_hint':
+    'Import into Nisyro with conditions and actions intact. Grants and trust stay on this device.',
+  'settings.hook_commands_hint':
+    'For hooks.json. Only commands that convert without losing settings are included. They are disabled and have no scope.',
+  'settings.hook_backup_hint':
+    'Back up in-app rules across all scopes, excluding hooks.json. Choose “Keep original scopes” when restoring.',
+  'settings.hook_projects_hint':
+    'Copy in-app rules from all projects with their project assignments. Select one project to include its file commands.',
+  'settings.hook_export_count': 'Rules to export: {value0}',
+  'settings.hook_file_count': 'File commands included: {value0}',
+  'settings.hook_preview_json': 'Preview JSON',
+  'settings.hook_copy_rules': 'Copy rules',
+  'settings.hook_export_limit':
+    'Export up to 128 rules at once. Select a smaller scope or export commands only.',
   'settings.hook_excluded': 'Skipped incompatible rules: {value0}',
   'settings.hook_transfer_hint':
-    'Review the scope and commands before importing. Imported rules start disabled.',
-  'settings.hook_export_scope': 'Rules in this scope',
-  'settings.hook_export': 'Back up all in-app rules',
+    'All rules go to the selected scope and start disabled. Paste to review rules and duplicates.',
+  'settings.hook_restore_hint':
+    'Restore each rule to the scope in the Nisyro backup. Imported rules start disabled.',
+  'settings.hook_scope_required':
+    'hooks.json has no scope. Select Global, Chat or a specific project.',
   'settings.hook_paste': 'Paste rules or the contents of hooks.json',
   'settings.hook_copied': 'Copied',
   'settings.hook_source': 'Edit source file',
@@ -3617,7 +3639,6 @@ export const messages: Record<string, string> = {
   'settings.hook_manage_more': 'More configuration actions',
   'settings.hook_export_hint':
     'Copy rules to import them elsewhere. Grants and trust stay on this device.',
-  'settings.hook_project_required': 'Select a project before importing commands without a scope.',
   'settings.hook_file_issue': 'Some commands could not be read. Check the source file first.',
   'settings.hook_bad_document':
     'Check the JSON, events and match patterns. You can save up to 128 rules.',

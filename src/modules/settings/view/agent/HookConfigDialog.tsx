@@ -25,7 +25,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '../../../../ui/DropdownMenu';
-import { planHookImport } from '../../../../core/protocol/hook-transfer';
 import type { HookRule } from '../../../../core/protocol/hook-preferences';
 import { HookTransfer, type HookTransferProps } from './HookTransfer';
 import { HookVersions } from './HookVersions';
@@ -67,7 +66,6 @@ export function HookConfigDialog(
   const { scope, projectId = null, close, settings, scopeLabel, projects } = props;
   const hasFile = scope === 'global' || (scope === 'project' && !!projectId);
   const [page, setPage] = useState<Page>('rules');
-  const [fileRules, setFileRules] = useState<HookRule[]>([]);
   const client = useQueryClient();
   const queryKey = ['settings', 'hook-config', projectId];
   const config = useQuery({
@@ -112,12 +110,15 @@ export function HookConfigDialog(
     if (data) update.mutate({ projectId, revision: data.revision, edit: change });
   };
   const error =
-    update.error ?? config.error ?? (review.variables === draft ? review.error : undefined);
+    update.error ??
+    (hasFile ? config.error : null) ??
+    (review.variables === draft ? review.error : undefined);
 
   const local = settings.rules.filter(
     (item) => item.scope === scope && (!projectId || item.projectId === projectId),
   );
   const total = local.length + (data?.entries.length ?? 0);
+  const transferring = page === 'import' || page === 'export';
   const overview = page === 'rules' && !rule;
   const fileEditor = page === 'source' || !!rule;
   const back = () => {
@@ -129,13 +130,6 @@ export function HookConfigDialog(
     update.reset();
   };
   const transfer = (mode: 'import' | 'export') => {
-    const commands = data?.entries.length
-      ? planHookImport(data.text, {
-          windows: window.nisyro?.platform === 'win32',
-          target: { scope, projectId: props.projectId },
-        }).candidates.map((item) => item.rule)
-      : [];
-    setFileRules(commands);
     setPage(mode);
     setRemove(undefined);
   };
@@ -157,12 +151,13 @@ export function HookConfigDialog(
     >
       <DialogContent size="lg" className="flex min-h-0 flex-col">
         <DialogHeader>
-          <DialogTitle className="min-w-0 truncate" title={scopeLabel}>
-            {title} · {scopeLabel}
+          <DialogTitle className="min-w-0 truncate" title={transferring ? undefined : scopeLabel}>
+            {title}
+            {!transferring && ' · ' + scopeLabel}
           </DialogTitle>
           <DialogClose disabled={busy} />
         </DialogHeader>
-        <DialogDescription className={overview ? 'sr-only' : undefined}>
+        <DialogDescription className={fileEditor ? undefined : 'sr-only'}>
           {page === 'import'
             ? t('settings.hook_transfer_hint')
             : page === 'export'
@@ -171,8 +166,15 @@ export function HookConfigDialog(
                 ? policy
                 : t('settings.hooks_description')}
         </DialogDescription>
-        {page === 'import' || page === 'export' ? (
-          <HookTransfer {...props} fileRules={fileRules} mode={page} back={back} />
+        {transferring ? (
+          <HookTransfer
+            {...props}
+            file={data?.entries.length ? data : undefined}
+            fileError={hasFile ? config.error : null}
+            loading={hasFile && config.isPending}
+            mode={page}
+            back={back}
+          />
         ) : (
           <>
             {overview && (
@@ -180,7 +182,7 @@ export function HookConfigDialog(
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={busy || (hasFile && config.isPending)}
+                  disabled={busy}
                   onClick={() => transfer('import')}
                 >
                   <ArrowDownTrayIcon />
@@ -189,9 +191,7 @@ export function HookConfigDialog(
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={
-                    busy || (hasFile && config.isPending) || (!total && !settings.rules.length)
-                  }
+                  disabled={busy}
                   onClick={() => transfer('export')}
                 >
                   <ArrowUpTrayIcon />

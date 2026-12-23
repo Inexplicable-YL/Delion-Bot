@@ -17,7 +17,7 @@ export interface ImportTarget {
 export interface HookImportOptions {
   windows: boolean;
   format?: HookFormat;
-  target?: ImportTarget;
+  target?: ImportTarget | 'original';
   existing?: readonly HookRule[];
   fileRules?: readonly HookRule[];
 }
@@ -86,6 +86,7 @@ export function planHookImport(text: string, options: HookImportOptions): HookIm
     try {
       const document = selectDocument(source.value, options.format);
       const grouped = parseHookDocument(document, options.windows, source);
+      if (options.target === 'original') throw new Error('HOOK_SCOPE_REQUIRED');
       parsed = grouped.rules;
       diagnostics = grouped.diagnostics;
     } catch (error) {
@@ -97,7 +98,7 @@ export function planHookImport(text: string, options: HookImportOptions): HookIm
   }
   const seen = new Set([...existing, ...(options.fileRules ?? [])].map(candidateIdentity));
   const candidates = parsed.map((input) => {
-    const rule = scoped(input, native.success ? undefined : options.target);
+    const rule = scoped(input, options.target === 'original' ? undefined : options.target);
     const key = candidateIdentity(rule);
     const duplicate = seen.has(key);
     seen.add(key);

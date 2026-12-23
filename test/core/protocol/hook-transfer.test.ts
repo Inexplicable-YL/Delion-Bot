@@ -98,3 +98,29 @@ it('exports only the selected project and skips existing file commands without r
   expect(plan.remaining).toBe(128);
   expect(importedRules(plan, false)).toMatchObject([{ value: 'local', enabled: false }]);
 });
+
+it('remaps native rules before duplicate detection and restores scopes only when requested', () => {
+  const commands = JSON.stringify({
+    hooks: { Stop: [{ hooks: [{ type: 'command', command: 'check' }] }] },
+  });
+  const [global] = importHookRules(commands, false);
+  const source = JSON.stringify({ enabled: true, rules: [{ ...global, enabled: true }] });
+  const target = { scope: 'project' as const, projectId: 'work' };
+  const project = importedRules(
+    planHookImport(source, { windows: false, target, existing: [global!] }),
+    false,
+  );
+  expect(project).toMatchObject([{ ...target, enabled: false }]);
+  const repeated = planHookImport(source, { windows: false, target, existing: project });
+  expect(importedRules(repeated, false)).toEqual([]);
+  const backup = JSON.stringify({ enabled: true, rules: project });
+  const [chat] = importedRules(
+    planHookImport(backup, { windows: false, target: { scope: 'chat' } }),
+    false,
+  );
+  expect(chat?.scope).toBe('chat');
+  expect(chat?.projectId).toBeUndefined();
+  const original = { windows: false, target: 'original' as const };
+  expect(importedRules(planHookImport(backup, original), false)).toMatchObject([target]);
+  expect(() => planHookImport(commands, original)).toThrow('HOOK_SCOPE_REQUIRED');
+});

@@ -75,7 +75,9 @@ Review a file draft before saving. Independent edits can merge; overlapping edit
 
 Open [**Hook configuration**](screenshots/zh-CN/hook-configuration.png) beside the search field to review rules in the selected scope. A global or individual project view includes commands from its file. Use **More → Edit source file** for JSON and version history.
 
-**Export** copies the selected rules, including file commands resolved for this platform. You can also back up all in-app rules or copy compatible commands. **Import** checks for duplicates before creating disabled in-app rules with fresh IDs. Select `claude` or `codex` for compatible command input and output. These adapters translate supported tool names, arguments, responses and transcript formats. They do not load plugins, run asynchronous handlers or send terminal escape sequences.
+**Export** starts in the scope selected in the list. Choose Nisyro rules to keep actions and conditions, or commands only for a scope-free `hooks.json`. Global and individual project exports include file commands resolved for this platform. All projects and all scopes copy only in-app rules. The preview shows the count and any skipped rules.
+
+**Import** moves all pasted rules to the selected scope before checking for duplicates. Pick a specific project to import into it. Choose **Keep original scopes** to restore a Nisyro backup across scopes. Imported rules start disabled with fresh IDs. Select `claude` or `codex` for compatible command input and output. These adapters translate supported tool names, arguments, responses and transcript formats. They do not load plugins, run asynchronous handlers or send terminal escape sequences.
 
 ## Permissions and diagnostics
 
