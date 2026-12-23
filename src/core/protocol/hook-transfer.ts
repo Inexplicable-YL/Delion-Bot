@@ -19,6 +19,7 @@ export interface HookImportOptions {
   format?: HookFormat;
   target?: ImportTarget;
   existing?: readonly HookRule[];
+  fileRules?: readonly HookRule[];
 }
 export interface ImportCandidate {
   rule: HookRule;
@@ -94,7 +95,7 @@ export function planHookImport(text: string, options: HookImportOptions): HookIm
       throw new Error(hookIssue('HOOK_INVALID_DOCUMENT', [], source, cause));
     }
   }
-  const seen = new Set(existing.map(candidateIdentity));
+  const seen = new Set([...existing, ...(options.fileRules ?? [])].map(candidateIdentity));
   const candidates = parsed.map((input) => {
     const rule = scoped(input, native.success ? undefined : options.target);
     const key = candidateIdentity(rule);
@@ -162,6 +163,18 @@ function transferable(rule: HookRule) {
   const normalized = { ...restored, scope: rule.scope, projectId: rule.projectId };
   if (candidateIdentity(normalized) !== candidateIdentity(rule)) return;
   return command;
+}
+
+export function scopedHookSettings(
+  settings: HookSettings,
+  target: ImportTarget,
+  fileRules: readonly HookRule[],
+): HookSettings {
+  const rules = settings.rules.filter(
+    (rule) =>
+      rule.scope === target.scope && (!target.projectId || rule.projectId === target.projectId),
+  );
+  return { enabled: settings.enabled, rules: [...rules, ...fileRules] };
 }
 
 export function exportHookCommands(settings: HookSettings, target: ImportTarget) {

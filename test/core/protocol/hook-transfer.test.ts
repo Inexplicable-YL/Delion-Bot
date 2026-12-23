@@ -3,6 +3,7 @@ import {
   exportHookCommands,
   importedRules,
   planHookImport,
+  scopedHookSettings,
 } from '../../../src/core/protocol/hook-transfer';
 function importHookRules(text: string, windows: boolean) {
   return importedRules(planHookImport(text, { windows }), true);
@@ -72,4 +73,28 @@ it('extracts grouped commands from external settings without importing unrelated
     value: 'check',
     enabled: false,
   });
+});
+
+it('exports only the selected project and skips existing file commands without reducing settings capacity', () => {
+  const target = { scope: 'project' as const, projectId: 'work' };
+  const fileRules = importedRules(
+    planHookImport(
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'check' }] }] } }),
+      { windows: false, target },
+    ),
+    true,
+  );
+  const rule = fileRules[0]!;
+  const settings = {
+    enabled: true,
+    rules: [
+      { ...rule, id: crypto.randomUUID(), value: 'other', projectId: 'other' },
+      { ...rule, id: crypto.randomUUID(), value: 'local' },
+    ],
+  };
+  const exported = scopedHookSettings(settings, target, fileRules);
+  expect(exported.rules.map((item) => item.value)).toEqual(['local', 'check']);
+  const plan = planHookImport(JSON.stringify(exported), { windows: false, fileRules });
+  expect(plan.remaining).toBe(128);
+  expect(importedRules(plan, false)).toMatchObject([{ value: 'local', enabled: false }]);
 });

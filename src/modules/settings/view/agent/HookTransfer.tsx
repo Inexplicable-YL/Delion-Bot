@@ -5,6 +5,7 @@ import {
   exportHookCommands,
   importedRules,
   planHookImport,
+  scopedHookSettings,
   type HookImportPlan,
 } from '../../../../core/protocol/hook-transfer';
 import {
@@ -30,9 +31,9 @@ export interface HookTransferProps {
   settings: HookSettings;
   scope: HookRule['scope'];
   projectId?: string;
+  projects: ReadonlyMap<string, { name: string }>;
   busy: boolean;
   error: Error | null;
-  close: () => void;
   importRules: (rules: HookRule[], onSuccess: () => void) => void;
 }
 
@@ -40,20 +41,26 @@ export function HookTransfer({
   settings,
   scope,
   projectId,
+  projects,
   busy,
   error,
-  close,
   importRules,
-  active,
-  onImported,
-}: HookTransferProps & { active: boolean; onImported: () => void }) {
+  fileRules,
+  mode,
+  back,
+}: HookTransferProps & {
+  mode: 'import' | 'export';
+  fileRules: HookRule[];
+  back: () => void;
+}) {
   const [text, setText] = useState('');
   const [format, setFormat] = useState<HookFormat>('native');
   const [duplicates, setDuplicates] = useState(false);
   const [plan, setPlan] = useState<HookImportPlan>();
   const [message, setMessage] = useState('');
+  const [output, setOutput] = useState('scope');
+  const [copied, setCopied] = useState(false);
   const target = { scope, projectId };
-  const missingProject = scope === 'project' && !projectId;
   const count =
     plan?.candidates.filter((candidate) => duplicates || !candidate.duplicate).length ?? 0;
   function change(value: string) {
@@ -69,6 +76,7 @@ export function HookTransfer({
         format: format === 'native' ? undefined : format,
         target,
         existing: settings.rules,
+        fileRules,
       });
       setPlan(next);
       setMessage(
@@ -76,66 +84,123 @@ export function HookTransfer({
           (!next.candidates.length ? t('settings.hook_bad_document') : ''),
       );
     } catch (error) {
-      setMessage(errorMessage(error));
+      setMessage(
+        errorMessage(error) === 'HOOK_PROJECT_UNAVAILABLE'
+          ? t('settings.hook_project_required')
+          : errorMessage(error),
+      );
     }
   }
-  if (!active) return null;
-  return (
-    <>
-      <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
-        <div className="flex flex-wrap items-center gap-2">
+  if (mode === 'export') {
+    const scoped = scopedHookSettings(settings, target, fileRules);
+    const grouped = output === 'commands' ? exportHookCommands(scoped, target) : null;
+    const selected = output === 'all' ? settings : scoped;
+    const limit = !grouped && selected.rules.length > 128;
+    const json = grouped?.text ?? JSON.stringify(selected, null, 2);
+    return (
+      <>
+        <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
           <Select
-            value={format}
+            value={output}
             onValueChange={(value) => {
-              const next = hookFormats.find((item) => item === value);
-              if (next) {
-                setFormat(next);
-                change(text);
-              }
+              setOutput(value);
+              setMessage('');
+              setCopied(false);
             }}
           >
-            <SelectTrigger aria-label={t('settings.hook_format')}>
+            <SelectTrigger aria-label={t('settings.export')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {hookFormats.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t('settings.hook_' + value)}
-                </SelectItem>
-              ))}
+              <SelectItem value="scope">{t('settings.hook_export_scope')}</SelectItem>
+              <SelectItem value="all">{t('settings.hook_export')}</SelectItem>
+              {(scope === 'global' || projectId) && (
+                <SelectItem value="commands">{t('settings.hook_export_grouped')}</SelectItem>
+              )}
             </SelectContent>
           </Select>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy || !!text || !settings.rules.length}
-            onClick={() => change(JSON.stringify(settings, null, 2))}
-          >
-            {t('settings.hook_export')}
+          <Textarea
+            readOnly
+            rows={10}
+            className="font-mono"
+            aria-label={t('settings.export')}
+            value={json}
+            spellCheck={false}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          {grouped && grouped.excluded.length > 0 && (
+            <p className="text-ui-subhead text-ink-2">
+              {t('settings.hook_excluded', { value0: grouped.excluded.join(', ') })}
+            </p>
+          )}
+          {limit && <ErrorText>{t('settings.hook_bad_document')}</ErrorText>}
+          {message && <ErrorText>{message}</ErrorText>}
+        </div>
+        <DialogFooter>
+          <Button variant="secondary" onClick={back}>
+            {t('ui.back')}
           </Button>
           <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy || !!text || missingProject || scope === 'chat'}
-            onClick={() => {
-              const output = exportHookCommands(settings, target);
-              change(output.count ? output.text : '');
-              if (output.excluded.length)
-                setMessage(t('settings.hook_excluded', { value0: output.excluded.join(', ') }));
-              else if (!output.count) setMessage(t('settings.hook_no_rules'));
+            variant="accent"
+            disabled={limit || (grouped ? !grouped.count : !selected.rules.length)}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(json);
+                setCopied(true);
+                setMessage('');
+              } catch (error) {
+                setMessage(errorMessage(error));
+              }
             }}
           >
-            {t('settings.hook_export_grouped')}
+            {copied ? t('settings.hook_copied') : t('ui.copy')}
           </Button>
-        </div>
+        </DialogFooter>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
         <Textarea
-          aria-label={t('settings.hook_transfer')}
-          rows={10}
+          aria-label={t('settings.hook_import')}
+          rows={plan ? 4 : 9}
           className="font-mono"
+          placeholder={t('settings.hook_paste')}
           value={text}
+          disabled={busy}
           onChange={(event) => change(event.target.value)}
           spellCheck={false}
         />
+        <details>
+          <summary className="cursor-pointer text-ui-callout text-ink-2">
+            {t('settings.hook_format')} · {t('settings.hook_' + format)}
+          </summary>
+          <div className="pt-2">
+            {' '}
+            <Select
+              value={format}
+              onValueChange={(value) => {
+                const next = hookFormats.find((item) => item === value);
+                if (next) {
+                  setFormat(next);
+                  change(text);
+                }
+              }}
+            >
+              <SelectTrigger aria-label={t('settings.hook_format')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {hookFormats.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t('settings.hook_' + value)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </details>
         {plan && (
           <>
             {plan.candidates.some((candidate) => candidate.duplicate) && (
@@ -154,7 +219,8 @@ export function HookTransfer({
                   rule.name,
                   rule.event,
                   rule.format ?? 'native',
-                  t('settings.hook_' + rule.scope),
+                  (rule.projectId && projects.get(rule.projectId)?.name) ||
+                    t('settings.hook_' + rule.scope),
                   duplicate && t('settings.hook_duplicate'),
                   approval && t('settings.hook_allow_approval'),
                 ]
@@ -169,8 +235,8 @@ export function HookTransfer({
         {error && <ErrorText>{errorMessage(error)}</ErrorText>}
       </div>
       <DialogFooter>
-        <Button disabled={busy} variant="secondary" onClick={close}>
-          {t('settings.cancel')}
+        <Button variant="secondary" disabled={busy} onClick={back}>
+          {t('ui.back')}
         </Button>
         {!plan ? (
           <Button variant="accent" disabled={busy || !text.trim()} onClick={inspect}>
@@ -180,12 +246,7 @@ export function HookTransfer({
           <Button
             variant="accent"
             disabled={busy || !count || count > plan.remaining || !!plan.diagnostics.length}
-            onClick={() =>
-              importRules(importedRules(plan, duplicates), () => {
-                change('');
-                onImported();
-              })
-            }
+            onClick={() => importRules(importedRules(plan, duplicates), back)}
           >
             {t('settings.hook_import')} · {count}
           </Button>

@@ -983,12 +983,22 @@ export function HooksSection() {
       {configOpen && (
         <HookConfigDialog
           key={projectId ?? scope}
+          scopeLabel={selectedProject?.name ?? label(scope === 'project' ? 'all_projects' : scope)}
+          projects={projects}
           settings={settings.data}
           scope={scope}
           projectId={projectId}
           busy={busy}
           error={update.error}
-          close={() => setConfigOpen(false)}
+          close={() => {
+            update.reset();
+            setConfigOpen(false);
+          }}
+          editRule={(rule) => {
+            setConfigOpen(false);
+            update.reset();
+            setEditing(rule);
+          }}
           importRules={(imported, onSuccess) =>
             update.mutate({ enabled: true, rules: [...rules, ...imported] }, { onSuccess })
           }

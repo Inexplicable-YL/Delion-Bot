@@ -73,9 +73,9 @@ User file commands run when enabled. Project commands require local trust for ea
 
 Review a file draft before saving. Independent edits can merge; overlapping edits show their location. The app retains up to 12 local versions per file, including command arguments. Restore a version as a draft and check it before saving. Trust and permission grants are not backed up with the file. You can clear versions separately from run history.
 
-Open **Hook configuration** beside the search field to switch between the configuration file and **Import & Export**. General chats and the all-projects view open **Import & Export** directly.
+Open [**Hook configuration**](screenshots/zh-CN/hook-configuration.png) beside the search field to review rules in the selected scope. A global or individual project view includes commands from its file. Use **More → Edit source file** for JSON and version history.
 
-**Import & Export** supports native settings and grouped command documents. Imports create disabled rules with fresh IDs. Select `claude` or `codex` for compatible command input and output. These adapters translate supported tool names, arguments, responses and transcript formats. They do not load plugins, run asynchronous handlers or send terminal escape sequences.
+**Export** copies the selected rules, including file commands resolved for this platform. You can also back up all in-app rules or copy compatible commands. **Import** checks for duplicates before creating disabled in-app rules with fresh IDs. Select `claude` or `codex` for compatible command input and output. These adapters translate supported tool names, arguments, responses and transcript formats. They do not load plugins, run asynchronous handlers or send terminal escape sequences.
 
 ## Permissions and diagnostics
 
