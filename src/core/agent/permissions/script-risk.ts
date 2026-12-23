@@ -13,7 +13,7 @@ import { matchHardBlockedBash, matchSecretReadForm } from './shell/dangerous-pat
 import { extractBashPathIntents, commandChangesDirectory } from './shell/path-intents';
 import { unwrapCommandWrappers, unwrapBashCommandWrappers } from './shell/bash-wrapper-unwrap';
 import { windowsRedirections, commandEffects } from './boundary';
-import { serviceEffect } from './operands/service';
+import { serviceEffects } from './operands/service';
 import type { SessionPolicy } from '../sandbox/mode';
 import { pathCapability, sensitivePath } from './paths';
 import { sensitiveValue } from './credentials';
@@ -410,9 +410,15 @@ export function scriptShellRisk(source: string, policy: SessionPolicy, filename:
           .at(-1)!
           .replace(/\.(?:exe|cmd|bat)$/i, '')
           .toLowerCase();
-        const service = serviceEffect(program, args);
-        if (service === 'private' || service === 'access') return 'private';
-        if (service === 'publish' || service === 'delete' || service === 'execute') return service;
+        const service = serviceEffects(program, args);
+        if (service) {
+          const { consequences } = service;
+          if (consequences.has('private') || consequences.has('access')) return 'private';
+          if (consequences.has('publish')) return 'publish';
+          if (consequences.has('delete')) return 'delete';
+          if (consequences.has('execute')) return 'execute';
+          if (!service.inspected) return 'scope';
+        }
         const parsed = commandEffects(program, args, shell);
         if (parsed?.consequences.has('private')) return 'private';
         if (parsed?.consequences.has('publish')) return 'publish';
@@ -420,6 +426,7 @@ export function scriptShellRisk(source: string, policy: SessionPolicy, filename:
           return 'execute';
         if (parsed?.consequences.has('delete')) return 'delete';
         const paths = [
+          ...(service?.paths ?? []),
           ...(parsed?.paths ?? []),
           ...(shell === 'bash' ? extractBashPathIntents(candidate) : []),
           ...(redirection?.paths ?? []),
@@ -428,7 +435,7 @@ export function scriptShellRisk(source: string, policy: SessionPolicy, filename:
           const target = pathCapability(intent, policy);
           if (target.risk === 'sensitive') return 'private';
           if (target.risk === 'ambiguous') return 'scope';
-          if (target.risk === 'outside' && intent.action !== 'read') return 'scope';
+          if (target.risk === 'outside' && (service || intent.action !== 'read')) return 'scope';
         }
         if (inlineEffect(program, args)) return 'execute';
         const network = commandNetworkRisk(program, args);

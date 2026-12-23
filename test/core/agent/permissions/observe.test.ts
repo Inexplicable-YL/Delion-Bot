@@ -7,7 +7,6 @@ import { pathCapability } from '../../../../src/core/agent/permissions/paths';
 import { utilityEffects } from '../../../../src/core/agent/permissions/operands/utility';
 import { cmdEffects } from '../../../../src/core/agent/permissions/operands/cmd';
 import { pipelineEffects } from '../../../../src/core/agent/permissions/operands/powershell';
-import { serviceEffect } from '../../../../src/core/agent/permissions/operands/service';
 import { scriptRisk } from '../../../../src/core/agent/permissions/script-risk';
 import type { SessionPolicy } from '../../../../src/core/agent/sandbox/mode';
 
@@ -145,14 +144,38 @@ it('parses utility option values without treating output paths as input', () => 
 });
 
 it('models service actions separately from bounded public status queries', () => {
-  expect(serviceEffect('gh', ['pr', 'view', '107'])).toBe('inspect');
-  expect(serviceEffect('gh', ['pr', 'merge', '107'])).toBe('publish');
-  expect(serviceEffect('npm', ['publish'])).toBe('publish');
-  expect(command('npm publish').decision).not.toBe('allow');
-  expect(serviceEffect('terraform', ['apply'])).toBe('publish');
-  expect(serviceEffect('kubectl', ['exec', 'pod', '--', 'sh'])).toBe('execute');
-  expect(command('gh pr view 107').decision).toBe('allow');
-  expect(command('gh pr merge 107').decision).not.toBe('allow');
+  expect(command('gh pr view 107 --json title,url').decision).toBe('allow');
+  expect(command('gh -R owner/repo pr list --limit 3').decision).toBe('allow');
+  expect(command('kubectl explain pods -o plaintext').decision).toBe('allow');
+  for (const source of [
+    'gh pr merge 107',
+    'npm publish',
+    'pnpm --filter ui publish',
+    'npm owner add alice sample',
+    'terraform apply',
+    'kubectl exec pod -- sh',
+    'kubectl delete pod old --dry-run=none',
+    'gh run view 107 --log',
+    'gh pr view 107 --web',
+  ]) {
+    const result = command(source, 'bash', { mode: 'auto-approval' });
+    expect(result, source).toMatchObject({ decision: 'ask', reason: expect.any(String) });
+    expect(result, source).not.toHaveProperty('review');
+  }
+  const remote = {
+    cwd: '/srv/repo',
+    directories: [{ host: '/srv/repo', remote: { host: 'build' } }],
+    writableRoots: ['/srv/repo'],
+  };
+  expect(command('gh release download v1 --output ../artifact.zip', 'bash', remote)).toEqual({
+    decision: 'outside',
+    target: '/srv/artifact.zip',
+  });
+  expect(command('gh release download v1 --output ../.ssh/config', 'bash', remote)).toMatchObject({
+    decision: 'ask',
+    reason: expect.any(String),
+  });
+  expect(command('kubectl explain pods -o jsonpath-file=../fields.txt').decision).not.toBe('allow');
 });
 
 it('keeps PowerShell reads separate from script execution and output redirection', () => {

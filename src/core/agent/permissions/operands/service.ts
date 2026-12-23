@@ -1,195 +1,122 @@
 import { delivery } from '../rules/delivery';
 import { collaboration } from '../rules/collaboration';
-import { argument, effects, operand, type Effects } from './effects';
+import { serviceOptions } from '../rules/services';
+import { effects, operand } from './effects';
 
 export type ServiceAction =
   'inspect' | 'private' | 'access' | 'write' | 'delete' | 'execute' | 'publish' | 'remote';
 export interface Operations extends Readonly<Record<string, ServiceAction | Operations>> {}
+export type ServiceOption =
+  | 'switch'
+  | 'value'
+  | 'read'
+  | 'write'
+  | 'config'
+  | 'credential'
+  | 'private'
+  | 'sensitive'
+  | 'endpoint'
+  | 'open'
+  | 'access';
 
-const services = { ...delivery, ...collaboration };
-const globalValue = new Set([
-  '--config',
-  '--context',
-  '--host',
-  '-h',
-  '--namespace',
-  '-n',
-  '--server',
-  '--token',
-  '--kubeconfig',
-  '--user',
-  '--as',
-  '--as-group',
-  '--certificate-authority',
-  '--client-certificate',
-  '--client-key',
-  '--request-timeout',
-  '--log-level',
-  '--tls',
-  '--tlscacert',
-  '--tlscert',
-  '--tlskey',
-  '--identity-token',
-  '--repo',
-  '-R',
-  '--hostname',
-  '--jq',
-  '--template',
-  '--output',
-  '-o',
-  '--format',
-  '-f',
-  '--project',
-  '--stack',
-  '--org',
-  '--cwd',
-  '--directory',
-  '--chdir',
-  '--environment',
-  '--env',
-  '--profile',
-  '--region',
-  '--zone',
-  '--account',
-  '--subscription',
-  '--tenant',
-  '--cluster',
-  '--target',
-  '--workspace',
-  '--var',
-  '--var-file',
-  '-var',
-  '-var-file',
-  '--backend-config',
-  '--parallelism',
-  '--timeout',
-  '--project-id',
-  '--site',
-  '--name',
-  '--tag',
-  '--label',
-  '--sort-by',
-  '--selector',
-  '-l',
-  '--field-selector',
+const services: Operations = { ...delivery, ...collaboration, pip3: collaboration.pip! };
+const packageTools = new Set([
+  'npm',
+  'pnpm',
+  'yarn',
+  'bun',
+  'cargo',
+  'pip',
+  'pip3',
+  'uv',
+  'poetry',
+  'composer',
+  'bundle',
+  'gem',
+  'dotnet',
 ]);
 
-function serviceCommand(args: readonly string[]) {
-  const tokens: string[] = [];
+export function serviceEffects(program: string, args: readonly string[]) {
+  const name = program.toLowerCase().replace(/\.(?:cmd|bat|exe)$/, '');
+  if (!Object.hasOwn(services, name)) return;
+  const result = effects();
+  const flags = serviceOptions[name];
+  const packages = packageTools.has(name);
+  let operation = services[name];
+  let unknown = false;
+  let positional = 0;
   for (let index = 0; index < args.length; index++) {
     const token = args[index]!;
-    const key = token.split('=', 1)[0]!.toLowerCase();
-    if (globalValue.has(key)) {
-      if (!token.includes('=') && args[index + 1] !== undefined) index++;
+    if (token === '--') {
+      if (!packages && index + 1 < args.length) unknown = true;
+      break;
+    }
+    if (!token.startsWith('-')) {
+      const word = token.toLowerCase();
+      if (typeof operation !== 'string') {
+        if (operation && Object.hasOwn(operation, word)) operation = operation[word];
+        else if (positional === 0 && !packages && (word === 'version' || word === 'help'))
+          operation = 'inspect';
+        else operation = undefined;
+      }
+      positional++;
       continue;
     }
-    if (token === '--') break;
-    if (token.startsWith('-')) return;
-    tokens.push(token.toLowerCase());
-    if (tokens.length >= 5) break;
-  }
-  return tokens;
-}
-
-export function serviceEffect(program: string, args: readonly string[]) {
-  const name = program.toLowerCase();
-  if (!Object.hasOwn(services, name)) return;
-  const tokens = serviceCommand(args);
-  if (!tokens?.length) return 'private' as const;
-  if (['npm', 'pnpm', 'yarn', 'bun'].includes(name) && tokens[0] === 'publish')
-    return 'publish' as const;
-  if (
-    [
-      'npm',
-      'pnpm',
-      'yarn',
-      'bun',
-      'cargo',
-      'pip',
-      'uv',
-      'poetry',
-      'composer',
-      'bundle',
-      'gem',
-      'dotnet',
-    ].includes(name)
-  )
-    return undefined;
-  const table = services[name]!;
-  for (let depth = tokens.length; depth > 0; depth--) {
-    let value: ServiceAction | Operations | undefined = table;
-    for (const part of tokens.slice(0, depth)) {
-      if (typeof value === 'string' || !Object.hasOwn(value, part)) {
-        value = undefined;
-        break;
+    if (args.length === 1 && (token === '--version' || token === '--help')) {
+      operation = 'inspect';
+      continue;
+    }
+    const equals = token.indexOf('=');
+    let key = equals === -1 ? token : token.slice(0, equals);
+    let value = equals === -1 ? undefined : token.slice(equals + 1);
+    if (flags && !Object.hasOwn(flags, key) && !token.startsWith('--') && token.length > 2) {
+      const short = token.slice(0, 2);
+      if (flags[short] && !['switch', 'access', 'sensitive', 'open'].includes(flags[short])) {
+        key = short;
+        value = token.slice(2).replace(/^=/, '');
       }
-      value = Reflect.get(value, part) as ServiceAction | Operations;
     }
-    if (typeof value !== 'string') continue;
-    if (
-      ['publish', 'delete', 'access', 'write'].includes(value) &&
-      args.some((arg) => /^--dry-run(?:=(?:client|server|none))?$/i.test(arg))
-    )
-      return 'inspect' as const;
-    return value === 'remote' ? ('execute' as const) : value;
+    const kind = flags?.[key];
+    if (!kind) {
+      unknown = true;
+      continue;
+    }
+    if (kind === 'switch') continue;
+    if (kind === 'sensitive' || kind === 'access' || kind === 'open') {
+      result.consequences.add(
+        kind === 'sensitive' ? 'private' : kind === 'open' ? 'execute' : 'access',
+      );
+      continue;
+    }
+    if (value === undefined) value = args[++index];
+    if (!value || (value.startsWith('-') && value !== '-')) {
+      unknown = true;
+      continue;
+    }
+    if (kind === 'value') {
+      if (
+        name === 'kubectl' &&
+        (key === '-o' || key === '--output') &&
+        /^(?:go-template-file|templatefile|jsonpath-file)=/.test(value)
+      )
+        operand(result, 'read', value.slice(value.indexOf('=') + 1));
+      continue;
+    }
+    if (kind === 'private' || kind === 'credential') result.consequences.add('private');
+    if (kind === 'endpoint') result.consequences.add('remote');
+    if (kind === 'config') result.consequences.add('execute');
+    if (kind === 'write' || kind === 'read' || kind === 'config' || kind === 'credential') {
+      if (key === '--from-file' && value.includes('=')) value = value.slice(value.indexOf('=') + 1);
+      if (value === '-' || value.includes('://')) result.consequences.add('opaque');
+      else operand(result, kind === 'write' ? 'write' : 'read', value);
+    }
   }
-  if (tokens[0] === 'help' || tokens[0] === '--help' || tokens[0] === 'version')
-    return 'inspect' as const;
-  return 'private' as const;
-}
-
-export function serviceEffects(program: string, args: readonly string[]) {
-  const action = serviceEffect(program, args);
-  if (!action) return;
-  const result = effects();
-  if (action === 'inspect') result.inspected = true;
-  else if (action !== 'private') result.consequences.add(action);
-  else result.consequences.add('private');
-  return result;
-}
-
-export function attachmentEffects(program: string, args: readonly string[]): Effects | undefined {
-  if (!/^(?:git|gh|glab|docker|kubectl|terraform|pulumi|npm|pnpm|yarn|bun)$/.test(program)) return;
-  const result = effects();
-  for (let index = 0; index < args.length; index++) {
-    const token = args[index]!;
-    const option = token.split('=', 1)[0]!.toLowerCase();
-    if (
-      [
-        '-f',
-        '--file',
-        '--config',
-        '--config-file',
-        '--template',
-        '--from-file',
-        '--body-file',
-        '--input',
-        '--input-file',
-        '--key',
-        '--cert',
-        '--client-key',
-        '--client-certificate',
-        '--ca-cert',
-      ].includes(option)
-    ) {
-      const value = token.includes('=') ? token.slice(token.indexOf('=') + 1) : args[++index];
-      if (value) argument(result, 'read', value);
-    }
-    if (
-      [
-        '-o',
-        '--output',
-        '--output-file',
-        '--kubeconfig',
-        '--state',
-        '--state-out',
-        '--backup',
-      ].includes(option)
-    ) {
-      const value = token.includes('=') ? token.slice(token.indexOf('=') + 1) : args[++index];
-      if (value) operand(result, 'write', value);
-    }
-    if ((option === '--output' && program === 'gh') || option === '--body') continue;
-  }
+  if (typeof operation !== 'string') {
+    if (packages && !result.paths.length && !result.consequences.size) return;
+    if (!packages) result.consequences.add('private');
+  } else if (operation !== 'inspect')
+    result.consequences.add(operation === 'remote' ? 'execute' : operation);
+  if (unknown && operation === 'inspect') result.consequences.add('opaque');
+  result.inspected = operation === 'inspect' && !result.consequences.size;
   return result;
 }

@@ -44,7 +44,7 @@ import { pipelineEffects } from './operands/powershell';
 import { combine, effects } from './operands/effects';
 import { repositoryEffect } from './shell/repository';
 import { commandNetworkRisk } from './network';
-import { serviceEffect } from './operands/service';
+import { serviceEffects } from './operands/service';
 import { sensitiveValue } from './credentials';
 import type { ReviewAction } from './review';
 
@@ -224,26 +224,12 @@ function inspectCommand(
             ?.split(/[\\/]/)
             .at(-1)
             ?.replace(/\.exe$/i, '') ?? '';
-        const service = serviceEffect(executable, args);
+        const service = serviceEffects(executable, args);
         const parsed = commandEffects(executable, args, shell);
-        if (service === 'private') reason = t('core.permission_data');
-        else if (service === 'access' || service === 'execute')
-          reason ??= t('core.permission_execution');
-        else if (service === 'publish') reason ??= t('core.permission_effect');
-        else if (service === 'delete') reason ??= t('core.permission_delete');
-        else if (service === 'write') reason ??= t('core.permission_scope');
-        if (
-          service === 'private' ||
-          service === 'access' ||
-          service === 'execute' ||
-          service === 'publish' ||
-          service === 'delete' ||
-          service === 'write'
-        ) {
-          uncertain = true;
-          mutation = true;
+        if (service) {
+          combine(analysis, service);
+          if (service.consequences.has('write')) reason ??= t('core.permission_scope');
         }
-        if (service === 'inspect' && !analysis.consequences.size) uncertain = false;
         if (parsed) combine(analysis, parsed);
         const native =
           shell === 'bash' ? undefined : nativeEffects(candidate, shell, executable, args);
@@ -298,8 +284,8 @@ function inspectCommand(
           if (network === 'remote') reason ??= t('core.permission_execution');
           if (network === 'upload' || network === 'remote') mutation = true;
         }
-        const effect = service ? undefined : repositoryEffect(executable, args);
-        if (effect && effect !== 'inspect') {
+        const effect = repositoryEffect(executable, args);
+        if (effect && effect !== 'inspect' && !service?.inspected) {
           if (effect !== 'network') mutation = true;
           if (effect !== 'script' && effect !== 'write') uncertain = true;
           if (effect === 'credential') reason = t('core.permission_data');

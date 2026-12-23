@@ -4,7 +4,7 @@ import type { SessionPolicy } from '../../sandbox/mode';
 import { isSafeSed } from './safe-command';
 import { utilityEffects } from '../operands/utility';
 import { cmdEffects } from '../operands/cmd';
-import { serviceEffect } from '../operands/service';
+import { serviceEffects } from '../operands/service';
 
 const versionQueries = new Set([
   'node',
@@ -200,7 +200,13 @@ export function verifiedRead(tokens: string[], shell: Shell, policy: SessionPoli
   const [program, ...args] = tokens;
   if (!program || /[\\/]/.test(program)) return false;
   const name = shell === 'bash' ? program : program.toLowerCase().replace(/\.exe$/, '');
-  if (serviceEffect(name, args) === 'inspect' && !args.some(sensitivePath)) return true;
+  const service = serviceEffects(name, args);
+  if (service)
+    return (
+      service.inspected &&
+      !args.some(sensitivePath) &&
+      service.paths.every((intent) => !pathRisk(intent, policy))
+    );
   if (name === 'echo') return args.every((arg) => /^[\w .:=-]+$/.test(arg));
   if (
     args.length === 1 &&
