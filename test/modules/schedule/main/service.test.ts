@@ -220,12 +220,12 @@ const insertDelivery = (taskId: string, value: ReturnType<typeof delivery>, pend
 
 it('拒绝不存在的任务、过期版本和调度器未启动的运行', () => {
   const task = createSchedule(fields);
-  expect(() => getSchedule(randomUUID())).toThrow('自动化任务不存在');
+  expect(() => getSchedule(randomUUID())).toThrow('定时任务不存在');
   expect(() =>
     editSchedule({ id: task.id, revision: task.revision + 1, patch: { title: '改名' } }),
   ).toThrow('任务已更新，请重新打开后修改');
-  expect(() => removeSchedule(randomUUID())).toThrow('自动化任务不存在');
-  expect(() => runSchedule(task.id)).toThrow('自动化任务调度器尚未启动');
+  expect(() => removeSchedule(randomUUID())).toThrow('定时任务不存在');
+  expect(() => runSchedule(task.id)).toThrow('定时任务调度器尚未启动');
 });
 
 it('投递记录按 20 条分页', () => {

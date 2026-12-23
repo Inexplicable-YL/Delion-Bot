@@ -71,7 +71,7 @@ it('新建投递会话需要已启用的模型', () => {
 it('投递消息带上任务上下文、权限与送达回调，并返回助手回复', async () => {
   session.askSession.mockResolvedValueOnce({
     messages: [
-      { role: 'user', content: '[自动化任务] 日报' },
+      { role: 'user', content: '[定时任务] 日报' },
       { role: 'assistant', content: '  今日汇总  ' },
     ],
   });
@@ -89,7 +89,7 @@ it('投递消息带上任务上下文、权限与送达回调，并返回助手�
   expect(session.askSession).toHaveBeenCalledWith(
     'session-1',
     {
-      text: '[自动化任务 · 手动运行] 日报\n\n总结今天',
+      text: '[定时任务 · 手动运行] 日报\n\n总结今天',
       attachments: [],
       context: [],
       comments: [],
@@ -111,7 +111,7 @@ it('没有助手回复时不返回内容，未设置权限时不传模式', asyn
     ),
   ).resolves.toBeNull();
   expect(session.askSession.mock.calls[0]?.[1]).toMatchObject({
-    text: '[自动化任务] 日报\n\n总结今天',
+    text: '[定时任务] 日报\n\n总结今天',
   });
   expect(session.askSession.mock.calls[0]?.[3]).not.toHaveProperty('mode');
 });

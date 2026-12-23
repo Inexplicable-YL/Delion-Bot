@@ -70,7 +70,7 @@ In the sample project, the `dev` script calls Vite, but the README skips install
 | Ask a side question, compare approaches, or pick up an old thread  | [Conversations and context](#conversations-and-context)                         |
 | Collect notes, find attachments, or discuss a chart in a PDF       | [Documents and library](#documents-and-library)                                 |
 | Work toward a testable result or investigate independent questions | [Goals, background tasks, and subagents](#goals-background-tasks-and-subagents) |
-| Check links every morning or draft release notes on Fridays        | [Automation](#automation)                                                       |
+| Check links every morning or draft release notes on Fridays        | [Scheduled tasks](#scheduled-tasks)                                             |
 | Edit server files and preview a remote development server locally  | [Remote projects over SSH](#remote-projects-over-ssh)                           |
 | Reuse instructions, look up sources, or connect other apps         | [Skills, web access, and connectors](#skills-web-access-and-connectors)         |
 | Share a landing page or a frontend build                           | [Publish a static site](#publish-a-static-site)                                 |
@@ -145,16 +145,16 @@ You can ask the agent to pass new instructions to a running subagent or resume a
 
 Switching chats leaves running tasks in progress. Return to the original chat for progress, logs, and results. Under Settings → General, enable desktop notifications for completed or failed tasks, approvals, and questions that need your input.
 
-### Automation
+### Scheduled tasks
 
-Open Automated tasks → New task. Here’s how to set up a weekday documentation check:
+Open Schedules → New task. Here’s how to set up a weekday documentation check:
 
 1. Enter a prompt: “Check Markdown files changed in the past day. List broken relative links with file names and line numbers. Report only.”
 2. Choose a project and destination. Start a new chat for each run to keep reports separate, reuse a thread to compare reports over time, or select an existing conversation.
 3. Set the time zone, start time, and recurrence. Run once, every few minutes or hours, daily, on weekdays, weekly, monthly, or on a custom schedule.
 4. Check the permissions and run it manually once. Review delivery history, pause or edit tasks in the list, and look for overlapping runs on the calendar.
 
-![Automation calendar with weekday link checks, daily route checks, and weekly and monthly tasks](docs/screenshots/en-US/calendar.png)
+![Scheduled task calendar with weekday link checks, daily route checks, and weekly and monthly tasks](docs/screenshots/en-US/calendar.png)
 
 The scheduler runs locally. **Keep the app running and the computer awake at the scheduled time.** When plugged in, you can enable Stay awake under General. Successful delivery means the request reached the chat. A tool that needs approval will still wait for you.
 

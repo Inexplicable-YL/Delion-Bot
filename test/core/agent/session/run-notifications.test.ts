@@ -104,7 +104,7 @@ it('普通对话结束时按普通任务提醒', async () => {
   expect(hostPorts().notifier.notifyRunFinished).toHaveBeenCalledExactlyOnceWith(id, 'completed');
 });
 
-it('自动化任务送达后按自动化任务提醒，并带上任务标题', async () => {
+it('定时任务送达后按定时任务提醒，并带上任务标题', async () => {
   const id = (await newSession(null)).sessionId!;
   server.enqueue(reply('日报已生成'));
   const onDelivered = vi.fn();
