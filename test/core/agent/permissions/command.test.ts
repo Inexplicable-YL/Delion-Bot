@@ -134,7 +134,7 @@ it('binds connector grants to parameters, excluding credentials and outward acti
 });
 
 it('checks the script behind a remembered command when a project changes', ({ onTestFinished }) => {
-  const host = mkdtempSync(resolve(realpathSync(tmpdir()), 'permission-task-'));
+  const host = mkdtempSync(resolve(realpathSync.native(tmpdir()), 'permission-task-'));
   onTestFinished(() => rmSync(host, { recursive: true, force: true }));
   const test = (script: string) => {
     writeFileSync(resolve(host, 'package.json'), JSON.stringify({ scripts: { test: script } }));
@@ -155,7 +155,7 @@ it('checks the script behind a remembered command when a project changes', ({ on
 });
 
 it('invalidates a script-file grant when the inspected source changes', ({ onTestFinished }) => {
-  const host = mkdtempSync(resolve(realpathSync(tmpdir()), 'permission-script-file-'));
+  const host = mkdtempSync(resolve(realpathSync.native(tmpdir()), 'permission-script-file-'));
   onTestFinished(() => rmSync(host, { recursive: true, force: true }));
   mkdirSync(resolve(host, 'scripts'));
   const source = resolve(host, 'scripts/check.js');
@@ -175,7 +175,7 @@ it('invalidates a script-file grant when the inspected source changes', ({ onTes
 it('reuses fully approved sequences without giving an approved sequence authority over its individual steps', ({
   onTestFinished,
 }) => {
-  const host = mkdtempSync(resolve(realpathSync(tmpdir()), 'permission-build-'));
+  const host = mkdtempSync(resolve(realpathSync.native(tmpdir()), 'permission-build-'));
   onTestFinished(() => rmSync(host, { recursive: true, force: true }));
   const inspect = (command: string) => {
     const result = check(
