@@ -1,7 +1,10 @@
 ﻿import { pathRisk, sensitivePath } from '../paths';
 import type { Shell } from '../../sandbox/command-names';
 import type { SessionPolicy } from '../../sandbox/mode';
-import { isInspectionCandidate } from './safe-command';
+import { isSafeSed } from './safe-command';
+import { utilityEffects } from '../operands/utility';
+import { cmdEffects } from '../operands/cmd';
+import { serviceEffect } from '../operands/service';
 
 const versionQueries = new Set([
   'node',
@@ -186,30 +189,18 @@ function findPaths(args: string[]) {
 }
 
 function ordinaryOperands(name: string, args: string[], shell: Shell) {
-  if (shell === 'cmd' && name === 'dir') {
-    return args.filter((arg) => !/^\/(?:[bdswlnq4x]|[aot](?::?[-a-z]+)?)$/i.test(arg));
-  }
-  if (name === 'rg' || name === 'grep') return searchPaths(name, args);
-  if (name === 'find') return findPaths(args);
-  if (name === 'sed') return args.slice(2);
-  if (name === 'tail' && args.some((arg) => /^-[^-]*[fF]|^--follow/.test(arg))) return;
-  if (name === 'ls' && args.some((arg) => /^-[^-]*[LR]|^--(?:dereference|recursive)/.test(arg)))
-    return;
-  const paths: string[] = [];
-  let options = true;
-  for (const arg of args) {
-    if (options && arg === '--') options = false;
-    else if (options && arg.startsWith('-')) {
-      if (/[=\\/]/.test(arg) || sensitivePath(arg)) return;
-    } else paths.push(arg);
-  }
-  return paths;
+  if (name === 'rg' || (name === 'grep' && shell === 'bash')) return searchPaths(name, args);
+  if (name === 'find' && shell === 'bash') return findPaths(args);
+  if (name === 'sed' && shell === 'bash' && isSafeSed([name, ...args])) return args.slice(2);
+  const effects = shell === 'cmd' ? cmdEffects(name, args) : utilityEffects(name, args);
+  if (effects?.inspected) return effects.paths.map(({ path }) => path);
 }
 
 export function verifiedRead(tokens: string[], shell: Shell, policy: SessionPolicy) {
   const [program, ...args] = tokens;
   if (!program || /[\\/]/.test(program)) return false;
   const name = shell === 'bash' ? program : program.toLowerCase().replace(/\.exe$/, '');
+  if (serviceEffect(name, args) === 'inspect' && !args.some(sensitivePath)) return true;
   if (name === 'echo') return args.every((arg) => /^[\w .:=-]+$/.test(arg));
   if (
     args.length === 1 &&
@@ -218,12 +209,6 @@ export function verifiedRead(tokens: string[], shell: Shell, policy: SessionPoli
   )
     return true;
   if (shell === 'powershell' && name !== 'rg') return false;
-  if (
-    shell === 'cmd' &&
-    !['ls', 'pwd', 'dir', 'type', 'ver', 'where', 'whoami', 'rg'].includes(name)
-  )
-    return false;
-  if ((shell === 'bash' || name === 'rg') && !isInspectionCandidate([name, ...args])) return false;
   const paths = ordinaryOperands(name, args, shell);
   if (!paths || paths.length > 48) return false;
   return paths.every(

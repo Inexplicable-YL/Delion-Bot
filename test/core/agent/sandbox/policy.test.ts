@@ -418,7 +418,7 @@ it('远程命令获批后在远端沙箱就地运行', async () => {
     command: 'pnpm test',
     shell: 'bash',
     background: false,
-    grant: expect.objectContaining({ keys: [expect.stringMatching(/^command:/)] }),
+    grant: undefined,
     cwd: '/srv/project',
     remote: { host: 'user@remote', port: 2222 },
     sandbox: 'workspace-write',

@@ -100,7 +100,8 @@ export function connectorConfirmation(
   decision: 'ask' | 'review' | 'never',
 ): ToolConfirmation | undefined {
   const risk = inspectArguments(args);
-  if (decision === 'never' && !risk) return;
+  const commitment = externalEffect(tool);
+  if (decision === 'never' && !risk && !commitment) return;
   const connector = source.domain ? source.name + ' (' + source.domain + ')' : source.name;
   const parameters = JSON.stringify(args ?? {});
   const confirmation = {
@@ -113,9 +114,9 @@ export function connectorConfirmation(
   };
   if (risk === 'data') return { ...confirmation, reason: t('core.permission_data') };
   const label = t('core.calling', { value0: source.name, value1: tool });
-  if (risk === 'effect') return { ...confirmation, reason: t('core.permission_effect') };
+  if (risk === 'effect' || commitment)
+    return { ...confirmation, reason: t('core.permission_effect') };
   if (verifiedRead) return { ...confirmation, grant: { keys: [approvalKey], label } };
-  if (externalEffect(tool)) return { ...confirmation, reason: t('core.permission_effect') };
   const fingerprint = createHash('sha256')
     .update(JSON.stringify([approvalKey, source.domain, tool, parameters]))
     .digest('hex');

@@ -1,64 +1,3 @@
-const INSPECTION_PROGRAMS = new Set<string>([
-  'cat',
-  'cut',
-  'false',
-  'grep',
-  'head',
-  'id',
-  'ls',
-  'nl',
-  'paste',
-  'pwd',
-  'rev',
-  'seq',
-  'stat',
-  'tail',
-  'tr',
-  'true',
-  'uname',
-  'wc',
-  'whoami',
-]);
-
-export function isInspectionCandidate(command: readonly string[]): boolean {
-  const key = command[0];
-  if (key === undefined) return false;
-
-  if (INSPECTION_PROGRAMS.has(key)) return true;
-
-  switch (key) {
-    case 'base64':
-      return isSafeBase64(command);
-    case 'find':
-    case 'rg':
-      return true;
-    case 'sed':
-      return isSafeSed(command);
-    default:
-      return false;
-  }
-}
-
-export const POWERSHELL_READ_ONLY_COMMANDS = new Set([
-  'get-childitem',
-  'gci',
-  'ls',
-  'dir',
-  'pwd',
-  'type',
-  'cat',
-  'gc',
-  'sls',
-  'get-filehash',
-  'get-content',
-  'get-item',
-  'get-location',
-  'measure-object',
-  'resolve-path',
-  'select-string',
-  'test-path',
-]);
-
 const POWERSHELL_SINGLE_QUOTES = "'\u2018\u2019\u201A\u201B";
 const POWERSHELL_DOUBLE_QUOTES = '"\u201C\u201D\u201E';
 const POWERSHELL_DASHES = '\u2013\u2014\u2015';
@@ -110,14 +49,7 @@ export function tokenizeSimplePowerShell(command: string): string[] | undefined 
   return tokens;
 }
 
-function isSafeBase64(command: readonly string[]): boolean {
-  const UNSAFE = new Set(['-o', '--output']);
-  return !command
-    .slice(1)
-    .some((arg) => UNSAFE.has(arg) || arg.startsWith('--output=') || /^-[^-]*o/.test(arg));
-}
-
-function isSafeSed(command: readonly string[]): boolean {
+export function isSafeSed(command: readonly string[]): boolean {
   return (
     command.length <= 4 &&
     !command[3]?.startsWith('-') &&

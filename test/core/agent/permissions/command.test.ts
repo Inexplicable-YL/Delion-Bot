@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { sandboxFailure } from '../../../../src/core/agent/sandbox/diagnostics';
 import { resolve } from 'node:path';
@@ -154,6 +154,24 @@ it('checks the script behind a remembered command when a project changes', ({ on
   expect(changed.review).toBeUndefined();
 });
 
+it('invalidates a script-file grant when the inspected source changes', ({ onTestFinished }) => {
+  const host = mkdtempSync(resolve(tmpdir(), 'permission-script-file-'));
+  onTestFinished(() => rmSync(host, { recursive: true, force: true }));
+  mkdirSync(resolve(host, 'scripts'));
+  const source = resolve(host, 'scripts/check.js');
+  writeFileSync(source, "console.log('ok');");
+  const session = { cwd: host, directories: [{ host }], writableRoots: [host] };
+  const initial = check('node scripts/check.js', {}, session);
+  if (initial.decision !== 'ask') throw new Error(initial.decision);
+  expect(initial.grant).toBeDefined();
+  writeFileSync(source, "require('node:child_process').execSync('git push --force origin main');");
+  const changed = check('node scripts/check.js', {}, session);
+  expect(changed).toMatchObject({
+    decision: 'ask',
+    projectScript: expect.stringMatching(/^scripts[\\/]check\.js$/),
+  });
+  expect(changed).not.toHaveProperty('grant');
+});
 it('reuses fully approved sequences without giving an approved sequence authority over its individual steps', ({
   onTestFinished,
 }) => {

@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, parse, posix, relative, sep } from
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import type { ReadToolInput, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { externalPathPolicy, externalProtectedPaths } from '../permissions/roots';
 import { fileApproval } from '../permissions/file';
 import { deniedMessage } from '../permissions/approve-tool';
 import { hostPorts } from '../../ports';
@@ -70,66 +71,6 @@ export function insideDirectories(input: string, directories: ScopedDirectory[])
       !path.isAbsolute(key) && key !== '..' && !key.startsWith('../') && !key.startsWith('..\\')
     );
   });
-}
-
-function externalProtectedPaths(writable = false) {
-  const windows = process.platform === 'win32';
-  const { paths } = hostPorts();
-  const system = windows ? parse(process.env.SystemRoot ?? 'C:\\Windows').root : '/';
-  const application = writable ? paths.applicationCode?.() : undefined;
-  return [
-    paths.userData(),
-    paths.storage(),
-    paths.bundled('scopedfs'),
-    ...(application ? [application] : []),
-    join(paths.temp(), 'nisyro-document-reading'),
-    join(paths.home(), 'Library'),
-    ...(windows
-      ? ['Windows', 'ProgramData'].map((name) => join(system, name))
-      : [
-          '/dev',
-          '/proc',
-          '/sys',
-          '/run',
-          '/etc',
-          '/private/etc',
-          '/root',
-          '/System',
-          '/Library',
-          '/private/var/db',
-          '/var/db',
-        ]),
-  ].flatMap((path) => {
-    try {
-      return [path, realpathSync.native(path)];
-    } catch {
-      return [path];
-    }
-  });
-}
-
-function externalPathPolicy(writable = false) {
-  const windows = process.platform === 'win32';
-  const protectedPaths = externalProtectedPaths(writable);
-  return (path: string) =>
-    path
-      .slice(parse(path).root.length)
-      .split(windows ? /[\\/]/ : '/')
-      .some(
-        (name) =>
-          sensitiveName.test(name) ||
-          (windows && windowsDevice.test(name)) ||
-          name === '..' ||
-          /[\\:<>|?*"\p{Cc}\p{Cf}]/u.test(name) ||
-          (name !== '.' && /[. ]$/.test(name)),
-      ) ||
-    protectedPaths.some((root) => {
-      const key =
-        process.platform === 'darwin'
-          ? relative(root.toLowerCase(), path.toLowerCase())
-          : relative(root, path);
-      return key === '' || (!isAbsolute(key) && key !== '..' && !key.startsWith(`..${sep}`));
-    });
 }
 
 async function externalRead(

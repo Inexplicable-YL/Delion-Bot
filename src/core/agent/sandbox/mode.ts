@@ -29,6 +29,7 @@ export interface SessionPolicy {
   cwd: string;
   directories: ScopedDirectory[];
   writableRoots: string[];
+  protectedRoots?: readonly string[];
 }
 
 export function ownerRow(meta: SessionRow): SessionRow {
