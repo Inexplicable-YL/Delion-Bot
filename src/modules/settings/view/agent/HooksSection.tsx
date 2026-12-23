@@ -18,7 +18,6 @@ import {
   PencilSquareIcon,
   ArrowLeftIcon,
   ClipboardDocumentIcon,
-  DocumentTextIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
 import { t as i18nT, intlDateTimeFormat } from '../../../../core/protocol/i18n';
@@ -78,7 +77,6 @@ import type { WorkspaceEntry } from '../../../workspace/contract';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { HookPreview } from './HookPreview';
 import { HookConfigDialog } from './HookConfigDialog';
-import { HookTransfer } from './HookTransfer';
 import { capabilitiesClient, settingsClient } from '../client';
 
 const label = (key: string) => i18nT('settings.hook_' + key.toLowerCase());
@@ -532,8 +530,7 @@ export function HooksSection() {
     getNextPageParam: (page) => page.cursor,
     enabled: tab === 'history',
   });
-  const [config, setConfig] = useState<string | null>();
-  const [transfer, setTransfer] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
   const [editing, setEditing] = useState<HookRule | null>(null);
   const [removing, setRemoving] = useState<HookRule | 'history' | null>(null);
   const update = useMutation({
@@ -548,7 +545,6 @@ export function HooksSection() {
           setSearch('');
         }
       }
-      setTransfer(false);
       setEditing(null);
       setRemoving(null);
     },
@@ -690,23 +686,13 @@ export function HooksSection() {
               >
                 <ClockIcon />
               </IconButton>
-              {(scope === 'global' || (scope === 'project' && projectId)) && (
-                <IconButton
-                  aria-label={label(scope === 'global' ? 'user_file' : 'project_file')}
-                  title={label(scope === 'global' ? 'user_file' : 'project_file')}
-                  disabled={busy}
-                  onClick={() => setConfig(scope === 'global' ? null : projectId)}
-                >
-                  <DocumentTextIcon />
-                </IconButton>
-              )}
               <IconButton
-                aria-label={label('transfer')}
-                title={label('transfer')}
+                aria-label={label('configuration')}
+                title={label('configuration')}
                 disabled={busy}
                 onClick={() => {
                   update.reset();
-                  setTransfer(true);
+                  setConfigOpen(true);
                 }}
               >
                 <ClipboardDocumentIcon />
@@ -747,7 +733,9 @@ export function HooksSection() {
           </>
         )}
       </div>
-      {error && !editing && !removing && !transfer && <ErrorText>{errorMessage(error)}</ErrorText>}
+      {error && !editing && !removing && !configOpen && (
+        <ErrorText>{errorMessage(error)}</ErrorText>
+      )}
       {tab === 'rules' ? (
         <>
           {visible.length ? (
@@ -992,18 +980,18 @@ export function HooksSection() {
           )}
         </SettingsGroup>
       )}
-      {config !== undefined && (
-        <HookConfigDialog projectId={config} close={() => setConfig(undefined)} />
-      )}
-      {transfer && (
-        <HookTransfer
+      {configOpen && (
+        <HookConfigDialog
+          key={projectId ?? scope}
           settings={settings.data}
           scope={scope}
           projectId={projectId}
           busy={busy}
           error={update.error}
-          close={() => setTransfer(false)}
-          importRules={(imported) => persist([...rules, ...imported])}
+          close={() => setConfigOpen(false)}
+          importRules={(imported, onSuccess) =>
+            update.mutate({ enabled: true, rules: [...rules, ...imported] }, { onSuccess })
+          }
         />
       )}
       {editing && (

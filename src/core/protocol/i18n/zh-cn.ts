@@ -3233,6 +3233,7 @@ export const messages: Record<string, string> = {
   'settings.please_enter_an_integer': '请输入 {value0} 到 {value1} 之间的整数',
   'settings.hooks': '钩子',
   'settings.hooks_description': '规则按列表顺序在本地会话中执行，遇到拦截即停止。',
+  'settings.hook_configuration': '钩子配置',
   'settings.hook_user_file': '全局配置文件',
   'settings.hook_project_file': '项目配置文件',
   'settings.hook_user_policy':

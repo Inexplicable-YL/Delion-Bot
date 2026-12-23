@@ -3548,6 +3548,7 @@ export const messages: Record<string, string> = {
   'settings.hooks': 'Hooks',
   'settings.hooks_description':
     'Run rules in local sessions, in order, until one blocks the action.',
+  'settings.hook_configuration': 'Hook configuration',
   'settings.hook_user_file': 'Global hooks file',
   'settings.hook_project_file': 'Project hooks file',
   'settings.hook_user_policy':
