@@ -1,6 +1,7 @@
 import { addAbortListener } from 'node:events';
 import { requestApproval, type Approval, type ApprovalRequest } from '../../ports';
 import { t } from '../../protocol/i18n';
+import { hookApproval } from '../hooks/permissions';
 import { goalMeter } from '../goal/goal';
 import { modelRuntime } from '../model/model-runtime';
 import { live } from '../session/live';
@@ -59,27 +60,13 @@ async function reviewAction(sessionId: string, action: ReviewAction, signal: Abo
 export async function authorize(
   request: Extract<ApprovalRequest, { kind: 'command' | 'tool' | 'file' }>,
   action?: ReviewAction,
+  canRewrite = false,
 ): Promise<Approval> {
   const { session, signal, grant } = request;
   if (signal.aborted) return { approved: false, reason: 'cancelled' };
-  const hooks = live.get(session)?.hooks;
-  if (hooks) {
-    const { signal: _, session: _owner, grant: _ignored, ...input } = request;
-    const verdict = await hooks.emit(
-      'PermissionRequest',
-      {
-        tool_name:
-          request.kind === 'command'
-            ? 'bash'
-            : request.kind === 'file'
-              ? request.action
-              : request.title,
-        tool_input: input,
-      },
-      signal,
-    );
-    if (verdict.block) return { approved: false, reason: 'rejected', note: verdict.block };
-  }
+  const decision = await hookApproval(request, live.get(session)?.hooks, canRewrite);
+  if (decision) return decision;
+  if (signal.aborted) return { approved: false, reason: 'cancelled' };
   if (grant && hasGrant(row(session), grant)) {
     recordPermission('grant');
     return { approved: true };

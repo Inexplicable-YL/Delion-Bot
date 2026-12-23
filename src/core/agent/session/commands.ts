@@ -211,6 +211,7 @@ export async function deleteSession(id: string) {
     }
     await entry.session.abort();
     await done;
+    await entry.hooks?.end('clear');
     disposeLive(id, entry);
   }
   for (const child of childSessionIds(id)) await deleteSession(child);

@@ -19,7 +19,7 @@ export async function steerRun(
   addPendingInput(id, { id: inputId, input });
   try {
     const { prompt, images, userText } = composePrompt(input, row(id), run.id, inputId);
-    const context = await entry.hooks?.submit(userText, 'steer');
+    const context = await entry.hooks?.submit(userText, 'steer', inputId);
     if (entry.run !== run || run.cancelled || run.finishing)
       throw new Error(i18nT('core.please_wait_for_the'));
     await entry.session.steer(prompt + (context ?? ''), images.length ? images : undefined);

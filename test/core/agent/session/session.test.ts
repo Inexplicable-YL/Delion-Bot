@@ -98,6 +98,7 @@ vi.mock('../../../../src/core/agent/pi', () => ({
         return state.messages;
       },
       sessionManager: {
+        getHeader: () => null,
         getBranch,
         getLeafEntry: () => getBranch().at(-1),
         appendMessage: (message: AgentMessage) => {

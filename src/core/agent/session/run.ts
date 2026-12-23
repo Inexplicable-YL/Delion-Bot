@@ -1,4 +1,5 @@
 import { t as i18nT } from '../../protocol/i18n';
+import { storeNotice } from '../hooks/display';
 import { SessionHooks } from '../hooks/runner';
 import { modelError } from '../stream/stream-failure';
 import { randomUUID } from 'node:crypto';
@@ -75,6 +76,7 @@ import {
   childSessionIds,
   defaultModelChoice,
   readPermissionMode,
+  sessionShell,
   readySelection,
   sessionPreferences,
   row,
@@ -119,6 +121,7 @@ import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
 let closingSessions: Promise<void> | undefined;
+const endingHooks = new Map<string, { hooks: SessionHooks; done: Promise<void> }>();
 
 export function sessionOpening(id: string): boolean {
   return openingSessions.has(id);
@@ -146,6 +149,11 @@ export function ensureLive(id: string): Promise<Live> {
 }
 
 async function openLive(id: string, signal: AbortSignal): Promise<Live> {
+  const closing = endingHooks.get(id);
+  if (closing) {
+    await closing.done;
+    signal.throwIfAborted();
+  }
   const meta = row(id);
   const choice = readySelection(meta);
   const { selection } = choice;
@@ -226,13 +234,60 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const { permissions } = options;
   signal.throwIfAborted();
   const requestView = options.requestView ?? {};
-  const hooks = remote
+  const hooks: SessionHooks | undefined = remote
     ? undefined
-    : new SessionHooks(id, cwd, meta.parent_id, meta.project_id, () => ({
-        model: live.get(id)?.session.model?.id ?? selection.model,
-        permission_mode: readPermissionMode(id),
-        transcript_path: live.get(id)?.session.sessionFile ?? null,
-      }));
+    : new SessionHooks(
+        id,
+        cwd,
+        meta.parent_id,
+        meta.project_id,
+        () => {
+          const current = live.get(id)?.session;
+          const parent = meta.parent_id ? live.get(meta.parent_id) : undefined;
+          const effort = current?.thinkingLevel;
+          const shell = sessionShell(meta.parent_id ?? id);
+          return {
+            ...(effort && effort !== 'off' && { effort: { level: effort } }),
+            ...(meta.parent_id && {
+              agent_id: id,
+              agent_type: 'subagent',
+              parent_turn_id: parent?.run?.id,
+              parent_prompt_id: parent?.hooks?.currentPrompt,
+              parent_transcript_path: parent?.session.sessionFile ?? null,
+              agent_transcript_path: current?.sessionFile ?? null,
+            }),
+            model: current?.model?.id ?? selection.model,
+            permission_mode: readPermissionMode(id),
+            shell:
+              process.platform === 'win32'
+                ? shell === 'powershell'
+                  ? 'powershell'
+                  : 'cmd'
+                : 'bash',
+            transcript_path: current?.sessionFile ?? null,
+          };
+        },
+        () => {
+          cancelRun(id);
+        },
+        () => {
+          const parent = meta.parent_id ? live.get(meta.parent_id) : undefined;
+          return {
+            current: { id, cwd, messages: live.get(id)?.session.messages ?? [] },
+            ...(parent &&
+              meta.parent_id && {
+                parent: { id: meta.parent_id, cwd: parent.cwd, messages: parent.session.messages },
+              }),
+          };
+        },
+        (notice) => {
+          const entry = live.get(id);
+          if (entry && entry.hooks === hooks) {
+            storeNotice(entry.session.sessionManager, notice);
+            entry.run?.history?.notices.push(notice);
+          }
+        },
+      );
   const session = await openPiSession({
     hooks,
     auditSessionId: id,
@@ -393,7 +448,15 @@ export function disposeLive(id: string, entry: Live): void {
   void disposeSessionTasks(id).catch((error: unknown) =>
     console.error(i18nT('core.failed_to_recycle_session'), error),
   );
-  void entry.hooks?.end()?.catch((error: unknown) => console.error(error));
+  const closing = entry.hooks?.end();
+  if (entry.hooks && closing) {
+    const done = closing
+      .catch((error: unknown) => console.error(error))
+      .finally(() => {
+        endingHooks.delete(id);
+      });
+    endingHooks.set(id, { hooks: entry.hooks, done });
+  }
   entry.unsubscribe();
   live.delete(id);
   liveProjection.delete(id);
@@ -417,6 +480,7 @@ async function drainSessions(timeoutMs: number) {
   const entries = [...live];
   for (const [, entry] of entries) {
     clearTimeout(entry.questionTimer);
+    if (entry.hooks?.admitting) entry.hooks.cancel();
     if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) {
       entry.run.cancelled = true;
@@ -427,9 +491,11 @@ async function drainSessions(timeoutMs: number) {
   }
   const settled = Promise.allSettled([
     stopAllTasks(),
+    ...Array.from(endingHooks.values(), ({ done }) => done),
     ...entries.map(async ([, entry]) => {
+      await entry.hooks?.admitting;
       await entry.run?.done;
-      await entry.hooks?.end();
+      await entry.hooks?.end('shutdown');
     }),
     ...openings.map(({ opening, cancel }) =>
       opening.catch((error: unknown) => {
@@ -443,6 +509,10 @@ async function drainSessions(timeoutMs: number) {
   });
   const results = await Promise.race([settled, timeout]);
   clearTimeout(timer);
+  if (!results) {
+    for (const [, entry] of entries) entry.hooks?.abortShutdown();
+    for (const { hooks } of endingHooks.values()) hooks.abortShutdown();
+  }
   for (const result of results ?? [])
     if (result.status === 'rejected')
       console.error(i18nT('core.closure_failed_to_complete'), result.reason);
@@ -450,7 +520,7 @@ async function drainSessions(timeoutMs: number) {
 }
 
 export function hasLiveSessions(): boolean {
-  return live.size > 0 || openingSessions.size > 0;
+  return live.size > 0 || openingSessions.size > 0 || endingHooks.size > 0;
 }
 
 export function invalidateSessions(providerId?: string) {
@@ -476,6 +546,8 @@ export async function runSubagent(
   const entry = await ensureLive(id);
   if (entry.run || entry.session.isCompacting) throw new Error(i18nT('core.this_sub_agent_is'));
   if (signal?.aborted) return { status: 'stopped', reply: null };
+  const owner = entry.hooks?.parentId ? live.get(entry.hooks.parentId)?.hooks : undefined;
+  owner?.childStarted(id);
   const inbox = options?.inbox;
   let turnId = randomUUID();
   let last: AgentMessage | undefined;
@@ -510,8 +582,13 @@ export async function runSubagent(
           if (entry.run?.finishing || inbox.steering) return;
           inbox.steering = true;
           try {
+            const extra = await entry.hooks?.submit(message, 'steer', sourceId);
+            if (entry.run?.finishing || entry.run?.cancelled) {
+              inbox.steering = false;
+              return;
+            }
             await entry.session.steer(
-              `${encodeMeta({ turnId, body: message, inputId: sourceId })}${message}`,
+              `${encodeMeta({ turnId, body: message, inputId: sourceId })}${message}${extra ?? ''}`,
             );
           } catch (error) {
             inbox.steering = false;
@@ -556,6 +633,7 @@ export async function runSubagent(
   } finally {
     entry.readOnly = previousReadOnly;
     signal?.removeEventListener('abort', stop);
+    owner?.childFinished(id);
     unsubscribe();
   }
 }
@@ -587,6 +665,7 @@ export function stopArchivedRun(id: string): void {
   }
   entry.session.abortCompaction();
   void entry.session.abort();
+  if (!entry.run) void entry.hooks?.end('archive')?.catch((error: unknown) => console.error(error));
 }
 
 const goalRoundMessage = (turnId: string, content: string) => ({
@@ -725,6 +804,10 @@ export async function askSession(
   if (row(id).parent_id) throw new Error(i18nT('core.the_child_agent_s'));
   const entry = await ensureLive(id);
   delivery?.signal.throwIfAborted();
+  if (entry.hooks?.admitting) {
+    await entry.hooks.admitting;
+    return askSession(id, input, inputId, delivery);
+  }
   if (delivery && (entry.run || entry.session.isCompacting)) {
     await (entry.run?.done ?? entry.session.waitForIdle());
     return askSession(id, input, inputId, delivery);
@@ -748,128 +831,150 @@ export async function askSession(
     input.replaceLastUser ? undefined : unfinishedTurn(entry),
     inputId,
   );
-  let context = '';
-  if (entry.hooks?.handlesInput()) {
-    await entry.hooks.begin(
-      turnId,
-      entry.session.messages.some((message) => message.role === 'user'),
-    );
-    context = await entry.hooks.submit(userText, delivery ? 'schedule' : 'direct');
-    delivery?.signal.throwIfAborted();
-    if (entry.run || live.get(id) !== entry) throw new Error(i18nT('core.please_wait_for_the'));
-  }
-  if (input.replaceLastUser) {
-    const branch = entry.session.sessionManager.getBranch();
-    const lastUser = [...branch]
-      .reverse()
-      .find((item) => item.type === 'message' && item.message.role === 'user');
-    if (!lastUser) throw new Error(i18nT('core.no_message_to_edit'));
-    if (meta.project_id === null) {
-      const replaced = branch.slice(branch.indexOf(lastUser)).flatMap((item) => {
-        const replacedTurn = entryTurnId(item);
-        return replacedTurn ? [replacedTurn] : [];
-      });
-      await chatFiles.revertChatTurns(id, [...new Set(replaced)]);
-      if (entry.run) throw new Error(i18nT('core.please_wait_for_the'));
-    }
-    if (lastUser.parentId) entry.session.sessionManager.branch(lastUser.parentId);
-    else entry.session.sessionManager.resetLeaf();
-    entry.session.agent.state.messages =
-      entry.session.sessionManager.buildSessionContext().messages;
-    entry.goal = restoredGoal(entry.session.sessionManager);
-    delete entry.goalTasks;
-  }
-  const budgetedGoal =
-    entry.goal?.status === 'active' &&
-    (entry.goal.budget?.verify || Object.keys(entry.goal.budget?.limits ?? {}).length > 0);
-  if (
-    !input.replaceLastUser &&
-    meta.title_temporary &&
-    !entry.session.messages.some((message) => message.role === 'user')
-  ) {
-    const generateTitle = Boolean(userText) && sessionPreferences().generateTitle && !budgetedGoal;
-    storeTitle(
-      id,
-      chatInputLabel(userText, input.tokens) ||
-        comments[0]?.comment ||
-        comments[0]?.quote ||
-        attachments[0]?.name ||
-        i18nT('core.image_request'),
-
-      generateTitle,
-    );
-    if (generateTitle) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
-  }
-  const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
-  if (delivery?.mode) writePermissionMode(id, delivery.mode);
-  const previousReadOnly = entry.readOnly;
-  if (input.readOnly) entry.readOnly = true;
-  let delivered = false;
-  const memoryInputs = userText ? [userText] : [];
-  const status = await runTurn(
-    id,
-    entry,
-    turnId,
-    input.attachments,
-    async () => {
+  const admission = entry.hooks?.reserveTurn();
+  try {
+    let context = '';
+    if (entry.hooks) {
+      const resumed = entry.session.messages.some((message) => message.role === 'user');
+      await entry.hooks.begin(
+        turnId,
+        resumed,
+        resumed && !!entry.session.sessionManager.getHeader()?.parentSession,
+        delivery?.signal,
+      );
+      context = await entry.hooks.submit(
+        userText,
+        delivery ? 'schedule' : 'direct',
+        inputId,
+        delivery?.signal,
+      );
       delivery?.signal.throwIfAborted();
-      let receiptError: unknown;
-      const unsubscribe = entry.session.subscribe((event) => {
-        if (event.type === 'message_end' && event.message.role === 'user') {
-          if (!delivery) {
-            const { meta, text } = splitMeta(textOf(event.message.content));
-            if (
-              meta.turnId === turnId &&
-              meta.inputId &&
-              meta.inputId !== inputId &&
-              text &&
-              entry.run?.steers.some((steer) => steer.inputId === meta.inputId)
-            )
-              memoryInputs.push(text);
-            return;
-          }
-          unsubscribe?.();
-          queueMicrotask(() => {
-            const leaf = entry.session.sessionManager.getLeafEntry();
-            if (leaf?.type !== 'message' || leaf.message !== event.message) return;
-            try {
-              delivery.onDelivered();
-              delivered = true;
-            } catch (error) {
-              receiptError = error;
-            }
-          });
-        }
-      });
-      try {
-        if (entry.run?.cancelled) return;
-        await entry.session.prompt(prompt + context, images.length ? { images } : undefined);
-        if (receiptError) throw receiptError;
-      } finally {
-        unsubscribe();
+      if (entry.run || live.get(id) !== entry) throw new Error(i18nT('core.please_wait_for_the'));
+    }
+    if (input.replaceLastUser) {
+      const branch = entry.session.sessionManager.getBranch();
+      const lastUser = [...branch]
+        .reverse()
+        .find((item) => item.type === 'message' && item.message.role === 'user');
+      if (!lastUser) throw new Error(i18nT('core.no_message_to_edit'));
+      if (meta.project_id === null) {
+        const replaced = branch.slice(branch.indexOf(lastUser)).flatMap((item) => {
+          const replacedTurn = entryTurnId(item);
+          return replacedTurn ? [replacedTurn] : [];
+        });
+        await chatFiles.revertChatTurns(id, [...new Set(replaced)]);
+        if (entry.run) throw new Error(i18nT('core.please_wait_for_the'));
       }
-    },
-    delivery && input.scheduled
-      ? { title: input.scheduled.title, delivered: () => delivered }
-      : 'direct',
-  ).finally(() => {
-    if (input.readOnly) entry.readOnly = previousReadOnly;
-    if (delivery) clearTimeout(entry.questionTimer);
-    if (restoreMode) writePermissionMode(id, restoreMode);
-  });
-  if (
-    status === 'completed' &&
-    !delivery &&
-    !budgetedGoal &&
-    memoryInputs.length &&
-    !entry.session.isStreaming &&
-    entry.session.messages.at(-1)?.role === 'assistant'
-  ) {
-    void updateMemory(memoryInputs).catch(() =>
-      console.error(i18nT('core.failed_to_organize_memory')),
-    );
+      if (lastUser.parentId) entry.session.sessionManager.branch(lastUser.parentId);
+      else entry.session.sessionManager.resetLeaf();
+      entry.session.agent.state.messages =
+        entry.session.sessionManager.buildSessionContext().messages;
+      entry.goal = restoredGoal(entry.session.sessionManager);
+      delete entry.goalTasks;
+    }
+    delivery?.signal.throwIfAborted();
+    entry.hooks?.signal.throwIfAborted();
+    const budgetedGoal =
+      entry.goal?.status === 'active' &&
+      (entry.goal.budget?.verify || Object.keys(entry.goal.budget?.limits ?? {}).length > 0);
+    if (
+      !input.replaceLastUser &&
+      meta.title_temporary &&
+      !entry.session.messages.some((message) => message.role === 'user')
+    ) {
+      const generateTitle =
+        Boolean(userText) && sessionPreferences().generateTitle && !budgetedGoal;
+      storeTitle(
+        id,
+        chatInputLabel(userText, input.tokens) ||
+          comments[0]?.comment ||
+          comments[0]?.quote ||
+          attachments[0]?.name ||
+          i18nT('core.image_request'),
+
+        generateTitle,
+      );
+      if (generateTitle) generateSessionTitles(id, chatInputLabel(userText, input.tokens));
+    }
+    const restoreMode = delivery?.mode ? readPermissionMode(id) : null;
+    if (delivery?.mode) writePermissionMode(id, delivery.mode);
+    const previousReadOnly = entry.readOnly;
+    if (input.readOnly) entry.readOnly = true;
+    let delivered = false;
+    const memoryInputs = userText ? [userText] : [];
+    const status = await runTurn(
+      id,
+      entry,
+      turnId,
+      input.attachments,
+      async () => {
+        delivery?.signal.throwIfAborted();
+        let receiptError: unknown;
+        const unsubscribe = entry.session.subscribe((event) => {
+          if (event.type === 'message_end' && event.message.role === 'user') {
+            if (!delivery) {
+              const { meta, text } = splitMeta(textOf(event.message.content));
+              if (
+                meta.turnId === turnId &&
+                meta.inputId &&
+                meta.inputId !== inputId &&
+                text &&
+                entry.run?.steers.some((steer) => steer.inputId === meta.inputId)
+              )
+                memoryInputs.push(text);
+              return;
+            }
+            unsubscribe?.();
+            queueMicrotask(() => {
+              const leaf = entry.session.sessionManager.getLeafEntry();
+              if (leaf?.type !== 'message' || leaf.message !== event.message) return;
+              try {
+                delivery.onDelivered();
+                delivered = true;
+              } catch (error) {
+                receiptError = error;
+              }
+            });
+          }
+        });
+        try {
+          if (entry.run?.cancelled) return;
+          await entry.session.prompt(prompt + context, images.length ? { images } : undefined);
+          if (receiptError) throw receiptError;
+        } finally {
+          unsubscribe();
+        }
+      },
+      delivery && input.scheduled
+        ? { title: input.scheduled.title, delivered: () => delivered }
+        : 'direct',
+    ).finally(() => {
+      if (input.readOnly) entry.readOnly = previousReadOnly;
+      if (delivery) clearTimeout(entry.questionTimer);
+      if (restoreMode) writePermissionMode(id, restoreMode);
+    });
+    if (
+      status === 'completed' &&
+      !delivery &&
+      !budgetedGoal &&
+      memoryInputs.length &&
+      !entry.session.isStreaming &&
+      entry.session.messages.at(-1)?.role === 'assistant'
+    ) {
+      void updateMemory(memoryInputs).catch(() =>
+        console.error(i18nT('core.failed_to_organize_memory')),
+      );
+    }
+    return snapshot(id);
+  } finally {
+    if (entry.hooks && admission && entry.hooks.admitting === admission) {
+      try {
+        await entry.hooks.rollbackTurn();
+      } finally {
+        entry.hooks.releaseTurn();
+      }
+    }
   }
-  return snapshot(id);
 }
 
 async function updateMemory(messages: readonly string[]) {
@@ -966,6 +1071,7 @@ async function runTurn(
   };
   clearTimeout(entry.questionTimer);
   entry.run = run;
+  entry.hooks?.releaseTurn();
   beginGoalTime(entry);
   beginTurn(id, turnId);
   liveSteps.set(id, new Map());
@@ -1007,6 +1113,7 @@ async function runTurn(
       entry.session.messages.some((message) => message.role === 'user'),
     );
     if (autoCompact && model && !run.cancelled) await compactAboveSessionThreshold(entry, window);
+    if (entry.hooks?.halted) run.cancelled = true;
     if (run.cancelled) status = 'stopped';
     else await start();
     const latest = () => run.lastAssistant;
@@ -1059,12 +1166,12 @@ async function runTurn(
         },
         entry.hooks.signal,
       );
-      if (!verdict.followUp || round >= 2 || run.cancelled) break;
+      if (!verdict.followUp || round >= 2 || run.cancelled || entry.hooks.halted) break;
       await entry.session.sendCustomMessage(
         {
           customType: 'nisyro-hook-follow-up',
           display: false,
-          content: verdict.followUp.slice(0, 8192),
+          content: verdict.followUp,
           details: { turnId },
         },
         { triggerTurn: true },
@@ -1113,7 +1220,10 @@ async function runTurn(
     if (status !== 'completed' && entry.hooks) {
       run.finishing = true;
       await entry.hooks
-        .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', { status, error: failure })
+        .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
+          status,
+          error: entry.hooks.halted ?? failure,
+        })
         .catch((error: unknown) => console.error(error));
     }
     reconcilePendingInputs(id);
@@ -1202,6 +1312,8 @@ async function runTurn(
         )
           entry.requestView?.precompute?.();
       }
+      entry.hooks?.finish();
+      if (archived) await entry.hooks?.end('archive');
       entry.run = undefined;
       liveSteps.delete(id);
       liveProjection.delete(id);

@@ -1,4 +1,5 @@
 import { t as i18nT } from '../../protocol/i18n';
+import { activeNotices, readNotices, withNotices } from '../hooks/display';
 import { modelError } from '../stream/stream-failure';
 import { TASK_NOTICE } from '../tools/execution-facts';
 import { projectedUsage } from '../context/context-usage';
@@ -351,6 +352,7 @@ export function projectLiveMessages(
 }
 
 function storedMessages(
+  sessionId: string,
   manager: Pick<SessionManager, 'buildSessionProjection' | 'getBranch'>,
 ): ChatMessage[] {
   const projected = manager
@@ -358,19 +360,25 @@ function storedMessages(
     .entries.flatMap(({ sourceEntry, messages }) =>
       messages.map((message) => ({ sourceEntry, message })),
     );
-  return projectMessages(
-    projected.map(({ message }) => message),
-    undefined,
-    false,
-    projected.map(({ sourceEntry }) =>
-      sourceEntry.type === 'message' ? sourceEntry.id : undefined,
+  return withNotices(
+    projectMessages(
+      projected.map(({ message }) => message),
+      undefined,
+      false,
+      projected.map(({ sourceEntry }) =>
+        sourceEntry.type === 'message' ? sourceEntry.id : undefined,
+      ),
+      thinkingTimes(manager),
+      turnFailures(manager),
     ),
-    thinkingTimes(manager),
-    turnFailures(manager),
+    activeNotices(manager.getBranch(), sessionId),
   );
 }
 
-export function projectCompactionHistory(branch: SessionEntry[]): CompactionHistoryMessage[] {
+export function projectCompactionHistory(
+  branch: SessionEntry[],
+  sessionId?: string,
+): CompactionHistoryMessage[] {
   const cutoff = branch.findLastIndex(({ type }) => type === 'compaction');
   if (cutoff < 0) return [];
   const entries = branch.slice(0, cutoff + 1);
@@ -385,7 +393,7 @@ export function projectCompactionHistory(branch: SessionEntry[]): CompactionHist
     sessionEntryToContextMessages(entry).map((message) => ({ message, id: entry.id })),
   );
   const compactionEntries = entries.filter((entry) => entry.type === 'compaction').values();
-  return projectMessages(
+  const history = projectMessages(
     projected.map(({ message }) => message),
     undefined,
     false,
@@ -404,6 +412,7 @@ export function projectCompactionHistory(branch: SessionEntry[]): CompactionHist
       ...(detail && { compaction: { mode: detail.mode, releasedTokens: detail.releasedTokens } }),
     };
   });
+  return withNotices(history, readNotices(entries, sessionId)) as CompactionHistoryMessage[];
 }
 
 export function projectAfterCompaction(id: string, branch: SessionEntry[]) {
@@ -445,13 +454,16 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[]) {
     thinkingTimes({ getBranch: () => branch }, liveThinking.get(id)),
     turnFailures({ getBranch: () => branch }),
   ).slice(seed.length);
-  return { entryId: branch[boundary]!.id, messages: suffix };
+  return {
+    entryId: branch[boundary]!.id,
+    messages: withNotices(suffix, readNotices(branch.slice(boundary + 1), id)),
+  };
 }
 
 type History = Pick<WorkspaceChat, 'messages' | 'goal'>;
 const recentHistory = new Map<string, { mtime: bigint; size: bigint; history: History }>();
 
-function readHistory(file: string): History {
+function readHistory(id: string, file: string): History {
   if (!existsSync(file) || !piLoaded()) return { messages: [] };
   try {
     const { mtimeNs: mtime, size } = statSync(file, { bigint: true });
@@ -459,7 +471,10 @@ function readHistory(file: string): History {
     if (cached && cached.mtime === mtime && cached.size === size) return cached.history;
     const { SessionManager } = requirePiSync();
     const manager = SessionManager.open(file);
-    const history = { messages: storedMessages(manager), goal: goalView(restoredGoal(manager)) };
+    const history = {
+      messages: storedMessages(id, manager),
+      goal: goalView(restoredGoal(manager)),
+    };
     recentHistory.clear();
     recentHistory.set(file, { mtime, size, history });
     return history;
@@ -562,6 +577,7 @@ export function snapshot(id: string): WorkspaceChat {
   if (entry?.run) {
     delete entry.run.cursor;
     entry.run.history ??= {
+      notices: activeNotices(entry.session.sessionManager.getBranch(), id),
       thinking: thinkingTimes(entry.session.sessionManager),
       failures: turnFailures(entry.session.sessionManager),
     };
@@ -592,18 +608,21 @@ export function snapshot(id: string): WorkspaceChat {
       ? {
           goal: goalView(entry.goal),
           messages: entry.run
-            ? projectLiveMessages(
-                id,
-                partial?.role === 'assistant'
-                  ? [...entry.session.messages, partial]
-                  : entry.session.messages,
-                liveSteps.get(id),
-                entry.run.history!.thinking,
-                entry.run.history!.failures,
+            ? withNotices(
+                projectLiveMessages(
+                  id,
+                  partial?.role === 'assistant'
+                    ? [...entry.session.messages, partial]
+                    : entry.session.messages,
+                  liveSteps.get(id),
+                  entry.run.history!.thinking,
+                  entry.run.history!.failures,
+                ),
+                entry.run.history!.notices,
               )
-            : storedMessages(entry.session.sessionManager),
+            : storedMessages(id, entry.session.sessionManager),
         }
-      : readHistory(meta.file)),
+      : readHistory(id, meta.file)),
     running: Boolean(entry?.run),
     activeTool: entry?.run?.tool,
     ...(entry?.run?.retry && { retry: entry.run.retry }),
