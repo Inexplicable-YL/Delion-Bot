@@ -210,7 +210,7 @@ Agent 修改文件后，点击本轮改动里的文件查看差异。在 Git 项
 
 ## 从源码运行
 
-准备 [Node.js 24.22.1](../../.node-version)、[pnpm 12.3.4](../../package.json) 和 Go 1.25.2 或更高版本。在 Windows 上开发时，Agent 执行 Bash 命令需要 Git for Windows。
+准备 [Node.js 24.22.1](../../.node-version)、[pnpm 12.10.0](../../package.json) 和 Go 1.25.2 或更高版本。在 Windows 上开发时，Agent 执行 Bash 命令需要 Git for Windows。
 
 ```sh
 git clone https://github.com/Inexplicable-YL/nisyro.git

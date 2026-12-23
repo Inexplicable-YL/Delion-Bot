@@ -16,7 +16,7 @@
   "packageManager": "pnpm@12.10.0",
   "engines": {
     "node": ">=24.22.1 <25",
-    "pnpm": ">=12.3.4 <13"
+    "pnpm": ">=12.10.0 <13"
   },
   "scripts": {
     "version:bump": "npm version --no-git-tag-version",
