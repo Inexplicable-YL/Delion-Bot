@@ -23,8 +23,8 @@ import {
   SelectContent,
   SelectItem,
 } from '../../../../ui/Select';
-import { HookScopePicker, type HookScopeProps } from './HookScopePicker';
-import { SegmentedControl } from '../../../../ui/SegmentedControl';
+import { duplicateProjectNames, type HookScopeProps } from './HookScopePicker';
+import { Field } from '../../../../ui/Field';
 import { Switch } from '../../../../ui/Switch';
 import { Textarea } from '../../../../ui/Textarea';
 import { ErrorText } from '../../../../ui/Alert';
@@ -50,26 +50,52 @@ export function HookTransfer(props: TransferPageProps) {
   const [all, setAll] = useState(false);
   const importing = mode === 'import';
   const needsProject = importing && !all && scope === 'project' && !projectId;
+  const scopeLabel = t(importing ? 'settings.hook_import_to' : 'settings.hook_export_from');
+  const duplicates = duplicateProjectNames(projects);
+  const selectedScope = all
+    ? 'all'
+    : scope !== 'project'
+      ? scope
+      : projectId
+        ? 'project:' + projectId
+        : importing
+          ? ''
+          : 'projects';
   return (
     <>
-      <fieldset
-        disabled={busy}
-        className="mt-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 px-1"
-      >
-        <span className="text-ui-body text-ink">
-          {t(importing ? 'settings.hook_import_to' : 'settings.hook_export_from')}
-        </span>
-        <HookScopePicker
-          projects={projects}
-          scope={scope}
-          projectId={projectId}
-          changeScope={(next, id) => {
-            setAll(false);
-            changeScope(next, id);
+      <Field className="mt-3 min-w-0 shrink-0 px-1" label={scopeLabel}>
+        <Select
+          disabled={busy}
+          value={selectedScope}
+          onValueChange={(value) => {
+            setAll(value === 'all');
+            if (value === 'global' || value === 'chat') changeScope(value);
+            else if (value === 'projects') changeScope('project');
+            else if (value.startsWith('project:'))
+              changeScope('project', value.slice('project:'.length));
           }}
-          transfer={{ mode, selected: all, select: () => setAll(true) }}
-        />
-      </fieldset>
+        >
+          <SelectTrigger className="w-full" aria-label={scopeLabel}>
+            <SelectValue placeholder={t('settings.hook_pick_project')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="global">{t('settings.hook_global')}</SelectItem>
+            <SelectItem value="chat">{t('settings.hook_chat')}</SelectItem>
+            {!importing && (
+              <SelectItem value="projects">{t('settings.hook_all_projects')}</SelectItem>
+            )}
+            {Array.from(projects.values(), (project) => (
+              <SelectItem key={project.id} value={'project:' + project.id} title={project.path}>
+                {t('settings.hook_project')} · {project.name}
+                {duplicates.has(project.name) && project.path && ' · ' + project.path}
+              </SelectItem>
+            ))}
+            <SelectItem value="all">
+              {t(importing ? 'settings.hook_original_scope' : 'settings.hook_all_scopes')}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
       <TransferContent
         key={all ? 'all' : scope + ':' + (projectId ?? '') + ':' + (props.file?.revision ?? '')}
         {...props}
@@ -170,23 +196,25 @@ function TransferContent({
       <>
         <div className="mt-3 grid min-h-0 gap-3 overflow-y-auto p-1">
           {canChooseFormat && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-ui-body text-ink">{t('settings.hook_export_format')}</span>
-              <SegmentedControl
-                aria-label={t('settings.hook_export_format')}
-                options={['rules', 'commands'] as const}
-                labels={{
-                  rules: t('settings.hook_export_rules'),
-                  commands: t('settings.hook_export_grouped'),
-                }}
+            <Field className="min-w-0" label={t('settings.hook_export_format')}>
+              <Select
                 value={output}
-                onChange={(next) => {
+                onValueChange={(next) => {
+                  if (next !== 'rules' && next !== 'commands') return;
                   setOutput(next);
                   setMessage('');
                   setCopied(false);
                 }}
-              />
-            </div>
+              >
+                <SelectTrigger className="w-full" aria-label={t('settings.hook_export_format')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="rules">{t('settings.hook_export_rules')}</SelectItem>
+                  <SelectItem value="commands">{t('settings.hook_export_grouped')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
           )}
           <p className="text-ui-subhead text-ink-2">{t(hint)}</p>
           {pending ? (
@@ -289,7 +317,7 @@ function TransferContent({
                 }
               }}
             >
-              <SelectTrigger aria-label={t('settings.hook_format')}>
+              <SelectTrigger className="w-full" aria-label={t('settings.hook_format')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

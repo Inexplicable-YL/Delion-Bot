@@ -13,6 +13,16 @@ import {
 
 const label = (key: string) => t('settings.hook_' + key);
 
+export function duplicateProjectNames(projects: HookScopeProps['projects']) {
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { name } of projects.values()) {
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
+  return duplicates;
+}
+
 export function ProjectMenu({
   projects,
   value,
@@ -24,12 +34,7 @@ export function ProjectMenu({
   change: (projectId: string | undefined) => void;
   allowAll?: boolean;
 }) {
-  const names = new Set<string>();
-  const duplicates = new Set<string>();
-  for (const { name } of projects.values()) {
-    if (names.has(name)) duplicates.add(name);
-    names.add(name);
-  }
+  const duplicates = duplicateProjectNames(projects);
   return (
     <DropdownMenuContent align="start" className="w-64">
       <DropdownMenuRadioGroup value={value} onValueChange={(id) => change(id || undefined)}>
@@ -69,44 +74,29 @@ export interface HookScopeProps {
   changeScope: (scope: HookRule['scope'], projectId?: string) => void;
 }
 
-export function HookScopePicker({
-  projects,
-  scope,
-  projectId,
-  changeScope,
-  transfer,
-}: HookScopeProps & {
-  transfer?: { mode: 'import' | 'export'; selected: boolean; select: () => void };
-}) {
-  const importing = transfer?.mode === 'import';
-  const projectSelected = !transfer?.selected && scope === 'project';
-  const project = projectSelected && projectId ? projects.get(projectId) : undefined;
-  const projectLabel =
-    projectSelected && transfer
-      ? label(importing ? 'pick_project' : 'all_projects')
-      : label('project');
+export function HookScopePicker({ projects, scope, projectId, changeScope }: HookScopeProps) {
+  const project = projectId ? projects.get(projectId) : undefined;
   return (
     <SegmentedControl
-      aria-label={transfer ? label(importing ? 'import_to' : 'export_from') : label('scope')}
-      options={transfer ? ([...hookScopes, 'all'] as const) : hookScopes}
+      aria-label={label('scope')}
+      options={hookScopes}
       labels={{
         global: label('global'),
         chat: label('chat'),
-        project: project?.name ?? projectLabel,
-        all: label(importing ? 'original_scope' : 'all_scopes'),
+        project: project?.name ?? label('project'),
       }}
       menus={{
         project: (
           <ProjectMenu
             projects={projects}
-            value={projectSelected ? (projectId ?? (importing ? undefined : '')) : undefined}
-            allowAll={!importing}
+            value={scope === 'project' ? (projectId ?? '') : undefined}
+            allowAll
             change={(id) => changeScope('project', id)}
           />
         ),
       }}
-      value={transfer?.selected ? 'all' : scope}
-      onChange={(next) => (next === 'all' ? transfer?.select() : changeScope(next))}
+      value={scope}
+      onChange={changeScope}
     />
   );
 }
