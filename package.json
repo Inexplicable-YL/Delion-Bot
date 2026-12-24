@@ -65,16 +65,16 @@
     "prepare:runtime": "node scripts/build/prepare-runtime.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "1.8.0",
-    "@earendil-works/pi-ai": "1.8.0",
-    "@earendil-works/pi-coding-agent": "1.8.0",
-    "@earendil-works/pi-mcp": "1.8.0",
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-mcp": "1.10.0",
     "@replit/codemirror-indentation-markers": "6.5.3",
     "better-sqlite3": "13.2.0",
     "cron-parser": "5.10.7",
     "electron-updater": "6.8.11",
     "node-pty": "1.1.0",
-    "rrule-temporal": "2.3.1",
+    "rrule-temporal": "2.3.2",
     "yauzl": "3.4.0",
     "yazl": "3.3.1",
     "zod": "4.6.7"
