@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { backgroundTaskCadence } from './cadence';
+import { admitSystemReminder } from './admission';
 import { normalizeTasks } from './providers';
 import { systemReminderService } from './service';
 import type { SystemReminderTask } from './types';
@@ -58,23 +59,32 @@ export function backgroundTaskReminderUpdate(
     if (!current.length) return;
     const cadence = backgroundTaskCadence(messages);
     if (!cadence.due) return;
+    const content = systemReminderService.build({
+      backgroundTasks: current,
+      backgroundTaskAge: cadence.iterations,
+    });
     return {
       role: 'custom' as const,
       customType: backgroundTaskMessage,
-      content: systemReminderService.build({
-        backgroundTasks: current,
-        backgroundTaskAge: cadence.iterations,
-      }),
+      content,
       display: false,
       details: { tasks: current, idleRounds: cadence.iterations },
       timestamp: Date.now(),
     };
   }
   if (!previous && !current.length && !compacted) return;
+  const content = systemReminderService.build({ backgroundTasks: current });
+  if (
+    !admitSystemReminder({
+      messages,
+      candidate: { customType: backgroundTaskMessage, content },
+    }).admit
+  )
+    return;
   return {
     role: 'custom' as const,
     customType: backgroundTaskMessage,
-    content: systemReminderService.build({ backgroundTasks: current }),
+    content,
     display: false,
     details: { tasks: current },
     timestamp: Date.now(),

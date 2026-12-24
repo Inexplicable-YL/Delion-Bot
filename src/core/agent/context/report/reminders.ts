@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { runtimeContextDetails } from '../runtime-context';
+import { reminderLedgerSummary } from '../system-reminder/state';
 
 type Estimate = (message: AgentMessage) => number;
 type CustomMessage = Extract<AgentMessage, { role: 'custom' }>;
@@ -124,6 +125,7 @@ export function reminderReport(messages: readonly AgentMessage[], estimate: Esti
     if (!row.visible) hidden++;
     if (row.category === 'runtime') runtimeUpdates++;
   }
+  const active = reminderLedgerSummary(messages);
   return {
     rows: rows.reverse(),
     summary: {
@@ -132,6 +134,9 @@ export function reminderReport(messages: readonly AgentMessage[], estimate: Esti
       hidden,
       reminderTokens: tokens,
       categories,
+      activeTypes: active.activeTypes,
+      activeReminders: active.activeReminders,
+      activeDuplicates: active.duplicates,
     },
   };
 }

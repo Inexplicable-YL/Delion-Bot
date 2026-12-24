@@ -4,7 +4,26 @@ export {
   unwrapSystemReminder,
   wrapSystemReminderBlocks,
 } from './blocks';
-export { BACKGROUND_CADENCE_INTERVAL, backgroundTaskCadence } from './cadence';
+export { BACKGROUND_CADENCE_INTERVAL, backgroundTaskCadence, reminderCadence } from './cadence';
+export type { ReminderCadenceRule, ReminderCadenceState } from './cadence';
+export { admitSystemReminder, candidateFromMessage, estimateReminderTokens } from './admission';
+export type {
+  ReminderAdmission,
+  ReminderAdmissionInput,
+  ReminderAdmissionReason,
+  ReminderBudget,
+  ReminderCandidate,
+} from './admission';
+export {
+  reminderEntryInfo,
+  reminderFingerprint,
+  reminderLedger,
+  reminderLedgerSummary,
+  reminderSegmentStart,
+  reminderWindowState,
+  windowReminderEntries,
+} from './state';
+export type { ReminderEntryInfo, ReminderLedgerSummary, ReminderWindowState } from './state';
 export {
   budgetNotice,
   pressureLevel,
