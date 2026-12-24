@@ -69,6 +69,7 @@ import { messageTokens, projectedUsage } from '../context/context-usage';
 import { compactionWindow, hasCompactionProgress, isSummaryFailure } from '../context/compaction';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
+import { resolveCommandShell } from '../sandbox/command-shell';
 import { permissionGates } from '../permissions/policy';
 import { gatedTools } from '../permissions/approve-tool';
 import {
@@ -246,6 +247,12 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
           const parent = meta.parent_id ? live.get(meta.parent_id) : undefined;
           const effort = current?.thinkingLevel;
           const shell = sessionShell(meta.parent_id ?? id);
+          const full = fullAccess(meta);
+          const bashAvailable =
+            process.platform === 'win32' &&
+            shell === 'auto' &&
+            full &&
+            existsSync(hostPorts().paths.bash());
           return {
             ...(effort && effort !== 'off' && { effort: { level: effort } }),
             ...(meta.parent_id && {
@@ -258,12 +265,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
             }),
             model: current?.model?.id ?? selection.model,
             permission_mode: readPermissionMode(id),
-            shell:
-              process.platform === 'win32'
-                ? shell === 'powershell'
-                  ? 'powershell'
-                  : 'cmd'
-                : 'bash',
+            shell: resolveCommandShell(shell, process.platform === 'win32', full, bashAvailable),
             transcript_path: current?.sessionFile ?? null,
           };
         },
