@@ -8,6 +8,7 @@ import {
 import { auditCompaction } from '../compaction-audit';
 import { compactionLineage } from '../compaction-lineage';
 import type { SummaryFidelityCounts } from '../summary-fidelity';
+import { checkSummaryQuality } from '../summary-quality';
 import { summaryStructure } from '../summary-structure';
 import { projectionCost } from '../text-cost';
 
@@ -91,6 +92,7 @@ function storedRows(
     const readFiles = Array.isArray(record.readFiles) ? record.readFiles.length : 0;
     const usage = compactionUsage(entry.usage);
     const structure = summaryStructure(entry.summary);
+    const quality = checkSummaryQuality(entry.summary);
     const summaryTokens = projectionCost(entry.summary, modelId);
     let keptTokens: number | undefined;
     if (estimate && kept !== undefined) {
@@ -120,6 +122,10 @@ function storedRows(
         fences: structure.fences,
         emptySections: structure.sections.filter((section) => section.empty).length,
         issues: structure.issues.length,
+      },
+      quality: {
+        usable: quality.usable,
+        issues: quality.issues,
       },
       ...(keptTokens !== undefined && {
         keptTokens,
@@ -197,6 +203,9 @@ export function compactionReport(input: CompactionReportInput) {
     issues: 0,
   };
   let structured = 0;
+  let storedQuality = 0;
+  let usableSummaries = 0;
+  const qualityIssues: Record<string, number> = {};
   for (const row of rows) {
     if ('audit' in row && row.audit) {
       if (row.audit.valid) validAudits++;
@@ -228,6 +237,10 @@ export function compactionReport(input: CompactionReportInput) {
         }
       }
       structured++;
+      storedQuality++;
+      if (row.quality.usable) usableSummaries++;
+      for (const issue of row.quality.issues)
+        qualityIssues[issue] = (qualityIssues[issue] ?? 0) + 1;
       structure.sections += row.structure.sections;
       structure.lines += row.structure.lines;
       structure.bullets += row.structure.bullets;
@@ -269,6 +282,15 @@ export function compactionReport(input: CompactionReportInput) {
         }),
       }),
       ...(structured > 0 && { summaryStructure: structure }),
+      ...(storedQuality > 0 && {
+        summaryQuality: {
+          sampled: storedQuality,
+          usable: usableSummaries,
+          unusable: storedQuality - usableSummaries,
+          usablePercent: Math.round((usableSummaries * 100) / storedQuality),
+          ...(Object.keys(qualityIssues).length > 0 && { issues: qualityIssues }),
+        },
+      }),
       ...(Object.keys(auditCodes).length > 0 && { auditCodes }),
       ...(stored.length > 0 && { lineage }),
       ...(usage && { usage }),

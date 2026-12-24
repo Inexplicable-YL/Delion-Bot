@@ -55,6 +55,13 @@ describe('compaction report', () => {
       storedTokensBefore: 5000,
       validAudits: 1,
       invalidAudits: 1,
+      summaryQuality: {
+        sampled: 2,
+        usable: 1,
+        unusable: 1,
+        usablePercent: 50,
+        issues: { empty: 1 },
+      },
       usage: {
         samples: 2,
         promptTokens: 2500,
@@ -70,6 +77,7 @@ describe('compaction report', () => {
       modifiedFiles: 1,
       readFiles: 1,
       segments: 1,
+      quality: { usable: true, issues: [] },
       audit: { valid: true, errors: 0, warnings: 0 },
       usage: {
         input: 1000,
@@ -81,6 +89,7 @@ describe('compaction report', () => {
       },
     });
     expect(report.rows.find((row) => row.id === 'compact-2')).toMatchObject({
+      quality: { usable: false, issues: ['empty'] },
       audit: {
         valid: false,
         codes: { 'empty-summary': 1, 'duplicate-file': 1 },
@@ -163,6 +172,7 @@ it('checks stored summary fidelity against the messages each compaction replaced
       emptySections: 0,
       issues: 0,
     },
+    quality: { usable: true, issues: [] },
     audit: {
       fidelity: {
         files: 2,
@@ -204,6 +214,12 @@ it('checks stored summary fidelity against the messages each compaction replaced
       fences: 0,
       emptySections: 0,
       issues: 0,
+    },
+    summaryQuality: {
+      sampled: 1,
+      usable: 1,
+      unusable: 0,
+      usablePercent: 100,
     },
   });
   expect(JSON.stringify(report)).not.toMatch(/src\/a\.ts|README\.md|Continue|written/);
