@@ -735,6 +735,8 @@ export const messages: Record<string, string> = {
   'core.address': 'Address',
   'core.after_writing_times_the':
     'The model continued {value0} times but spent the entire output budget on reasoning without returning an answer, so this turn was stopped.',
+  'core.output_limit_tool_call_exhausted':
+    'The model continued {value0} times but hit the output limit while writing a tool call without producing a usable response, so this turn was stopped.',
   'core.agent_minimal_tool_set': 'Minimum tool set for the Agent. Cannot be disabled.',
   'core.agent_unable_to_read': '[agent] Unable to read global instructions {value0}',
   'core.approval_request_failed': 'Approval request failed',

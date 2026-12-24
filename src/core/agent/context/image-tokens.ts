@@ -27,11 +27,7 @@ function jpegDimensions(bytes: Buffer) {
   }
 }
 
-export function imageDimensions(data: string) {
-  const bytes = Buffer.from(data.slice(0, 40), 'base64');
-  if (bytes.length < 10) return;
-  if (bytes.readUInt16BE(0) === 0xffd8)
-    return jpegDimensions(Buffer.from(data.slice(0, maxHeaderCharacters), 'base64'));
+function otherImageDimensions(bytes: Buffer) {
   const signature = bytes.toString('latin1', 0, 6);
   if (signature === 'GIF87a' || signature === 'GIF89a')
     return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
@@ -53,6 +49,21 @@ export function imageDimensions(data: string) {
     return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
   if (format === 'VP8 ' && bytes.readUIntBE(23, 3) === 0x9d012a)
     return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+}
+
+export function imageDimensionsFromBytes(bytes: Uint8Array) {
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (buffer.length < 10) return;
+  if (buffer.readUInt16BE(0) === 0xffd8) return jpegDimensions(buffer);
+  return otherImageDimensions(buffer);
+}
+
+export function imageDimensions(data: string) {
+  const bytes = Buffer.from(data.slice(0, 40), 'base64');
+  if (bytes.length < 10) return;
+  if (bytes.readUInt16BE(0) === 0xffd8)
+    return jpegDimensions(Buffer.from(data.slice(0, maxHeaderCharacters), 'base64'));
+  return otherImageDimensions(bytes);
 }
 
 function visualTokens(width: number, height: number) {

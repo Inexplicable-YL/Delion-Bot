@@ -6,6 +6,7 @@ import { checkpointExcerpt } from './checkpoint-window';
 import { userTurn } from './journal/operations';
 import { fitTokenExcerpt, projectionCost } from './text-cost';
 import { requestEvidence } from './request-evidence';
+import { resolveCompactionBudgets } from './provider-budget';
 
 const stored = z.object({
   segments: z.array(z.object({ summary: z.string(), request: z.string() })),
@@ -146,7 +147,7 @@ export function rebuildHandoff(
     count(value) <= budget
       ? value
       : fitTokenExcerpt(budget, (bytes) => checkpointExcerpt(value, bytes), count);
-  const budget = Math.min(12000, Math.floor(window / 4));
+  const budget = resolveCompactionBudgets(window).segmentRebuildBudget;
   if (segments.length > 8) {
     const old = segments.splice(0, segments.length - 7);
     segments.unshift({

@@ -6,7 +6,8 @@ import { compactedRequest, requestEvidence } from './request-evidence';
 import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { activityCheckpoint, includeCheckpointFiles } from './checkpoint';
-import { hasCompactionProgress, compactionWindow } from './compaction';
+import { hasCompactionProgress } from './compaction';
+import { resolveCompactionBudgets, resolveContextLimits } from './provider-budget';
 import { messageTokens, requestProjection } from './context-usage';
 import type { RequestView } from './request-prefix';
 import { summaryRequests } from './summary-request';
@@ -53,21 +54,18 @@ export async function planCompaction(
   const previousDetails = previous?.type === 'compaction' ? previous.details : undefined;
   const earlier =
     previous?.type === 'compaction' ? earlierActivity(branchEntries, previous, messages) : [];
-  const progress = activityCheckpoint(
-    messages,
-    earlier,
-    Math.min(3000, Math.max(128, Math.floor(window / 8))),
-  );
+  const budgets = resolveCompactionBudgets(window);
+  const progress = activityCheckpoint(messages, earlier, budgets.activityBudget);
   includeCheckpointFiles(fileOps, progress.changes, previousDetails);
   const local = customInstructions?.trim() === '--trim' || reason === 'overflow';
   const selected = local ? undefined : selection?.();
   const target = selected ? await resolveModel(selected) : undefined;
   signal.throwIfAborted();
-  const summaryWindow = compactionWindow(target?.model ?? model);
+  const summaryWindow = resolveContextLimits(target?.model ?? model).providerInputLimit;
   const requests = local
     ? undefined
     : summaryRequests(preparation, summaryWindow, customInstructions, target?.model.id ?? model.id);
-  const notes = handoffNotes([...earlier, ...messages], Math.min(2048, Math.floor(window / 16)));
+  const notes = handoffNotes([...earlier, ...messages], budgets.handoffBudget);
   const emergency = () => {
     const { summary, trim } = trimSummary({
       messages,

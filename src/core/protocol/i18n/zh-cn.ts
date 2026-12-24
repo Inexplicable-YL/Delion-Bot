@@ -693,6 +693,8 @@ export const messages: Record<string, string> = {
   'core.address': '地址',
   'core.after_writing_times_the':
     '模型续写 {value0} 次后仍把输出额度全部用在推理上，没有给出回答，已停止本轮。',
+  'core.output_limit_tool_call_exhausted':
+    '模型续写 {value0} 次后仍把输出额度用在写入工具调用上，没有给出可用回复，已停止本轮。',
   'core.agent_minimal_tool_set': 'Agent 最小工具集，不可关闭',
   'core.agent_unable_to_read': '[agent] 无法读取全局指令 {value0}',
   'core.approval_request_failed': '审批请求失败',

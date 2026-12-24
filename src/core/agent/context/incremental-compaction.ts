@@ -3,6 +3,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { requirePiSync } from '../session/store';
 import { compactionWindow } from './compaction';
+import { resolveCompactionBudgets } from './provider-budget';
 import type { planCompaction } from './compaction-plan';
 import { messageTokens } from './context-usage';
 import {
@@ -47,7 +48,7 @@ export function incrementalCompaction(
     ]);
     const pi = requirePiSync();
     const groups = (messages: AgentMessage[]) =>
-      historySegments(messages, Math.max(512, Math.floor((window - 1024) * 0.75)), (message) =>
+      historySegments(messages, resolveCompactionBudgets(window).segmentGroupTokens, (message) =>
         messageTokens(message, pi.estimateTokens, model.id, model.inputLimits?.images?.resize),
       );
     const generate = async (messages: AgentMessage[], signal: AbortSignal) => {

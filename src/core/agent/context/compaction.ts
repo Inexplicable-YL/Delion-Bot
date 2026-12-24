@@ -1,10 +1,10 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { requirePiSync } from '../session/store';
+import { resolveContextLimits } from './provider-budget';
 
 export function compactionWindow(model: { contextWindow: number; maxTokens: number }) {
-  const reserve = Math.max(16_384, model.maxTokens);
-  return model.contextWindow - Math.min(reserve, Math.floor(model.contextWindow / 2));
+  return resolveContextLimits(model).providerInputLimit;
 }
 
 export function hasCompactionProgress(

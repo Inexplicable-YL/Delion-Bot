@@ -66,7 +66,8 @@ import {
   turnFailures,
 } from './projection';
 import { messageTokens, projectedUsage } from '../context/context-usage';
-import { compactionWindow, hasCompactionProgress, isSummaryFailure } from '../context/compaction';
+import { hasCompactionProgress, isSummaryFailure } from '../context/compaction';
+import { resolveCompactionProfile } from '../context/provider-budget';
 import { composePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { resolveCommandShell } from '../sandbox/command-shell';
@@ -118,7 +119,15 @@ import {
 } from '../goal/goal';
 import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
 import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
-import { wrapSystemReminderBlocks } from '../context/system-reminder';
+import {
+  decideOutputLimitRecovery,
+  EMPTY_REPLY_REMINDER,
+  emptyReply,
+  emptyReplyDisposition,
+  outputLimitMode,
+  OUTPUT_BUDGET_RETRIES,
+} from '../context/output-limit';
+export { emptyReply, OUTPUT_BUDGET_RETRIES };
 import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
@@ -700,47 +709,7 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
 }
 
 const OUTPUT_BUDGET_RETRY = 'nisyro-output-budget-retry';
-export const OUTPUT_BUDGET_RETRIES = 3;
-const OUTPUT_BUDGET_PROMPT =
-  'Your previous response spent its whole output budget on reasoning and produced no answer or tool call. Think briefly this time and go straight to the answer or the next tool call.';
 const EMPTY_REPLY_RETRY = 'nisyro-empty-reply-retry';
-const EMPTY_REPLY_PROMPT =
-  'Your previous response was empty: it contained no text and no tool call. Reply to the user now with a concise answer, or call the tool the task still needs.';
-
-function reasoningExhausted(message: AgentMessage | undefined) {
-  return (
-    message?.role === 'assistant' &&
-    message.stopReason === 'length' &&
-    !message.content.some(
-      (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
-    )
-  );
-}
-
-const countedReplies = new Set([
-  'anthropic-messages',
-  'openai-responses',
-  'openai-codex-responses',
-]);
-
-function emptyReplyDisposition(message: AgentMessage | undefined) {
-  if (
-    message?.role !== 'assistant' ||
-    message.stopReason !== 'stop' ||
-    message.content.some(
-      (block) => block.type === 'toolCall' || (block.type === 'text' && block.text.trim()),
-    )
-  )
-    return;
-  const { input, output, cacheRead, cacheWrite } = message.usage;
-  return countedReplies.has(message.api) && input + output + cacheRead + cacheWrite > 0
-    ? 'final'
-    : 'retry';
-}
-
-export function emptyReply(message: AgentMessage | undefined) {
-  return emptyReplyDisposition(message) === 'retry';
-}
 
 function unfinishedTurn(entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
@@ -1057,14 +1026,17 @@ async function runTurn(
   const { autoCompact, keepRecentTokens, retries, retryDelay } = sessionPreferences();
   const autoCompaction =
     autoCompact && model ? modelAutoCompaction(entry.providerId, model.id) : undefined;
-  const window = model ? Math.min(compactionWindow(model), autoCompaction ?? Infinity) : Infinity;
+  const profile = model
+    ? resolveCompactionProfile({ ...model, autoCompactAt: autoCompaction, keepRecentTokens })
+    : undefined;
+  const window = profile?.automaticTriggerAt ?? Infinity;
   if (!autoCompact) entry.requestView?.stopPrecompute?.();
   if (entry.requestView) entry.requestView.autoCompactAt = autoCompaction;
   entry.session.settingsManager.applyOverrides({
     retry: { enabled: retries > 0, maxRetries: retries, baseDelayMs: retryDelay * 1000 },
     compaction: {
       enabled: autoCompact,
-      keepRecentTokens: Math.min(keepRecentTokens, Math.floor(window / 2)),
+      keepRecentTokens: profile?.keepRecentTokens ?? keepRecentTokens,
       ...(model && { reserveTokens: model.contextWindow - window }),
     },
   });
@@ -1131,28 +1103,27 @@ async function runTurn(
     const latest = () => run.lastAssistant;
     for (
       let retry = 0;
-      retry < OUTPUT_BUDGET_RETRIES &&
-      !run.cancelled &&
-      !run.runaway &&
-      !run.goalLimited &&
-      reasoningExhausted(latest());
+      retry < OUTPUT_BUDGET_RETRIES && !run.cancelled && !run.runaway && !run.goalLimited;
       retry += 1
-    )
+    ) {
+      const decision = decideOutputLimitRecovery(latest(), retry);
+      if (decision.kind !== 'retry') break;
       await entry.session.sendCustomMessage(
         {
           customType: OUTPUT_BUDGET_RETRY,
           display: false,
-          content: wrapSystemReminderBlocks([OUTPUT_BUDGET_PROMPT]),
+          content: decision.prompt,
           details: { turnId },
         },
         { triggerTurn: true },
       );
+    }
     if (!run.cancelled && !run.runaway && !run.goalLimited && emptyReply(latest()))
       await entry.session.sendCustomMessage(
         {
           customType: EMPTY_REPLY_RETRY,
           display: false,
-          content: wrapSystemReminderBlocks([EMPTY_REPLY_PROMPT]),
+          content: EMPTY_REPLY_REMINDER,
           details: { turnId },
         },
         { triggerTurn: true },
@@ -1190,6 +1161,7 @@ async function runTurn(
       );
     }
     const last = latest();
+    const lastLimitMode = outputLimitMode(last);
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
     else if (run.goalLimited) status = 'completed';
@@ -1200,9 +1172,14 @@ async function runTurn(
         value1: RUNAWAY_STOP_AFTER,
       });
       stopNotice = failure;
-    } else if (reasoningExhausted(last)) {
+    } else if (lastLimitMode) {
       status = 'failed';
-      failure = i18nT('core.after_writing_times_the', { value0: OUTPUT_BUDGET_RETRIES });
+      failure =
+        lastLimitMode === 'tool_call'
+          ? i18nT('core.output_limit_tool_call_exhausted', {
+              value0: OUTPUT_BUDGET_RETRIES,
+            })
+          : i18nT('core.after_writing_times_the', { value0: OUTPUT_BUDGET_RETRIES });
       stopNotice = failure;
     } else if (emptyReply(last)) {
       status = 'failed';

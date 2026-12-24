@@ -4,6 +4,7 @@ import { priorityExcerpt } from './highlights/excerpt';
 import { textExcerpt } from './result-budget';
 import { checkpointExcerpt } from './checkpoint-window';
 import { latestRequest, requestExcerpt, type compactedRequest } from './request-evidence';
+import { resolveCompactionBudgets } from './provider-budget';
 
 const previousTrim = z.object({
   trim: z.object({
@@ -46,7 +47,7 @@ export function trimSummary(input: {
       .trim();
     if (reply) break;
   }
-  const limit = Math.max(512, Math.min(12000, Math.floor(input.window / 2)));
+  const limit = resolveCompactionBudgets(input.window).trimBudget;
   const activity = new Set<string>();
   let remaining = Math.floor(limit * 0.25);
   for (const source of [

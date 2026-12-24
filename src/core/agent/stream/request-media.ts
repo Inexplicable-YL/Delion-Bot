@@ -94,7 +94,7 @@ export async function requestMedia(
         ? Math.min(capacity, fallbackImageCount)
         : capacity;
   const cap = model.inputLimits?.maxRequestBytes ?? 16 * 1024 * 1024;
-  const stats = { total, invalid, resized: 0, omitted: total };
+  const stats = { total, invalid, resized: 0, omitted: total, deferred: 0 };
   if (!total) return { messages, count: 0, stats };
   if (!remaining) return { messages: projected, count: 0, stats };
   let bytes = Math.floor(cap / (fallback ? 2 : 1)) - Buffer.byteLength(JSON.stringify(projected));
@@ -117,9 +117,11 @@ export async function requestMedia(
         limits?.resize?.maxHeight ||
         limits?.resize?.maxWidth ||
         image.data.length > maxBytes;
+      const deferredBefore = cache.deferredCount;
       const candidate = needsResize
         ? await cache.resize(image, { ...limits?.resize, maxBytes }, resize, signal)
         : image;
+      stats.deferred += cache.deferredCount - deferredBefore;
       signal.throwIfAborted();
       if (!candidate) continue;
       const size =
