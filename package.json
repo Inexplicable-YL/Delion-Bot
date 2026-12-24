@@ -131,7 +131,7 @@
     "dompurify": "3.5.0",
     "electron": "45.5.0",
     "electron-builder": "26.15.3",
-    "es-module-lexer": "2.3.2",
+    "es-module-lexer": "3.0.5",
     "eslint": "9.39.5",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
