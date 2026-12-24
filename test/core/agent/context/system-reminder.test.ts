@@ -160,6 +160,23 @@ it('normalizes background tasks and labels so equivalent states do not re-remind
   expect(relabeled.content).toContain('task-a (bash: pnpm build)');
 });
 
+it('re-emits background task states after tasks return to an earlier set', () => {
+  const first = [{ id: 'task-a', kind: 'bash' as const }];
+  const second = { id: 'task-b', kind: 'subagent' as const };
+  const started = backgroundTaskReminderUpdate([], first)!;
+  const both = backgroundTaskReminderUpdate([started], [...first, second])!;
+  expect(both.content).toContain('task-b (subagent)');
+  const back = backgroundTaskReminderUpdate([started, both], first)!;
+  expect(back.content).toContain('task-a (bash)');
+  expect(back.content).not.toContain('task-b');
+  expect(back.details).toMatchObject({ tasks: first });
+
+  const completed = backgroundTaskReminderUpdate([started, both, back], [])!;
+  expect(completed.content).toContain('No background tasks are currently running.');
+  const restarted = backgroundTaskReminderUpdate([started, both, back, completed], first)!;
+  expect(restarted.content).toContain('task-a (bash)');
+});
+
 it('ignores malformed persisted task details', () => {
   const malformed: AgentMessage = {
     role: 'custom',

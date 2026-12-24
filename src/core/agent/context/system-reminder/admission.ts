@@ -42,6 +42,7 @@ export interface ReminderAdmissionInput {
   candidate: ReminderCandidate;
   budget?: ReminderBudget;
   force?: boolean;
+  supersede?: boolean;
   modelId?: string;
 }
 
@@ -70,7 +71,7 @@ export function estimateReminderTokens(content: string, modelId?: string) {
 }
 
 export function admitSystemReminder(input: ReminderAdmissionInput): ReminderAdmission {
-  const { messages, candidate, budget, force, modelId } = input;
+  const { messages, candidate, budget, force, supersede, modelId } = input;
   const state = reminderWindowState(messages, candidate.customType);
   const fingerprint = reminderFingerprint(candidate.customType, candidate.content);
   const bytes = Buffer.byteLength(candidate.content);
@@ -87,7 +88,7 @@ export function admitSystemReminder(input: ReminderAdmissionInput): ReminderAdmi
   let decision: ReminderAdmission;
   if (force) decision = { ...base, admit: true, reason: 'forced' };
   else if (!candidate.content.trim()) decision = { ...base, admit: false, reason: 'empty' };
-  else if (state.fingerprints.includes(fingerprint))
+  else if (!supersede && state.fingerprints.includes(fingerprint))
     decision = {
       ...base,
       admit: false,

@@ -78,6 +78,7 @@ export function backgroundTaskReminderUpdate(
     !admitSystemReminder({
       messages,
       candidate: { customType: backgroundTaskMessage, content },
+      supersede: true,
     }).admit
   )
     return;
