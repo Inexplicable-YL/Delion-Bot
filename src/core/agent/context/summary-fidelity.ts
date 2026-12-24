@@ -44,7 +44,7 @@ export interface SummaryFilesCheck {
 }
 
 const issueMention =
-  /\b(?:fail(?:ed|ing|ure)?|error(?:s)?|broken|blocked|missing|unable|denied|timeout|timed out|exception|crash|unsolved|unfinished|remaining|pending)\b/i;
+  /\b(?:fail(?:ed|ing)?|failure|error(?:s)?|broken|blocked|missing|unable|denied|timeout|timed out|exception|crash|unsolved|unfinished|remaining|pending)\b/i;
 const sampleLimit = 8;
 const fileTool = new Set(['read', 'write', 'edit', 'delete']);
 
