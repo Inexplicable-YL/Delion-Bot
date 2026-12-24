@@ -17,6 +17,7 @@ import { hostPorts } from '../../ports';
 import { llmProviders, usableLlmProviders } from '../model/providers';
 import { loadPi, type SessionModel } from '../model/model-runtime';
 import { forgetSessionInputs } from './inputs';
+import { verifySessionFile } from './integrity/check';
 import { forgetSessionTurns } from './turns';
 
 export interface SessionRow {
@@ -501,6 +502,7 @@ export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: st
       now,
     );
   setSessionPtc(id, sessionUsesPtc(meta.id));
+  verifySessionFile({ sessionId: id, file, source: 'fork' });
   return id;
 }
 

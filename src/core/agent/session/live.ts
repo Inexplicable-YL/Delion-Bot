@@ -15,7 +15,8 @@ import type { ReplyStream } from './stream';
 import { resolveModel } from '../model/model-runtime';
 import { modelChoice, requirePiSync, row } from './store';
 import { sessionTurnRecords, type TurnRecord } from './turns';
-import type { HookNotice } from '../hooks/display';
+import type { SessionNotice } from '../hooks/display';
+import { verifySessionFile } from './integrity/check';
 import type { SessionHooks } from '../hooks/runner';
 
 export interface Live {
@@ -43,7 +44,7 @@ export interface Run extends ReplyStream {
   id: string;
   readOnly?: boolean;
   history?: {
-    notices: HookNotice[];
+    notices: SessionNotice[];
     thinking: Map<string, ThinkingTime>;
     failures: { turnId: string; reason: string; at?: number }[];
   };
@@ -101,7 +102,9 @@ export function sessionBranch(id: string): {
       turnRecords: sessionTurnRecords(id),
     };
   const { file } = row(id);
-  if (!file || !existsSync(file)) return { branch: [], turnRecords: sessionTurnRecords(id) };
+  if (!file) return { branch: [], turnRecords: sessionTurnRecords(id) };
+  verifySessionFile({ sessionId: id, file, source: 'open' });
+  if (!existsSync(file)) return { branch: [], turnRecords: sessionTurnRecords(id) };
   return {
     branch: requirePiSync().SessionManager.open(file).getBranch(),
     turnRecords: sessionTurnRecords(id),

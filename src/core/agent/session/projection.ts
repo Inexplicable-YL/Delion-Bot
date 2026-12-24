@@ -4,6 +4,7 @@ import { modelError } from '../stream/stream-failure';
 import { TASK_NOTICE } from '../tools/execution-facts';
 import { projectedUsage } from '../context/context-usage';
 import { isSteeringBoundary } from '../stream/stream-steering';
+import { verifySessionFile } from './integrity/check';
 import { existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentSession, SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
@@ -106,10 +107,10 @@ function interrupt(reply: ChatMessage, reason: string) {
   reply.content = reply.content ? `${reply.content}\n\n${notice}` : notice;
 }
 
-export const textOf = (content: string | (TextContent | ImageContent)[]) =>
+export const textOf = (content: string | (TextContent | ImageContent)[] | null | undefined) =>
   typeof content === 'string'
     ? content
-    : content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+    : (content ?? []).flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 
 export function entryTurnId(entry: SessionEntry): string | undefined {
   if (entry.type === 'message' && entry.message.role === 'user')
@@ -180,7 +181,7 @@ export function projectMessages(
         };
         out.push(reply);
       }
-      for (const [contentIndex, block] of message.content.entries()) {
+      for (const [contentIndex, block] of (message.content ?? []).entries()) {
         if (block.type === 'thinking' && block.thinking.trim())
           reply.parts!.push({
             type: 'reasoning',
@@ -464,8 +465,10 @@ type History = Pick<WorkspaceChat, 'messages' | 'goal'>;
 const recentHistory = new Map<string, { mtime: bigint; size: bigint; history: History }>();
 
 function readHistory(id: string, file: string): History {
-  if (!existsSync(file) || !piLoaded()) return { messages: [] };
+  if (!file || !piLoaded()) return { messages: [] };
   try {
+    verifySessionFile({ sessionId: id, file, source: 'open' });
+    if (!existsSync(file)) return { messages: [] };
     const { mtimeNs: mtime, size } = statSync(file, { bigint: true });
     const cached = recentHistory.get(file);
     if (cached && cached.mtime === mtime && cached.size === size) return cached.history;

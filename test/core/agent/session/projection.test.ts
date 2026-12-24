@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { expect, it } from 'vitest';
+import { replayToolHistory } from '../../../../src/core/agent/session/repair';
 import {
   COMPACTION_DETAILS,
   encodeMeta,
@@ -302,4 +303,19 @@ it('运行中投影复用已定型轮次，结果与全量投影一致且不改�
   expect(second.slice(0, 2)).toEqual(first.slice(0, 2));
   expect(second[0]).toBe(first[0]);
   expect(second[1]).toBe(first[1]);
+});
+
+it('shows a conversation whose stored messages have no content', () => {
+  const messages = [
+    { role: 'user', content: null, timestamp: 1 },
+    { role: 'assistant', content: null, stopReason: 'stop', timestamp: 2 },
+    { role: 'user', content: 'next', timestamp: 3 },
+  ];
+  const restored: AgentMessage[] = JSON.parse(JSON.stringify(messages));
+  expect(projectMessages(restored)).toMatchObject([
+    { role: 'user', content: '' },
+    { role: 'assistant', content: '' },
+    { role: 'user', content: 'next' },
+  ]);
+  expect(replayToolHistory(restored)).toHaveLength(3);
 });

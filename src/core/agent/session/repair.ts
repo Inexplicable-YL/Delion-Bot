@@ -31,7 +31,7 @@ export class ToolBatch {
 
   constructor(message: Assistant) {
     if (message.stopReason === 'error' || message.stopReason === 'aborted') return;
-    for (const block of message.content) {
+    for (const block of message.content ?? []) {
       if (block.type !== 'toolCall' || !block.id || !block.name || this.pending.has(block.id))
         continue;
       this.pending.set(block.id, block);
@@ -67,13 +67,14 @@ export function replayToolHistory(
     }
     const batch = new ToolBatch(message);
     const calls = new Set<string>();
-    const content = message.content.filter((block) => {
+    const blocks = message.content ?? [];
+    const content = blocks.filter((block) => {
       if (block.type !== 'toolCall') return true;
       if (!batch.pending.has(block.id) || calls.has(block.id) || !block.name) return false;
       calls.add(block.id);
       return true;
     });
-    if (content.length === message.content.length) replay.push(message);
+    if (content.length === blocks.length) replay.push(message);
     else {
       changed = true;
       if (content.length) replay.push({ ...message, content });
@@ -100,15 +101,15 @@ export function replayToolHistory(
   return changed ? replay : messages;
 }
 
-export function repairDanglingToolResults(manager: SessionManager): void {
+export function repairDanglingToolResults(manager: SessionManager): number {
   const branch = manager.getBranch();
   const index = branch.findLastIndex(
     (entry) => entry.type === 'message' && entry.message.role === 'assistant',
   );
   const entry = branch[index];
-  if (entry?.type !== 'message' || entry.message.role !== 'assistant') return;
+  if (entry?.type !== 'message' || entry.message.role !== 'assistant') return 0;
   const batch = new ToolBatch(entry.message);
-  if (!batch.pending.size) return;
+  if (!batch.pending.size) return 0;
   for (let i = index + 1; i < branch.length; i++) {
     const item = branch[i]!;
     if (
@@ -116,11 +117,12 @@ export function repairDanglingToolResults(manager: SessionManager): void {
       item.type === 'branch_summary' ||
       item.type === 'context_edit'
     )
-      return;
+      return 0;
     if (item.type !== 'message') continue;
-    if (item.message.role !== 'toolResult') return;
+    if (item.message.role !== 'toolResult') return 0;
     batch.accept(item.message);
   }
   for (const { id, name } of batch.pending.values())
     manager.appendMessage(missingResult(id, name, Date.now()));
+  return batch.pending.size;
 }

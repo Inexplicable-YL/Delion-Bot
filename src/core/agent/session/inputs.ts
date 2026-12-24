@@ -1,4 +1,5 @@
 import { hostPorts } from '../../ports';
+import { countDiagnostic, logEvent } from '../../data/diagnostics/health';
 import type { ChatAskInput } from '../../protocol/agent';
 
 export interface PendingInput {
@@ -39,10 +40,18 @@ export function takePendingInputs(sessionId: string): PendingInput[] {
       )
       .all(sessionId) as { input_id: string; payload: string }[];
     db.prepare('DELETE FROM agent_inputs WHERE session_id = ?').run(sessionId);
-    return rows.map(({ input_id, payload }) => ({
-      id: input_id,
-      input: JSON.parse(payload) as ChatAskInput,
-    }));
+    return rows.flatMap(({ input_id, payload }) => {
+      try {
+        return [{ id: input_id, input: JSON.parse(payload) as ChatAskInput }];
+      } catch {
+        countDiagnostic('corrupt', 'agent_inputs');
+        logEvent('error', 'storage', 'corrupt-records', {
+          sessionId,
+          data: { area: 'agent_inputs', bytes: payload.length },
+        });
+        return [];
+      }
+    });
   })();
 }
 

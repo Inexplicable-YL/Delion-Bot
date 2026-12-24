@@ -16,6 +16,8 @@ import * as changes from '../files/changes';
 import { branchChatFiles, deleteChatFiles } from '../files/chat-files';
 import { rebaseChatText } from '../files/chat-paths';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
+import { deleteSessionBackups } from './integrity/backups';
+import { checkpointSession, forgetSession, verifySessionFile } from './integrity/check';
 import { usableLlmProviders } from '../model/providers';
 import { commandOutputDirectory } from '../sandbox/command-output';
 import { closeSidechat, sidechatBusy } from './sidechat';
@@ -106,7 +108,15 @@ export async function newSession(projectId: string | null): Promise<WorkspaceCha
 export async function forkSession(id: string, entryId: string): Promise<WorkspaceChat> {
   const meta = row(id);
   if (!meta.file || !existsSync(meta.file)) throw new Error(i18nT('core.the_session_has_no'));
-  const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
+  const cwd = sessionCwd(meta.project_id, meta.cwd);
+  verifySessionFile({
+    sessionId: id,
+    file: meta.file,
+    source: 'open',
+    cwd,
+    repair: !live.has(id),
+  });
+  const file = await forkSessionFile(meta.file, cwd, entryId);
   const forked = adoptSessionFile(meta, file, i18nT('core.branch'));
   writePermissionMode(forked, readPermissionMode(id));
   if (meta.project_id === null) {
@@ -136,6 +146,7 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
       try {
         await writeFile(temporary, content);
         await rename(temporary, file);
+        checkpointSession(forked, file);
       } catch (error) {
         await rm(temporary, { force: true });
         throw error;
@@ -155,7 +166,9 @@ export async function sessionExportBranch(id: string) {
   const entry = live.get(id);
   if (entry?.run || entry?.session.isCompacting)
     throw new Error(i18nT('core.please_wait_for_the_2'));
-  return (entry?.session.sessionManager ?? pi.SessionManager.open(file)).getBranch();
+  if (entry) return entry.session.sessionManager.getBranch();
+  verifySessionFile({ sessionId: id, file, source: 'export' });
+  return pi.SessionManager.open(file).getBranch();
 }
 
 export function openSession(id: string): WorkspaceChat {
@@ -218,6 +231,8 @@ export async function deleteSession(id: string) {
   const { file } = row(id);
   deleteSessionTaskFiles(id);
   removeSession(id);
+  forgetSession(id);
+  deleteSessionBackups(id);
   clearSessionGrants(id);
   await changes.deleteTurnChanges(id);
   await deleteChatFiles(id);
