@@ -126,7 +126,14 @@ export function recordGoalRequest(entry: Live, context: TranscriptContext) {
     else if (reply.content.length || reply.stopReason === 'stop') {
       const estimate = requirePiSync().estimateTokens;
       budget.tokens += [...context.messages, reply].reduce(
-        (sum, message) => sum + messageTokens(message, estimate, reply.model),
+        (sum, message) =>
+          sum +
+          messageTokens(
+            message,
+            estimate,
+            reply.model,
+            entry.session.model?.inputLimits?.images?.resize,
+          ),
         0,
       );
       budget.estimated = true;

@@ -48,7 +48,7 @@ export function incrementalCompaction(
     const pi = requirePiSync();
     const groups = (messages: AgentMessage[]) =>
       historySegments(messages, Math.max(512, Math.floor((window - 1024) * 0.75)), (message) =>
-        messageTokens(message, pi.estimateTokens, model.id),
+        messageTokens(message, pi.estimateTokens, model.id, model.inputLimits?.images?.resize),
       );
     const generate = async (messages: AgentMessage[], signal: AbortSignal) => {
       signal.throwIfAborted();
@@ -95,7 +95,12 @@ export function incrementalCompaction(
       const message = history[index]!;
       recent += Math.min(
         pi.estimateTokens(message),
-        messageTokens(message, pi.estimateTokens, session.model.id),
+        messageTokens(
+          message,
+          pi.estimateTokens,
+          session.model.id,
+          session.model.inputLimits?.images?.resize,
+        ),
       );
       if (message.role !== 'user') continue;
       const id = userTurn(message);

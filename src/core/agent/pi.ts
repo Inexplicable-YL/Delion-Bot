@@ -50,6 +50,8 @@ import { planCompaction } from './context/compaction-plan';
 import { inspectProjection } from './context/report/projection';
 import { requestProjection } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
+import { backgroundTaskReminderUpdate } from './context/system-reminder';
+import type { SystemReminderInput } from './context/system-reminder';
 import {
   permissionSnapshot,
   projectSnapshot,
@@ -97,6 +99,7 @@ export interface OpenSessionInput {
   goalPrompt?: (
     messages: readonly AgentMessage[],
   ) => { prompt: string; round?: string } | undefined;
+  systemReminders?: () => Pick<SystemReminderInput, 'backgroundTasks'>;
   cwd: string;
   file?: string;
   inMemory?: SessionManager;
@@ -804,7 +807,21 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
     signal?.throwIfAborted();
-    const fitted = projection.fit(context);
+    const reminderInput = input.systemReminders?.();
+    const reminder = reminderInput
+      ? backgroundTaskReminderUpdate(context, reminderInput.backgroundTasks ?? [])
+      : undefined;
+    const requestContext = reminder ? [...context, reminder] : context;
+    if (reminder) {
+      const id = session.sessionManager.appendCustomMessageEntry(
+        reminder.customType,
+        reminder.content,
+        false,
+        reminder.details,
+      );
+      reminder.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+    }
+    const fitted = projection.fit(requestContext);
     const usage = projection.measure(fitted, branch);
     const update = runtimeContextUpdate(
       context,
@@ -830,7 +847,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         update.details,
       );
       update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      return projection.fit([...context, update]).messages;
+      return projection.fit([...requestContext, update]).messages;
     }
     return fitted.messages;
   };

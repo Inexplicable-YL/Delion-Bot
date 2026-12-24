@@ -15,6 +15,7 @@ it('retains the model-visible prefix through live project edits after recovering
   let instructions = 'policy-version-a';
   const paths = ['project/saved-a.js'];
   const requests: Context['messages'][] = [];
+  let backgroundTasks = [{ id: 'task-a', kind: 'bash' as const }];
   const manager = pi.SessionManager.inMemory(process.cwd());
   const connectors: ToolDefinition[] = Array.from({ length: 65 }, (_, index) => ({
     name: 'mcp_library_' + index,
@@ -60,6 +61,7 @@ it('retains the model-visible prefix through live project edits after recovering
       effort: null,
     },
     appendSystemPrompt: [],
+    systemReminders: () => ({ backgroundTasks }),
     restricted: true,
     customTools: connectors,
     ptc: { enabled: true, refresh: () => true, scriptCatalog: async () => paths.slice() },
@@ -107,6 +109,7 @@ it('retains the model-visible prefix through live project edits after recovering
     instructions = 'policy-version-b';
     paths.push('project/saved-b.js');
     await session.prompt('second');
+    backgroundTasks = [];
     await session.prompt('third');
     expect(requests).toHaveLength(3);
     const [first, second, third] = requests;
@@ -116,6 +119,10 @@ it('retains the model-visible prefix through live project edits after recovering
     expect(JSON.stringify(first)).toContain(selected.description);
     expect(JSON.stringify(third).split(selected.description)).toHaveLength(2);
     expect(JSON.stringify(first)).toContain(paths[0]);
+    expect(JSON.stringify(first)).toContain('task-a (bash)');
+    expect(JSON.stringify(third!.slice(second!.length))).toContain(
+      'No background tasks are currently running.',
+    );
     expect(JSON.stringify(second!.slice(first!.length))).toContain(paths[1]);
     expect(JSON.stringify(third!.slice(second!.length))).not.toContain(paths[1]);
     expect(JSON.stringify(second!.slice(first!.length))).toContain(instructions);

@@ -5,6 +5,11 @@ const patchSize = 28;
 const maxEdge = 2576;
 const maxTokens = 4784;
 
+export interface ImageTokenLimits {
+  maxWidth?: number;
+  maxHeight?: number;
+}
+
 function jpegDimensions(bytes: Buffer) {
   let offset = 2;
   while (offset + 4 <= bytes.length && bytes[offset] === 0xff) {
@@ -50,11 +55,51 @@ export function imageDimensions(data: string) {
     return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
 }
 
-export function imageTokens(image: ImageContent) {
+function visualTokens(width: number, height: number) {
+  return Math.ceil(width / patchSize) * Math.ceil(height / patchSize);
+}
+
+function boundedVisualTokens(width: number, height: number) {
+  if (visualTokens(width, height) <= maxTokens) return visualTokens(width, height);
+  const longerEdge = Math.max(width, height);
+  let low = 1;
+  let high = longerEdge;
+  let bestWidth = 1;
+  let bestHeight = 1;
+  while (low <= high) {
+    const edge = Math.floor((low + high) / 2);
+    const scale = edge / longerEdge;
+    const scaledWidth = Math.max(1, Math.floor(width * scale));
+    const scaledHeight = Math.max(1, Math.floor(height * scale));
+    if (visualTokens(scaledWidth, scaledHeight) <= maxTokens) {
+      bestWidth = scaledWidth;
+      bestHeight = scaledHeight;
+      low = edge + 1;
+    } else high = edge - 1;
+  }
+  return visualTokens(bestWidth, bestHeight);
+}
+
+function resizedDimensions(width: number, height: number, limits?: ImageTokenLimits) {
+  let targetWidth = width;
+  let targetHeight = height;
+  if (limits?.maxWidth && targetWidth > limits.maxWidth) {
+    targetHeight = Math.round((targetHeight * limits.maxWidth) / targetWidth);
+    targetWidth = limits.maxWidth;
+  }
+  if (limits?.maxHeight && targetHeight > limits.maxHeight) {
+    targetWidth = Math.round((targetWidth * limits.maxHeight) / targetHeight);
+    targetHeight = limits.maxHeight;
+  }
+  return { width: Math.max(1, targetWidth), height: Math.max(1, targetHeight) };
+}
+
+export function imageTokens(image: ImageContent, limits?: ImageTokenLimits) {
   const size = imageDimensions(image.data);
   if (!size || !size.width || !size.height) return;
-  const scale = Math.min(1, maxEdge / Math.max(size.width, size.height));
-  const columns = Math.ceil((size.width * scale) / patchSize);
-  const rows = Math.ceil((size.height * scale) / patchSize);
-  return Math.min(maxTokens, columns * rows);
+  const resized = resizedDimensions(size.width, size.height, limits);
+  const scale = Math.min(1, maxEdge / Math.max(resized.width, resized.height));
+  const width = Math.max(1, Math.floor(resized.width * scale));
+  const height = Math.max(1, Math.floor(resized.height * scale));
+  return boundedVisualTokens(width, height);
 }

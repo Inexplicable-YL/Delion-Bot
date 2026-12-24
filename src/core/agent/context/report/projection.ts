@@ -127,7 +127,12 @@ export function inspectProjection(
     case 'turns':
       return reportPage(query, window, summary, turnCosts(messages, estimate));
     case 'media':
-      return reportPage(query, window, summary, mediaCosts(messages, estimate, tool));
+      return reportPage(
+        query,
+        window,
+        summary,
+        mediaCosts(messages, estimate, tool, model.inputLimits?.images?.resize),
+      );
     case 'declarations': {
       const rows = declarations(messages, estimate, resolveSystem, tool);
       return reportPage(

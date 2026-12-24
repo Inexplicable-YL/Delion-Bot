@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { backgroundTaskReminderSnapshot } from './system-reminder';
 
 const permissionType = 'nisyro-permissions';
 const projectType = 'nisyro-project-instructions';
@@ -137,6 +138,8 @@ export function prefixSnapshot(message: Extract<AgentMessage, { role: 'custom' }
   const content = message.content;
   if (typeof content !== 'string') return;
   if (message.customType === projectType) return { full: true, render: () => content };
+  const taskReminder = backgroundTaskReminderSnapshot(message);
+  if (taskReminder) return taskReminder;
   if (message.customType !== scriptType) return;
   const details = message.details as ScriptSnapshot | undefined;
   if (!details) return;

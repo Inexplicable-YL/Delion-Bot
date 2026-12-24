@@ -225,6 +225,9 @@ it('prices screenshots by pixel dimensions independent of encoding and never re-
   });
   const screenshot = image(png, 'png');
   const cost = messageTokens(screenshot, estimateTokens);
+  expect(
+    messageTokens(screenshot, estimateTokens, 'model', { maxWidth: 800, maxHeight: 600 }),
+  ).toBeLessThan(cost);
   expect(cost).toBeGreaterThan(1200);
   expect(messageTokens(image(jpeg, 'jpeg'), estimateTokens)).toBe(cost);
   expect(messageTokens(image(webp, 'webp'), estimateTokens)).toBe(cost);

@@ -118,6 +118,7 @@ import {
 } from '../goal/goal';
 import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
 import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
+import { wrapSystemReminderBlocks } from '../context/system-reminder';
 import { onSessionEvent, touch, runEvent } from './events';
 
 const openingSessions = new Map<string, { opening: Promise<Live>; cancel: AbortController }>();
@@ -314,6 +315,10 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       if (current?.run) current.run.goalAtRequest = goal;
       return goal?.status === 'active' ? goalRequestContext(messages, goal) : undefined;
     },
+    systemReminders: () => ({
+      backgroundTasks: runningTasks(id).map(({ id, kind, label }) => ({ id, kind, label })),
+    }),
+
     customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
     ...(permissions && {
       permissions: {
@@ -1011,7 +1016,12 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
   if (
     !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      messageTokens(message, requirePiSync().estimateTokens, session.model?.id),
+      messageTokens(
+        message,
+        requirePiSync().estimateTokens,
+        session.model?.id,
+        session.model?.inputLimits?.images?.resize,
+      ),
     )
   )
     return;
@@ -1132,7 +1142,7 @@ async function runTurn(
         {
           customType: OUTPUT_BUDGET_RETRY,
           display: false,
-          content: OUTPUT_BUDGET_PROMPT,
+          content: wrapSystemReminderBlocks([OUTPUT_BUDGET_PROMPT]),
           details: { turnId },
         },
         { triggerTurn: true },
@@ -1142,7 +1152,7 @@ async function runTurn(
         {
           customType: EMPTY_REPLY_RETRY,
           display: false,
-          content: EMPTY_REPLY_PROMPT,
+          content: wrapSystemReminderBlocks([EMPTY_REPLY_PROMPT]),
           details: { turnId },
         },
         { triggerTurn: true },
@@ -1309,7 +1319,12 @@ async function runTurn(
           usage?.tokens != null &&
           usage.tokens >= window * 0.8 &&
           hasCompactionProgress(entry.session.sessionManager.getBranch(), window, (message) =>
-            messageTokens(message, requirePiSync().estimateTokens, model.id),
+            messageTokens(
+              message,
+              requirePiSync().estimateTokens,
+              model.id,
+              model.inputLimits?.images?.resize,
+            ),
           )
         )
           entry.requestView?.precompute?.();

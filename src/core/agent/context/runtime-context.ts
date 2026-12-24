@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { textTokens } from './text-cost';
 import { segmentStart } from './request-prefix';
+import { escapeQuotedTags, systemReminderService } from './system-reminder';
 
 const RUNTIME_CONTEXT = 'nisyro-context';
 
@@ -40,14 +41,8 @@ function changedContextSections(previous: RuntimeContextSections, current: Runti
 }
 
 function renderContextSections(sections: Record<string, string | null>) {
-  const text = Object.entries(sections).flatMap(([name, value]) =>
-    value === null
-      ? [`Removed system prompt section "${name}".`]
-      : value
-        ? [`Updated system prompt section "${name}":\n\n${value}`]
-        : [],
-  );
-  return `<nisyro-context>\n${text.join('\n\n')}\n</nisyro-context>`;
+  const reminder = systemReminderService.build({ sections });
+  return `<nisyro-context>\n${escapeQuotedTags(reminder, ['nisyro-context'])}\n</nisyro-context>`;
 }
 
 type Pressure = 'normal' | 'watch' | 'tight' | 'critical';

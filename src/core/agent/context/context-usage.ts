@@ -12,12 +12,17 @@ import {
 } from './request-prefix';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
-import { imageTokens } from './image-tokens';
+import { imageTokens, type ImageTokenLimits } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { hostPorts } from '../../ports';
 import { extraTokenUnits } from './text-cost';
 
-export function messageTokens(message: AgentMessage, estimate: Estimate, modelId?: string) {
+export function messageTokens(
+  message: AgentMessage,
+  estimate: Estimate,
+  modelId?: string,
+  imageLimits?: ImageTokenLimits,
+) {
   if (message.role === 'bashExecution' && message.excludeFromContext) return 0;
   const counter = hostPorts().tokenizer.counter(modelId);
   let tokens = 0;
@@ -36,7 +41,7 @@ export function messageTokens(message: AgentMessage, estimate: Estimate, modelId
         for (const block of message.content) {
           if (block.type === 'text') add(block.text);
           else if (block.type === 'image') {
-            const size = imageTokens(block);
+            const size = imageTokens(block, imageLimits);
             if (counter && size !== undefined) tokens += size;
             else {
               const baseline = estimate({
@@ -119,7 +124,8 @@ function measureRequest(
   branch: readonly SessionEntry[],
   resolveSystem: SystemResolver,
   rewrittenAt?: AgentMessage,
-  cost: Estimate = (message) => messageTokens(message, estimate, model.id),
+  cost: Estimate = (message) =>
+    messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize),
 ) {
   let trailing = 0;
   let canUseReported = true;
@@ -193,8 +199,14 @@ export function requestProjection(
         : undefined;
     const cost =
       message.role === 'system' && remote !== undefined
-        ? remote + messageTokens({ ...message, toolsAdded: undefined }, base, model.id)
-        : messageTokens(message, base, model.id);
+        ? remote +
+          messageTokens(
+            { ...message, toolsAdded: undefined },
+            base,
+            model.id,
+            model.inputLimits?.images?.resize,
+          )
+        : messageTokens(message, base, model.id, model.inputLimits?.images?.resize);
     costs.set(message, cost);
     return cost;
   };

@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { imageDimensions, imageTokens } from '../image-tokens';
+import { imageDimensions, imageTokens, type ImageTokenLimits } from '../image-tokens';
 import { hasResultHistory, resultRef } from '../result-ref';
 import { resultIssues } from '../result-issues';
 import { isMissingToolResult } from '../../session/repair';
@@ -105,7 +105,12 @@ export function turnCosts(messages: readonly AgentMessage[], estimate: Estimate)
   return rows;
 }
 
-export function mediaCosts(messages: readonly AgentMessage[], estimate: Estimate, tool?: string) {
+export function mediaCosts(
+  messages: readonly AgentMessage[],
+  estimate: Estimate,
+  tool?: string,
+  imageLimits?: ImageTokenLimits,
+) {
   const rows = [];
   let turn = 0;
   for (const [position, message] of messages.entries()) {
@@ -117,7 +122,7 @@ export function mediaCosts(messages: readonly AgentMessage[], estimate: Estimate
     for (const [index, block] of message.content.entries()) {
       if (block.type !== 'image') continue;
       const dimensions = imageDimensions(block.data);
-      const tokens = imageTokens(block);
+      const tokens = imageTokens(block, imageLimits);
       rows.push({
         position,
         block: index,
