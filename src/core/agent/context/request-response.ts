@@ -24,7 +24,9 @@ export interface ResponseSummary {
     other: number;
   };
   textBytes: number;
+  textDigest: string;
   thinkingBytes: number;
+  thinkingDigest: string;
   toolCalls: ResponseToolCallSummary[];
   signed: boolean;
   errorBytes?: number;
@@ -86,7 +88,9 @@ export function summarizeResponse(message: AssistantMessage): ResponseSummary {
   const blocks = { text: 0, thinking: 0, toolCall: 0, other: 0 };
   const toolCalls: ResponseToolCallSummary[] = [];
   let textBytes = 0;
+  const textParts: string[] = [];
   let thinkingBytes = 0;
+  const thinkingParts: string[] = [];
   let signed = false;
   for (const block of items) {
     const record = isRecord(block) ? block : {};
@@ -95,12 +99,14 @@ export function summarizeResponse(message: AssistantMessage): ResponseSummary {
       blocks.text++;
       const lengths = blockTextLengths(block);
       textBytes += lengths.text;
+      if (typeof record.text === 'string') textParts.push(record.text);
       continue;
     }
     if (type === 'thinking') {
       blocks.thinking++;
       const lengths = blockTextLengths(block);
       thinkingBytes += lengths.thinking;
+      if (typeof record.thinking === 'string') thinkingParts.push(record.thinking);
       if (typeof record.thinkingSignature === 'string' && record.thinkingSignature) signed = true;
       continue;
     }
@@ -140,7 +146,9 @@ export function summarizeResponse(message: AssistantMessage): ResponseSummary {
     model: message.model ?? 'unknown',
     blocks,
     textBytes,
+    textDigest: digest(textParts),
     thinkingBytes,
+    thinkingDigest: digest(thinkingParts),
     toolCalls,
     signed,
     ...(errorBytes !== undefined && { errorBytes }),
@@ -148,7 +156,9 @@ export function summarizeResponse(message: AssistantMessage): ResponseSummary {
       stopReason: message.stopReason ?? null,
       blocks,
       textBytes,
+      textDigest: digest(textParts),
       thinkingBytes,
+      thinkingDigest: digest(thinkingParts),
       toolCalls: toolCalls.map((call) => [call.name, call.argumentDigest, call.signed]),
       signed,
       errorBytes: errorBytes ?? null,
@@ -179,8 +189,11 @@ export function compareResponses(
     toolNamesAdded,
     toolNamesRemoved,
     toolCallsChanged,
-    textChanged: previous.textBytes !== current.textBytes,
-    thinkingChanged: previous.thinkingBytes !== current.thinkingBytes,
+    textChanged:
+      previous.textBytes !== current.textBytes || previous.textDigest !== current.textDigest,
+    thinkingChanged:
+      previous.thinkingBytes !== current.thinkingBytes ||
+      previous.thinkingDigest !== current.thinkingDigest,
     blocksChanged,
   };
   if (previous.outcome !== current.outcome)

@@ -93,6 +93,22 @@ describe('response summary', () => {
       blocksChanged: true,
     });
     expect(compareResponses(previous, previous).changed).toBe(false);
+    const sameLength = summarizeResponse(message([{ type: 'text', text: 'other' }]));
+    const original = summarizeResponse(message([{ type: 'text', text: 'first' }]));
+    expect(compareResponses(original, sameLength)).toMatchObject({
+      changed: true,
+      textChanged: true,
+    });
+    const sameThinkingLength = summarizeResponse(
+      message([{ type: 'thinking', thinking: 'plan b', thinkingSignature: 'sig' }]),
+    );
+    const originalThinking = summarizeResponse(
+      message([{ type: 'thinking', thinking: 'plan a', thinkingSignature: 'sig' }]),
+    );
+    expect(compareResponses(originalThinking, sameThinkingLength)).toMatchObject({
+      changed: true,
+      thinkingChanged: true,
+    });
     const error = summarizeResponse(
       message([], { stopReason: 'error', errorMessage: 'provider failed with secret detail' }),
     );
