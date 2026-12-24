@@ -26,101 +26,38 @@ it('stays silent for inactive goals or budgets with headroom', () => {
   expect(goalBudgetNotice(goal({ budget: undefined }))).toBeUndefined();
 });
 
-it('warns at half, tight and critical goal budget levels with rounded remaining values', () => {
-  expect(
-    goalBudgetNotice(
-      goal({
-        budget: {
-          limits: { tokens: 1000, requests: 10 },
-          grant: { tokens: 1000, requests: 10 },
-          tokens: 510,
-          requests: 5,
-          activeMs: 0,
-          verify: false,
-        },
-      }),
-    ),
-  ).toMatch(/^Goal budget \(watch\): 490 tokens left, 5 requests left\./);
-
-  expect(
-    goalBudgetNotice(
-      goal({
-        budget: {
-          limits: { tokens: 1000, requests: 10 },
-          grant: { tokens: 1000, requests: 10 },
-          tokens: 300,
-          requests: 8,
-          activeMs: 0,
-          verify: false,
-        },
-      }),
-    ),
-  ).toBe(
-    'Goal budget (tight): 700 tokens left, 2 requests left. Finish the current step and leave room for verification and the final reply.',
+const usage = (limits: object, used: object) =>
+  goalBudgetNotice(
+    goal({
+      budget: {
+        limits,
+        grant: limits,
+        tokens: 0,
+        requests: 0,
+        activeMs: 0,
+        verify: false,
+        ...used,
+      },
+    }),
   );
 
-  expect(
-    goalBudgetNotice(
-      goal({
-        budget: {
-          limits: { tokens: 1000 },
-          grant: { tokens: 1000 },
-          tokens: 950,
-          requests: 0,
-          activeMs: 0,
-          estimated: true,
-          verify: false,
-        },
-      }),
-    ),
-  ).toBe(
-    'Goal budget (critical): ~50 tokens left. Verify and finish now; automatic continuation stops when the budget runs out.',
-  );
+it('raises the pressure level from the most used limit', () => {
+  const limits = { tokens: 1000, requests: 10 };
+  expect(usage(limits, { tokens: 510, requests: 5 })).toContain('(watch)');
+  expect(usage(limits, { tokens: 300, requests: 8 })).toContain('(tight)');
+  expect(usage(limits, { tokens: 950, requests: 1 })).toContain('(critical)');
 });
 
-it('treats the final two minutes of a goal time limit as critical and formats compact durations', () => {
-  expect(
-    goalBudgetNotice(
-      goal({
-        budget: {
-          limits: { seconds: 300 },
-          grant: { seconds: 300 },
-          tokens: 0,
-          requests: 0,
-          activeMs: 180_000,
-          verify: false,
-        },
-      }),
-    ),
-  ).toContain('Goal budget (critical): 2m left.');
+it('treats the final two minutes of a goal time limit as critical', () => {
+  expect(usage({ seconds: 300 }, { activeMs: 180_000 })).toContain('(critical)');
+  expect(usage({ seconds: 600 }, { activeMs: 520_000 })).toContain('(critical)');
+  expect(usage({ seconds: 600 }, { activeMs: 460_000 })).toContain('(tight)');
+});
 
-  expect(
-    goalBudgetNotice(
-      goal({
-        budget: {
-          limits: { seconds: 600 },
-          grant: { seconds: 600 },
-          tokens: 0,
-          requests: 0,
-          activeMs: 520_000,
-          verify: false,
-        },
-      }),
-    ),
-  ).toContain('Goal budget (critical): 80s left.');
-
-  expect(
-    goalBudgetNotice(
-      goal({
-        budget: {
-          limits: { seconds: 600 },
-          grant: { seconds: 600 },
-          tokens: 0,
-          requests: 0,
-          activeMs: 460_000,
-          verify: false,
-        },
-      }),
-    ),
-  ).toContain('Goal budget (tight): 3m left.');
+it('repeats the same notice until the pressure level changes', () => {
+  const limits = { tokens: 100_000, requests: 40, seconds: 3600 };
+  const notices = Array.from({ length: 40 }, (_, used) =>
+    usage(limits, { tokens: used * 1000, requests: used, activeMs: used * 1000 }),
+  );
+  expect(new Set(notices.filter(Boolean)).size).toBe(3);
 });

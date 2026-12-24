@@ -25,58 +25,23 @@ export const storedGoalSchema = sessionGoalSchema.extend({ budget: budgetSchema.
 export type Goal = z.infer<typeof storedGoalSchema>;
 
 const goalBudgetGuidance = {
-  watch: 'Keep tool output and evidence concise; get_goal reports exact usage.',
+  watch: 'Keep tool output and evidence concise.',
   tight: 'Finish the current step and leave room for verification and the final reply.',
   critical: 'Verify and finish now; automatic continuation stops when the budget runs out.',
 } as const;
-
-function compactTokenCount(value: number) {
-  if (value >= 1_000_000) return String(Math.floor(value / 100_000) / 10) + 'M';
-  if (value >= 1000) return String(Math.round(value / 1000)) + 'k';
-  return String(Math.floor(value));
-}
-
-function compactDuration(ms: number) {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  if (seconds <= 10) return String(seconds) + 's';
-  if (seconds < 120) return String(Math.ceil(seconds / 10) * 10) + 's';
-  return String(Math.ceil(seconds / 60)) + 'm';
-}
 
 export function goalBudgetNotice(goal: Goal | undefined) {
   if (!goal || goal.status !== 'active') return;
   const budget = goal.budget;
   if (!budget) return;
   const { limits, tokens, requests, activeMs } = budget;
-  const reminders: { ratio: number; text: string }[] = [];
-  let secondsRemaining: number | undefined;
-  if (limits.tokens) {
-    const remaining = Math.max(0, limits.tokens - tokens);
-    reminders.push({
-      ratio: tokens / limits.tokens,
-      text: `${budget.estimated ? '~' : ''}${compactTokenCount(remaining)} tokens left`,
-    });
-  }
-  if (limits.requests) {
-    const remaining = Math.max(0, limits.requests - requests);
-    reminders.push({
-      ratio: requests / limits.requests,
-      text: `${remaining} ${remaining === 1 ? 'request' : 'requests'} left`,
-    });
-  }
-  if (limits.seconds) {
-    const limitMs = limits.seconds * 1000;
-    const remaining = Math.max(0, limitMs - activeMs);
-    secondsRemaining = remaining;
-    reminders.push({
-      ratio: activeMs / limitMs,
-      text: `${compactDuration(remaining)} left`,
-    });
-  }
-  if (!reminders.length) return;
-  const worst = Math.max(...reminders.map(({ ratio }) => ratio));
-  const critical =
-    worst >= 0.9 || (secondsRemaining !== undefined && secondsRemaining <= 120_000 && worst >= 0.5);
+  const limitMs = (limits.seconds ?? Infinity) * 1000;
+  const worst = Math.max(
+    tokens / (limits.tokens ?? Infinity),
+    requests / (limits.requests ?? Infinity),
+    activeMs / limitMs,
+  );
+  const critical = worst >= 0.9 || (limitMs - activeMs <= 120_000 && worst >= 0.5);
   const pressure = critical
     ? 'critical'
     : worst >= 0.75
@@ -85,7 +50,7 @@ export function goalBudgetNotice(goal: Goal | undefined) {
         ? 'watch'
         : undefined;
   if (!pressure) return;
-  return `Goal budget (${pressure}): ${reminders.map(({ text }) => text).join(', ')}. ${goalBudgetGuidance[pressure]}`;
+  return `Goal budget (${pressure}): ${goalBudgetGuidance[pressure]} get_goal reports exact usage.`;
 }
 
 export function goalOptions(input: string) {
