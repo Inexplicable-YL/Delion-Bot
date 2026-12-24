@@ -289,18 +289,29 @@
           "type": "string",
           "enum": [
             "overview",
+            "snapshot",
             "stages",
+            "forecast",
+            "integrity",
             "reductions",
             "cache",
             "attempts",
             "audit",
             "tools",
             "declarations",
+            "sections",
+            "runtime",
+            "reminders",
+            "budget",
+            "cost",
+            "calibration",
+            "requests",
+            "compaction",
             "messages",
             "turns",
             "media"
           ],
-          "description": "Inspect token costs, cache usage, model attempts or tool audit records. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool."
+          "description": "Inspect token costs, section and reminder breakdowns, budget history, cost and calibration records, recent request prefix diffs, cache usage, model attempts or tool audit records. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool."
         },
         "compareTo": {
           "type": "string",
