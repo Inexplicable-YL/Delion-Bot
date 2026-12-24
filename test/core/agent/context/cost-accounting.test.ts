@@ -1,8 +1,9 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { costReport } from '../../../../src/core/agent/context/cost-accounting';
 import { inspectProjection } from '../../../../src/core/agent/context/report/projection';
+import { ToolCalibration } from '../../../../src/core/agent/context/tool-calibration';
 import { UsageCalibration } from '../../../../src/core/agent/context/usage-calibration';
 import { preloadPi } from '../../../../src/core/agent/session/store';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
@@ -178,5 +179,55 @@ it('exposes cost and calibration context views without leaking message text', as
     samples: 2,
     biasTokens: 30,
     biasPercent: 25,
+  });
+});
+
+it('reports cached tool definition calibration rows in the calibration view', async () => {
+  await preloadPi();
+  const tools = [
+    { name: 'search', description: 'Find text', parameters: { type: 'object', properties: {} } },
+  ] as never;
+  const toolCalibration = new ToolCalibration();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) =>
+      Response.json({ input_tokens: String(options?.body).includes('search') ? 240 : 10 }),
+    ),
+  );
+  await toolCalibration.refresh(
+    { id: 'one', provider: 'local', api: 'anthropic-messages', baseUrl: 'https://example.com' },
+    tools,
+    async () => 'test',
+  );
+  vi.unstubAllGlobals();
+  const view = JSON.parse(
+    inspectProjection(
+      { context: 'calibration' },
+      [],
+      [],
+      model,
+      estimateTokens,
+      getCurrentSystemMessage,
+      {
+        calibration: toolCalibration,
+      },
+    ).content[0]!.text,
+  );
+  expect(view).toMatchObject({
+    context: 'calibration',
+    calibrationRoutes: 0,
+    calibrationSamples: 0,
+    toolCalibrations: 1,
+    toolCalibrationReady: 1,
+    toolCalibrationTokens: 230,
+  });
+  expect(view.items[0]).toMatchObject({
+    kind: 'tool',
+    provider: 'local',
+    api: 'anthropic-messages',
+    model: 'one',
+    tools: 1,
+    state: 'ready',
+    tokens: 230,
   });
 });

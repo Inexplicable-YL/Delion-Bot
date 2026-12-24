@@ -138,13 +138,61 @@ function tokenCountRoute(model: Route): TokenCountRoute | undefined {
   };
 }
 
+export type ToolCalibrationState = 'ready' | 'pending' | 'unavailable' | 'unchecked';
+
+export interface ToolCalibrationRecord {
+  provider: string;
+  api?: string;
+  model: string;
+  tools: number;
+  state: ToolCalibrationState;
+  tokens?: number;
+  retryAt?: number;
+}
+
+interface ToolCalibrationRoute {
+  provider: string;
+  api?: string;
+  model: string;
+  tools: number;
+  key: string;
+  endpoint: string;
+}
+
 export class ToolCalibration {
   private readonly values = new Map<string, number>();
   private readonly pending = new Map<string, Promise<void>>();
   private readonly retry = new Map<string, number>();
+  private readonly routes = new Map<string, ToolCalibrationRoute>();
 
   read(model: Route, tools: Tools) {
     return this.values.size ? this.values.get(fingerprint(model, tools)) : undefined;
+  }
+
+  records(): ToolCalibrationRecord[] {
+    const now = Date.now();
+    return [...this.routes.values()]
+      .map((route) => {
+        const base = {
+          provider: route.provider,
+          ...(route.api && { api: route.api }),
+          model: route.model,
+          tools: route.tools,
+        };
+        const tokens = this.values.get(route.key);
+        if (tokens !== undefined) return { ...base, state: 'ready' as const, tokens };
+        if (this.pending.has(route.key)) return { ...base, state: 'pending' as const };
+        const retryAt = this.retry.get(route.endpoint);
+        if (retryAt !== undefined && retryAt > now)
+          return { ...base, state: 'unavailable' as const, retryAt };
+        return { ...base, state: 'unchecked' as const };
+      })
+      .sort(
+        (left, right) =>
+          left.provider.localeCompare(right.provider) ||
+          (left.api ?? '').localeCompare(right.api ?? '') ||
+          left.model.localeCompare(right.model),
+      );
   }
 
   refresh(model: Route, tools: Tools, auth: () => Promise<string | undefined>) {
@@ -152,6 +200,7 @@ export class ToolCalibration {
     if (!target || !tools.length) return;
     const key = fingerprint(model, tools);
     const endpoint = JSON.stringify([model.provider, model.baseUrl, model.api, model.id]);
+    this.recordRoute(endpoint, model, tools.length, key);
     if (this.values.has(key) || (this.retry.get(endpoint) ?? 0) > Date.now()) return;
     const existing = this.pending.get(key);
     if (existing) return existing;
@@ -188,5 +237,18 @@ export class ToolCalibration {
       .finally(() => this.pending.delete(key));
     this.pending.set(key, pending);
     return pending;
+  }
+
+  private recordRoute(endpoint: string, model: Route, tools: number, key: string) {
+    this.routes.delete(endpoint);
+    this.routes.set(endpoint, {
+      provider: model.provider,
+      ...(model.api && { api: model.api }),
+      model: model.id,
+      tools,
+      key,
+      endpoint,
+    });
+    if (this.routes.size > 64) this.routes.delete(this.routes.keys().next().value!);
   }
 }

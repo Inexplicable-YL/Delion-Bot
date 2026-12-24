@@ -41,6 +41,9 @@ it.each(['anthropic-messages', 'google-generative-ai'])(
       calibration.read({ ...route, baseUrl: 'https://other.example.com' }, tools),
     ).toBeUndefined();
     expect(calibration.read(route, [])).toBeUndefined();
+    expect(calibration.records()).toEqual([
+      { provider: 'local', api, model: 'm', tools: 1, state: 'ready', tokens: 230 },
+    ]);
     const system = { role: 'system' as const, content: 'private', timestamp: 1, toolsAdded: tools };
     const projection = requestProjection([system], route, () => 10, getCurrentSystemMessage, {
       calibration,
@@ -95,6 +98,44 @@ it('leaves OpenAI compatible providers without a counting endpoint on the local 
   await calibration.refresh(route, tools, async () => 'test');
   expect(count).not.toHaveBeenCalled();
   expect(calibration.read(route, tools)).toBeUndefined();
+  expect(calibration.records()).toEqual([]);
+});
+
+it('reports pending, unchecked, and cooled-down tool calibrations', async () => {
+  const calibration = new ToolCalibration();
+  let release!: (value: string | undefined) => void;
+  const pending = calibration.refresh(
+    model,
+    tools,
+    () =>
+      new Promise<string | undefined>((resolve) => {
+        release = resolve;
+      }),
+  );
+  expect(calibration.records()).toEqual([
+    { provider: 'local', api: 'anthropic-messages', model: 'm', tools: 1, state: 'pending' },
+  ]);
+  release(undefined);
+  await pending;
+  expect(calibration.records()).toEqual([
+    { provider: 'local', api: 'anthropic-messages', model: 'm', tools: 1, state: 'unchecked' },
+  ]);
+  const failed = new ToolCalibration();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('', { status: 404 })),
+  );
+  await failed.refresh(model, tools, async () => 'test');
+  expect(failed.records()).toEqual([
+    {
+      provider: 'local',
+      api: 'anthropic-messages',
+      model: 'm',
+      tools: 1,
+      state: 'unavailable',
+      retryAt: expect.any(Number),
+    },
+  ]);
 });
 
 it('falls back locally and cools down unavailable counting endpoints', async () => {
@@ -104,4 +145,7 @@ it('falls back locally and cools down unavailable counting endpoints', async () 
   for (let i = 0; i < 2; i++) await calibration.refresh(model, tools, async () => 'test');
   expect(calibration.read(model, tools)).toBeUndefined();
   expect(count).toHaveBeenCalledTimes(1);
+  expect(calibration.records()).toEqual([
+    expect.objectContaining({ state: 'unavailable', retryAt: expect.any(Number) }),
+  ]);
 });

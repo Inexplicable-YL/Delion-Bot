@@ -56,7 +56,7 @@ const guidance: Record<ContextView, string> = {
     'Runtime pressure updates, reported request prompt sizes and growth forecast, newest first. Prompt totals include cached input.',
   cost: 'Reported request token costs, newest first. Rows use provider-billed cost when available, otherwise catalog rates for the current model. Cache savings compare cache reads with uncached input pricing.',
   calibration:
-    'Local estimate bias against reported provider prompt usage, per provider and model. Adjustments apply only after enough samples.',
+    'Local estimate bias against reported provider prompt usage and cached tool definition counts, per provider and model. Adjustments apply only after enough samples.',
   requests:
     'Recent provider requests in this live session, newest first. Compares structural prefixes, tool names, system block changes, message metadata and response summaries without message text.',
   compaction:

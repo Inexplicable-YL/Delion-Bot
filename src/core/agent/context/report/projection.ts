@@ -231,8 +231,11 @@ export function inspectProjection(
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
     case 'calibration': {
-      const report = calibrationReport(view?.usageCalibration);
-      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+      const report = calibrationReport(view?.usageCalibration, view?.calibration);
+      return reportPage(query, window, { ...summary, ...report.summary }, [
+        ...report.rows,
+        ...report.toolRows,
+      ]);
     }
     case 'requests': {
       const report = requestReport(view?.requestTrace);
@@ -266,7 +269,7 @@ export function inspectProjection(
       });
       const rates = modelCostRates(model);
       const cost = costReport(history, { ...(rates && { model: rates }), window });
-      const calibration = calibrationReport(view?.usageCalibration);
+      const calibration = calibrationReport(view?.usageCalibration, view?.calibration);
       const requests = requestReport(view?.requestTrace);
       const compaction = compactionReport({
         branch,
