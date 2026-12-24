@@ -13,6 +13,7 @@ const branch = [
     summary: 'private summary text that was compacted',
     tokensBefore: 2000,
     firstKeptEntryId: 'entry-2',
+    usage: { input: 1000, output: 200, cacheRead: 400, cacheWrite: 100 },
     details: {
       modifiedFiles: ['src/a.ts'],
       readFiles: ['README.md'],
@@ -38,7 +39,11 @@ describe('compaction report', () => {
       model: 'one',
       beforeTokens: 4000,
     });
-    diagnostics.finish(attempt, { outcome: 'summary', afterTokens: 900 });
+    diagnostics.finish(attempt, {
+      outcome: 'summary',
+      afterTokens: 900,
+      usage: { input: 800, output: 100, cacheRead: 200 },
+    });
     const report = compactionReport({
       branch,
       diagnostics,
@@ -50,6 +55,14 @@ describe('compaction report', () => {
       storedTokensBefore: 5000,
       validAudits: 1,
       invalidAudits: 1,
+      usage: {
+        samples: 2,
+        promptTokens: 2500,
+        outputTokens: 300,
+        cacheReadTokens: 600,
+        cacheWriteTokens: 100,
+        cachedPercent: 28,
+      },
     });
     expect(report.rows.map((row) => row.source)).toEqual(['attempt', 'stored', 'stored']);
     expect(report.rows.find((row) => row.id === 'compact-1')).toMatchObject({
@@ -58,6 +71,14 @@ describe('compaction report', () => {
       readFiles: 1,
       segments: 1,
       audit: { valid: true, errors: 0, warnings: 0 },
+      usage: {
+        input: 1000,
+        output: 200,
+        cacheRead: 400,
+        cacheWrite: 100,
+        promptTokens: 1500,
+        totalTokens: 1700,
+      },
     });
     expect(report.rows.find((row) => row.id === 'compact-2')).toMatchObject({
       audit: {
@@ -68,6 +89,14 @@ describe('compaction report', () => {
     expect(report.rows.find((row) => row.source === 'attempt')).toMatchObject({
       outcome: 'summary',
       savedTokens: 3100,
+      usage: {
+        input: 800,
+        output: 100,
+        cacheRead: 200,
+        cacheWrite: 0,
+        promptTokens: 1000,
+        totalTokens: 1100,
+      },
     });
     expect(JSON.stringify(report)).not.toMatch(/private summary|private segment|private request/);
   });

@@ -50,6 +50,57 @@ describe('compaction diagnostics', () => {
     });
   });
 
+  it('tracks summary request usage and aggregates cost', () => {
+    const diagnostics = new CompactionDiagnostics();
+    const first = diagnostics.begin({ reason: 'threshold' });
+    diagnostics.finish(first, {
+      outcome: 'summary',
+      usage: {
+        input: 1000,
+        output: 200,
+        cacheRead: 400,
+        cacheWrite: 100,
+        cost: { input: 0.001, output: 0.002, cacheRead: 0.0005, total: 0.0035 },
+      },
+    });
+    const second = diagnostics.begin({ reason: 'overflow' });
+    diagnostics.finish(second, {
+      outcome: 'summary',
+      usage: { inputTokens: 500, outputTokens: 100 },
+    });
+    const empty = diagnostics.begin({ reason: 'manual' });
+    diagnostics.finish(empty, { outcome: 'summary', usage: { input: 0, output: 0 } });
+    expect(diagnostics.entries()[0]?.usage).toEqual({
+      input: 1000,
+      output: 200,
+      cacheRead: 400,
+      cacheWrite: 100,
+      promptTokens: 1500,
+      totalTokens: 1700,
+      cost: {
+        input: 0.001,
+        output: 0.002,
+        cacheRead: 0.0005,
+        cacheWrite: 0,
+        total: 0.0035,
+        valid: true,
+      },
+    });
+    expect(diagnostics.entries()[2]?.usage).toBeUndefined();
+    expect(diagnostics.summary()).toMatchObject({
+      attempts: 3,
+      usage: {
+        samples: 2,
+        promptTokens: 2000,
+        outputTokens: 300,
+        cacheReadTokens: 400,
+        cacheWriteTokens: 100,
+        cachedPercent: 25,
+        costTotal: 0.0035,
+      },
+    });
+  });
+
   it('caps retained attempts and classifies failures', () => {
     const diagnostics = new CompactionDiagnostics();
     for (let index = 0; index < 80; index++)

@@ -1,5 +1,9 @@
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
-import type { CompactionDiagnostics } from '../compaction-diagnostics';
+import {
+  compactionUsage,
+  summarizeCompactionUsage,
+  type CompactionDiagnostics,
+} from '../compaction-diagnostics';
 import { auditCompaction } from '../compaction-audit';
 import { compactionLineage } from '../compaction-lineage';
 import { projectionCost } from '../text-cost';
@@ -36,6 +40,7 @@ function storedRows(
     const segments = Array.isArray(record.segments) ? record.segments.length : undefined;
     const modifiedFiles = Array.isArray(record.modifiedFiles) ? record.modifiedFiles.length : 0;
     const readFiles = Array.isArray(record.readFiles) ? record.readFiles.length : 0;
+    const usage = compactionUsage(entry.usage);
     rows.push({
       source: 'stored' as const,
       timestamp: Date.parse(entry.timestamp),
@@ -46,6 +51,7 @@ function storedRows(
       modifiedFiles,
       readFiles,
       ...(segments !== undefined && { segments }),
+      ...(usage && { usage }),
       ...(lineage.has(entry.id) && { lineage: lineage.get(entry.id) }),
       audit: audit.summary,
       ...(audit.issues.length && {
@@ -73,6 +79,7 @@ export function compactionReport(input: CompactionReportInput) {
       ...(entry.savedTokens !== undefined && { savedTokens: entry.savedTokens }),
       ...(entry.reductionPercent !== undefined && { reductionPercent: entry.reductionPercent }),
       ...(entry.segments !== undefined && { segments: entry.segments }),
+      ...(entry.usage && { usage: entry.usage }),
       ...(entry.failureCode && { failureCode: entry.failureCode }),
       ...(entry.audit && { audit: entry.audit }),
     })),
@@ -98,6 +105,9 @@ export function compactionReport(input: CompactionReportInput) {
     }
   }
   const liveSummary = input.diagnostics?.summary() ?? { attempts: 0 };
+  const usage = summarizeCompactionUsage(
+    rows.map((row) => ('usage' in row ? row.usage : undefined)),
+  );
   return {
     rows,
     summary: {
@@ -106,6 +116,7 @@ export function compactionReport(input: CompactionReportInput) {
       ...(validAudits + invalidAudits > 0 && { validAudits, invalidAudits }),
       ...(Object.keys(auditCodes).length > 0 && { auditCodes }),
       ...(stored.length > 0 && { lineage }),
+      ...(usage && { usage }),
       ...(liveSummary.attempts > 0 && { live: liveSummary }),
     },
   };

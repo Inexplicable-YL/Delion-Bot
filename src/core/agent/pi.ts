@@ -513,6 +513,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
                 ...(auditResult.metrics?.segments !== undefined && {
                   segments: auditResult.metrics.segments,
                 }),
+                ...(compaction.usage && { usage: compaction.usage }),
                 ...(plan.target && { targetModel: plan.target.model.id }),
               });
               return { compaction };

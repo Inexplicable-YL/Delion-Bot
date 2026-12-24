@@ -1,5 +1,7 @@
 import { channel } from 'node:diagnostics_channel';
 import { randomUUID } from 'node:crypto';
+import type { NormalizedUsageCost } from './usage-normalize';
+import { normalizeUsage } from './usage-normalize';
 import type { SummaryFidelityCounts } from './summary-fidelity';
 
 export type CompactionOutcome = 'running' | 'cancelled' | 'summary' | 'trim' | 'failed';
@@ -25,6 +27,18 @@ export interface CompactionAuditSummary {
   fidelity?: SummaryFidelityCounts;
 }
 
+export interface CompactionUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  promptTokens: number;
+  totalTokens: number;
+  cost?: NormalizedUsageCost;
+  anomalies?: readonly string[];
+  invalid?: boolean;
+}
+
 export interface CompactionAttemptRecord {
   id: string;
   startedAt: number;
@@ -43,6 +57,7 @@ export interface CompactionAttemptRecord {
   segments?: number;
   savedTokens?: number;
   reductionPercent?: number;
+  usage?: CompactionUsage;
   failureCode?: CompactionFailureCode;
   error?: string;
   audit?: CompactionAuditSummary;
@@ -63,6 +78,7 @@ export interface CompactionAttemptPatch {
   afterTokens?: number;
   afterMessages?: number;
   segments?: number;
+  usage?: unknown;
   audit?: CompactionAuditSummary;
 }
 
@@ -95,6 +111,56 @@ export function classifyCompactionFailure(error: unknown): CompactionFailureCode
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : String(error);
+}
+
+export function compactionUsage(value: unknown): CompactionUsage | undefined {
+  const usage = normalizeUsage(value);
+  if (!usage || (usage.promptTokens <= 0 && usage.output <= 0)) return undefined;
+  return {
+    input: usage.input,
+    output: usage.output,
+    cacheRead: usage.cacheRead,
+    cacheWrite: usage.cacheWrite,
+    promptTokens: usage.promptTokens,
+    totalTokens: usage.promptTokens + usage.output,
+    ...(usage.cost && { cost: usage.cost }),
+    ...(usage.anomalies.length > 0 && { anomalies: usage.anomalies }),
+    ...(!usage.valid && { invalid: true }),
+  };
+}
+
+export function summarizeCompactionUsage(usages: readonly (CompactionUsage | undefined)[]) {
+  let samples = 0;
+  let promptTokens = 0;
+  let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
+  let costTotal = 0;
+  let costSamples = 0;
+  for (const usage of usages) {
+    if (!usage) continue;
+    samples++;
+    promptTokens += usage.promptTokens;
+    outputTokens += usage.output;
+    cacheReadTokens += usage.cacheRead;
+    cacheWriteTokens += usage.cacheWrite;
+    if (usage.cost) {
+      costTotal += usage.cost.total;
+      costSamples++;
+    }
+  }
+  if (!samples) return;
+  return {
+    samples,
+    promptTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    ...(promptTokens > 0 && {
+      cachedPercent: Math.round(((cacheReadTokens + cacheWriteTokens) * 100) / promptTokens),
+    }),
+    ...(costSamples > 0 && { costTotal: Math.round(costTotal * 1_000_000) / 1_000_000 }),
+  };
 }
 
 function publish(event: { type: string; attempt: CompactionAttemptRecord }) {
@@ -203,6 +269,7 @@ export class CompactionDiagnostics {
     }
     const completed = (counts.summary ?? 0) + (counts.trim ?? 0);
     const failed = counts.failed ?? 0;
+    const usage = summarizeCompactionUsage(this.items.map((item) => item.usage));
     return {
       attempts: this.items.length,
       ...(counts.running && { running: counts.running }),
@@ -221,6 +288,7 @@ export class CompactionDiagnostics {
         averageDurationMs: Math.round(durationTotal / durationSamples),
         maxDurationMs,
       }),
+      ...(usage && { usage }),
       ...(Object.keys(reasons).length > 0 && { reasons }),
       ...(Object.keys(failureCodes).length > 0 && { failureCodes }),
       ...(failedAudits > 0 && { failedAudits }),
@@ -242,6 +310,7 @@ export class CompactionDiagnostics {
       savedTokens !== undefined && current.beforeTokens && current.beforeTokens > 0
         ? Math.round((savedTokens * 1000) / current.beforeTokens) / 10
         : undefined;
+    const usage = compactionUsage(patch.usage);
     return {
       ...current,
       outcome: patch.outcome,
@@ -252,6 +321,7 @@ export class CompactionDiagnostics {
       ...(patch.segments !== undefined && { segments: patch.segments }),
       ...(savedTokens !== undefined && { savedTokens }),
       ...(reductionPercent !== undefined && { reductionPercent }),
+      ...(usage && { usage }),
       ...(patch.audit && { audit: patch.audit }),
     };
   }
