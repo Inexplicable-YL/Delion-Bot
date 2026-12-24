@@ -1,10 +1,6 @@
 import { imageDimensionsFromBytes } from '../context/image-tokens';
 
-export const IMAGE_DECODE_DEFER_REASONS = [
-  'image_too_large_to_decode',
-  'image_decode_busy',
-  'memory_pressure',
-] as const;
+export const IMAGE_DECODE_DEFER_REASONS = ['image_too_large_to_decode', 'memory_pressure'] as const;
 
 export type ImageDecodeDeferReason = (typeof IMAGE_DECODE_DEFER_REASONS)[number];
 
@@ -27,10 +23,8 @@ export interface ImageDecodeLease {
 
 export interface ImageDecodeLimits {
   readonly maxSourceBytes: number;
-  readonly maxPixels: number;
   readonly maxConcurrent: number;
   readonly memoryBudgetBytes: number;
-  readonly queueTimeoutMs: number;
   readonly maxImagesPerInput: number;
   readonly underMemoryPressure?: () => boolean | Promise<boolean>;
 }
@@ -48,10 +42,8 @@ const PRESSURE_EXEMPT_PIXELS = 4_000_000;
 
 export const DEFAULT_IMAGE_DECODE_LIMITS: ImageDecodeLimits = {
   maxSourceBytes: 64 * 1024 * 1024,
-  maxPixels: 48_000_000,
   maxConcurrent: 4,
   memoryBudgetBytes: 1024 * 1024 * 1024,
-  queueTimeoutMs: 5_000,
   maxImagesPerInput: 0,
 };
 
@@ -79,10 +71,8 @@ function count(value: unknown): number {
 export function configureImageDecoding(next: Partial<ImageDecodeLimits>): void {
   limits = {
     maxSourceBytes: count(next.maxSourceBytes),
-    maxPixels: count(next.maxPixels),
     maxConcurrent: count(next.maxConcurrent),
     memoryBudgetBytes: count(next.memoryBudgetBytes),
-    queueTimeoutMs: count(next.queueTimeoutMs),
     maxImagesPerInput: count(next.maxImagesPerInput),
     ...(next.underMemoryPressure ? { underMemoryPressure: next.underMemoryPressure } : {}),
   };
@@ -181,7 +171,6 @@ export async function acquireImageDecode(
   const exclusive = pixels === undefined;
   if (
     (current.maxSourceBytes > 0 && bytes.byteLength > current.maxSourceBytes) ||
-    (pixels !== undefined && current.maxPixels > 0 && pixels > current.maxPixels) ||
     (pixels !== undefined && budget > 0 && weight > budget)
   )
     return defer('image_too_large_to_decode', size);
@@ -192,15 +181,9 @@ export async function acquireImageDecode(
   )
     return defer('memory_pressure', size);
   return new Promise((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const cleanup = () => {
-      if (timer !== undefined) clearTimeout(timer);
-      signal?.removeEventListener('abort', abort);
-    };
     const abort = () => {
       const index = queue.indexOf(waiter);
       if (index >= 0) queue.splice(index, 1);
-      cleanup();
       reject(signal!.reason);
       pump();
     };
@@ -208,23 +191,14 @@ export async function acquireImageDecode(
       weight,
       exclusive,
       grant: () => {
-        cleanup();
+        signal?.removeEventListener('abort', abort);
         resolve(start(weight, exclusive));
       },
     };
     queue.push(waiter);
     pump();
-    if (!queue.includes(waiter) || current.queueTimeoutMs <= 0) return;
+    if (!queue.includes(waiter)) return;
     if (signal?.aborted) return abort();
     signal?.addEventListener('abort', abort, { once: true });
-    timer = setTimeout(() => {
-      const index = queue.indexOf(waiter);
-      if (index < 0) return;
-      queue.splice(index, 1);
-      cleanup();
-      resolve(defer('image_decode_busy', size));
-      pump();
-    }, current.queueTimeoutMs);
-    timer.unref?.();
   });
 }

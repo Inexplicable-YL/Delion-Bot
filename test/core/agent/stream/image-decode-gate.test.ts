@@ -24,19 +24,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('defers images over declared source, pixel or memory limits with their dimensions', async () => {
+it('defers images over declared source or memory limits with their dimensions', async () => {
   configureImageDecoding({ ...DEFAULT_IMAGE_DECODE_LIMITS, maxSourceBytes: 20 });
   expect(await acquireImageDecode(png(100, 100))).toEqual({
     deferred: 'image_too_large_to_decode',
     width: 100,
     height: 100,
-  });
-  configureImageDecoding({ ...DEFAULT_IMAGE_DECODE_LIMITS, maxPixels: 100 });
-  expect(imageDecodeLimits().maxPixels).toBe(100);
-  expect(await acquireImageDecode(png(11, 11))).toEqual({
-    deferred: 'image_too_large_to_decode',
-    width: 11,
-    height: 11,
   });
   configureImageDecoding({ ...DEFAULT_IMAGE_DECODE_LIMITS, memoryBudgetBytes: 128 * 1024 * 1024 });
   expect(await acquireImageDecode(png(2000, 2000))).toEqual({
@@ -44,7 +37,13 @@ it('defers images over declared source, pixel or memory limits with their dimens
     width: 2000,
     height: 2000,
   });
-  expect(imageDecodeStats().deferred.image_too_large_to_decode).toBe(3);
+  expect(imageDecodeStats().deferred.image_too_large_to_decode).toBe(2);
+});
+
+it('admits a 48-megapixel phone photo under the default limits', async () => {
+  const lease = await acquireImageDecode(png(8064, 6048));
+  if (isImageDecodeDeferral(lease)) throw new Error('expected lease');
+  lease.release();
 });
 
 it('admits unknown or large images only under memory pressure exemptions', async () => {
@@ -141,37 +140,34 @@ it('starts unknown-size decodes alone and keeps waiting images queued', async ()
   expect(imageDecodeStats()).toMatchObject({ active: 0, queued: 0 });
 });
 
-it('defers waiting decodes after the queue timeout and counts skipped images', async () => {
+it('keeps images waiting until their turn unless cancelled', async () => {
   vi.useFakeTimers();
-  configureImageDecoding({
-    ...DEFAULT_IMAGE_DECODE_LIMITS,
-    maxConcurrent: 1,
-    queueTimeoutMs: 250,
-  });
+  configureImageDecoding({ ...DEFAULT_IMAGE_DECODE_LIMITS, maxConcurrent: 1 });
   const first = await acquireImageDecode(png(100, 100));
   if (isImageDecodeDeferral(first)) throw new Error('expected lease');
-  const waiting = acquireImageDecode(png(100, 100));
-  await vi.advanceTimersByTimeAsync(249);
-  expect(imageDecodeStats().queued).toBe(1);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(await waiting).toEqual({
-    deferred: 'image_decode_busy',
-    width: 100,
-    height: 100,
-  });
-  expect(imageDecodeStats()).toMatchObject({ active: 1, queued: 0 });
-  recordImageDecodeSkipped('max_images_per_input', 2);
-  expect(imageDecodeStats().deferred).toMatchObject({
-    image_decode_busy: 1,
-    max_images_per_input: 2,
-  });
+  const controller = new AbortController();
+  const cancelled = acquireImageDecode(png(100, 100), controller.signal);
+  const behind = acquireImageDecode(png(100, 100));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(imageDecodeStats().queued).toBe(2);
+  controller.abort(new Error('stopped'));
+  await expect(cancelled).rejects.toThrow('stopped');
+  expect(imageDecodeStats()).toMatchObject({ active: 1, queued: 1 });
   first.release();
-  expect(imageDecodeStats().active).toBe(0);
+  const next = await behind;
+  if (isImageDecodeDeferral(next)) throw new Error('expected lease');
+  next.release();
+  expect(imageDecodeStats()).toMatchObject({ active: 0, queued: 0 });
+});
+
+it('counts images skipped before decoding', () => {
+  recordImageDecodeSkipped('max_images_per_input', 2);
+  expect(imageDecodeStats().deferred.max_images_per_input).toBe(2);
 });
 
 it('rejects malformed deferral objects and ignores invalid limits', () => {
   expect(isImageDecodeDeferral({ deferred: 'other' })).toBe(false);
   expect(isImageDecodeDeferral({})).toBe(false);
-  configureImageDecoding({ maxConcurrent: -1, queueTimeoutMs: 0 });
-  expect(imageDecodeLimits()).toMatchObject({ maxConcurrent: 0, queueTimeoutMs: 0 });
+  configureImageDecoding({ maxConcurrent: -1 });
+  expect(imageDecodeLimits().maxConcurrent).toBe(0);
 });
