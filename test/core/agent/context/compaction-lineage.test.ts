@@ -41,7 +41,7 @@ const branch = [
     firstKeptEntryId: 'missing',
     details: { modifiedFiles: ['a.ts'] },
   },
-] as unknown as SessionEntry[];
+] as never as SessionEntry[];
 
 describe('compaction lineage', () => {
   it('tracks chain links, retained entries, and file evidence across compactions', () => {

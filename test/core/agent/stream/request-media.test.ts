@@ -8,7 +8,7 @@ const model = {
   provider: 'test',
   api: 'openai-completions',
   input: ['text', 'image'],
-} as unknown as Model<'openai-completions'>;
+} as never as Model<'openai-completions'>;
 
 function image(width: number, height: number): ImageContent {
   const bytes = Buffer.alloc(24);

@@ -101,7 +101,7 @@ describe('summary fidelity', () => {
         content: [{ type: 'text', text: 'deleted' }],
         isError: false,
       },
-    ] as unknown as AgentMessage[];
+    ] as never as AgentMessage[];
     const fidelity = summaryFidelity(messages, 'Deleted old.ts with delete.');
     expect(summaryFidelityCounts(fidelity)).toMatchObject({
       files: 1,

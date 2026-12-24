@@ -29,7 +29,7 @@ const branch = [
     firstKeptEntryId: 'entry-2',
     details: { readFiles: ['src/a.ts', 'src/a.ts'] },
   },
-] as unknown as SessionEntry[];
+] as never as SessionEntry[];
 
 describe('compaction report', () => {
   it('lists stored compactions with structural audit summaries', () => {
@@ -152,7 +152,7 @@ it('checks stored summary fidelity against the messages each compaction replaced
       tokensBefore: 2000,
       firstKeptEntryId: 'entry-4',
     },
-  ] as unknown as SessionEntry[];
+  ] as never as SessionEntry[];
   const report = compactionReport({
     branch,
     window: 32000,
