@@ -1,5 +1,6 @@
 import type { RequestTrace, RequestTraceEntry } from '../request-trace';
 import type { RequestProfile } from '../request-profile';
+import { requestEfficiency } from '../request-efficiency';
 import { requestTrends } from './request-trends';
 
 function shortList(values: readonly string[], limit = 8) {
@@ -172,6 +173,7 @@ export function requestReport(trace?: RequestTrace) {
   }
   const lastAccepted = entries.findLast((entry) => entry.accepted);
   const trends = requestTrends(entries);
+  const efficiency = requestEfficiency(entries);
   return {
     rows,
     summary: {
@@ -181,6 +183,8 @@ export function requestReport(trace?: RequestTrace) {
           ...trends.summary,
           ...(trends.repeatedTools.length > 0 && { repeatedTools: trends.repeatedTools }),
         },
+        efficiency: efficiency.summary,
+        ...(efficiency.advice.length > 0 && { advice: efficiency.advice.join(' ') }),
       }),
       accepted,
       rejected,
