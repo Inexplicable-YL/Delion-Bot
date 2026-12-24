@@ -20,7 +20,10 @@ const noComments: Rule.RuleModule = {
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
           if (/^\s*@vitest-environment\b/.test(comment.value)) continue;
-          context.report({ loc: comment.loc ?? undefined, messageId: 'unexpected' });
+          context.report({
+            loc: comment.loc ?? { start: { line: 1, column: 0 }, end: { line: 1, column: 0 } },
+            messageId: 'unexpected',
+          });
         }
       },
     };
@@ -54,7 +57,7 @@ export default [
       },
       globals: { ...globals.node, ...globals.browser },
     },
-    plugins: { react, 'react-hooks': reactHooks },
+    plugins: { react, 'react-hooks': reactHooks, local: { rules: { 'no-comments': noComments } } },
     settings: { react: { version: 'detect' } },
     rules: {
       ...react.configs.recommended.rules,
@@ -63,26 +66,13 @@ export default [
       'react/display-name': 'off',
       'no-undef': 'off',
       'no-unused-vars': 'off',
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'off',
-    },
-  },
-  {
-    files: ['**/*.cjs'],
-    languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
-  },
-  {
-    files: ['**/*.{ts,tsx,cjs}'],
-    rules: {
       'no-control-regex': 'off',
       'no-irregular-whitespace': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'off',
+      'local/no-comments': 'error',
     },
-  },
-  {
-    files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}', 'scripts/**/*.{ts,cjs}'],
-    plugins: { local: { rules: { 'no-comments': noComments } } },
-    rules: { 'local/no-comments': 'error' },
   },
   {
     files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'],

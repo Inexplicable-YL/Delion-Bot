@@ -13,8 +13,8 @@ it('allows the local helper build script without forwarding private environment 
     mode: 'auto-approval',
     sandbox: 'workspace-write',
   };
-  const source = readFileSync(resolve(cwd, 'scripts/build-scopedfs.ts'), 'utf8');
-  expect(scriptRisk(source, policy, 'scripts/build-scopedfs.ts')).toMatchObject({
+  const source = readFileSync(resolve(cwd, 'scripts/build/build-scopedfs.ts'), 'utf8');
+  expect(scriptRisk(source, policy, 'scripts/build/build-scopedfs.ts')).toMatchObject({
     references: new Set(),
   });
 });

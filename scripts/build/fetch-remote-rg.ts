@@ -16,7 +16,7 @@ const RELEASES: Record<'amd64' | 'arm64', { triple: string; sha256: string }> = 
   },
 };
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', '.build', 'remote-rg');
+const outDir = join(dirname(fileURLToPath(import.meta.url)), '../..', '.build', 'remote-rg');
 mkdirSync(outDir, { recursive: true });
 
 function tarEntry(archive: Buffer, wanted: string): Buffer | null {

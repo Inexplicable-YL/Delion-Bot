@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { toolDiagnostics } from '../src/core/data/tool-diagnostics.ts';
+import { toolDiagnostics } from '../../src/core/data/tool-diagnostics.ts';
 
 const [, , path, session] = process.argv;
 if (!path || !session)

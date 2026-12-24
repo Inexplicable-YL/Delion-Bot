@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 assert.equal(process.platform, 'darwin', '请在 macOS 上验证 Mac 产物');
 assert.equal(process.arch, 'arm64', 'macOS 仅支持 Apple Silicon');
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const bundle = resolve(process.argv[2] || join(root, 'dist', 'mac-arm64', 'Nisyro.app'));
 const resources = join(bundle, 'Contents', 'Resources');
 const signed = process.argv.includes('--signed');

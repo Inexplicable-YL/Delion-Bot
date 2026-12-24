@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { provideHostPorts } from '../src/core/ports';
-import { electronPorts } from '../src/app/main/host-electron';
-import { closeDatabase, openDatabase } from '../src/app/main/database';
-import { registerModuleIpc } from '../src/app/main/ipc';
-import { modules } from '../src/app/modules';
-import { registerAgentIpc } from '../src/app/main/agent-ipc';
-import { remoteBackend } from '../src/core/remote/operations';
-import { exec, probeRemote } from '../src/core/remote/transport';
-import { registerPreviewProtocol, registerPreviewScheme } from '../src/modules/workspace';
-import { remoteReferences } from '../src/modules/remotes';
+import { provideHostPorts } from '../../src/core/ports';
+import { electronPorts } from '../../src/app/main/host-electron';
+import { closeDatabase, openDatabase } from '../../src/app/main/database';
+import { registerModuleIpc } from '../../src/app/main/ipc';
+import { modules } from '../../src/app/modules';
+import { registerAgentIpc } from '../../src/app/main/agent-ipc';
+import { remoteBackend } from '../../src/core/remote/operations';
+import { exec, probeRemote } from '../../src/core/remote/transport';
+import { registerPreviewProtocol, registerPreviewScheme } from '../../src/modules/workspace';
+import { remoteReferences } from '../../src/modules/remotes';
 
 const host = process.env.NISYRO_REMOTE_HOST;
 if (!host) {

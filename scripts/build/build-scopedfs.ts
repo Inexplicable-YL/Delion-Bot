@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = join(root, '.build', 'scopedfs');
 
 const localGo = join(root, '.tools', 'go', 'bin', process.platform === 'win32' ? 'go.exe' : 'go');

@@ -1,9 +1,10 @@
-const { app, BrowserWindow, ipcMain, protocol } = require('electron');
-const { join, resolve } = require('node:path');
-const { mkdtempSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { deflateSync } = require('node:zlib');
-const assert = require('node:assert/strict');
+import { app, BrowserWindow, ipcMain, protocol } from 'electron';
+import { join, resolve } from 'node:path';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { deflateSync } from 'node:zlib';
+import assert from 'node:assert/strict';
+
 const root = resolve(process.argv[2] || '.');
 const profile = mkdtempSync(join(tmpdir(), 'nisyro-pdf-'));
 app.setPath('userData', profile);
@@ -22,12 +23,12 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 function fixture() {
-  const objects = [];
-  const add = (value) => {
+  const objects: Buffer[] = [];
+  const add = (value: string | Buffer) => {
     objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value));
     return objects.length;
   };
-  const stream = (dictionary, bytes) =>
+  const stream = (dictionary: string, bytes: Buffer) =>
     Buffer.concat([
       Buffer.from(`<< ${dictionary} /Length ${bytes.length} >>\nstream\n`),
       bytes,
@@ -53,7 +54,7 @@ function fixture() {
       ),
     ),
   );
-  const pages = [];
+  const pages: number[] = [];
   for (let page = 1; page <= 300; page++) {
     const content = add(
       stream(
@@ -74,7 +75,7 @@ function fixture() {
   );
   const chunks = [Buffer.from('%PDF-1.7\n')];
   const offsets = [0];
-  let offset = chunks[0].length;
+  let offset = chunks[0]!.length;
   objects.forEach((object, index) => {
     offsets.push(offset);
     const chunk = Buffer.concat([
@@ -107,45 +108,43 @@ const workspace = {
 };
 let ranges = 0;
 let failRange = false;
-const routes = {
-  'workspace:state': () => workspace,
-  'contract:subscribe': () => null,
-  'library:items': () =>
-    workspace.entries.map((entry) => ({
-      path: entry.path,
-      name: entry.name,
-      folder: profile,
-      size: pdf.length,
-      modifiedAt: new Date(0).toISOString(),
-      createdAt: new Date(0).toISOString(),
-      source: 'share',
-      sessionId: 'pdf-smoke',
-      sessionTitle: 'PDF smoke',
-    })),
-  'document:read': (_, id) => ({
-    title: workspace.entries.find((entry) => entry.id === id).name,
-    format: 'pdf',
-    mime: 'application/pdf',
-    previewUrl: `nisyro-resource://workspace/${encodeURIComponent(id)}`,
-  }),
-  'window:get-state': () => ({ maximized: false }),
-  'settings:theme': () => 'light',
-  'settings:zoom': () => 1,
-  'settings:fontSize': () => 16,
-};
-for (const [name, handler] of Object.entries(routes)) ipcMain.handle(name, handler);
+ipcMain.handle('workspace:state', () => workspace);
+ipcMain.handle('contract:subscribe', () => null);
+ipcMain.handle('library:items', () =>
+  workspace.entries.map((entry) => ({
+    path: entry.path,
+    name: entry.name,
+    folder: profile,
+    size: pdf.length,
+    modifiedAt: new Date(0).toISOString(),
+    createdAt: new Date(0).toISOString(),
+    source: 'share',
+    sessionId: 'pdf-smoke',
+    sessionTitle: 'PDF smoke',
+  })),
+);
+ipcMain.handle('document:read', (_event, id: string) => ({
+  title: workspace.entries.find((entry) => entry.id === id)!.name,
+  format: 'pdf',
+  mime: 'application/pdf',
+  previewUrl: `nisyro-resource://workspace/${encodeURIComponent(id)}`,
+}));
+ipcMain.handle('window:get-state', () => ({ maximized: false }));
+ipcMain.handle('settings:theme', () => 'light');
+ipcMain.handle('settings:zoom', () => 1);
+ipcMain.handle('settings:fontSize', () => 16);
 app
   .whenReady()
   .then(async () => {
     protocol.handle('nisyro-resource', async (request) => {
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((resolve) => setTimeout(resolve, 30));
       const range = request.headers.get('range')?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0;
       const end = range
         ? Math.min(Number(range[2] || pdf.length - 1), pdf.length - 1)
         : pdf.length - 1;
       if (range) ranges++;
-      const headers = {
+      const headers: Record<string, string> = {
         'content-type': 'application/pdf',
         'accept-ranges': 'bytes',
         'content-length': String(end - start + 1),
@@ -167,27 +166,27 @@ app
         backgroundThrottling: false,
       },
     });
-    const errors = [];
+    const errors: string[] = [];
     win.webContents.on('console-message', (event) => {
       if (event.level === 'warning' || event.level === 'error') errors.push(event.message);
     });
-    const evaluate = async (code) => {
+    const evaluate = async (code: string) => {
       try {
         return await win.webContents.executeJavaScript(code, true);
-      } catch (error) {
+      } catch (error: unknown) {
         throw new Error(`PDF fixture could not evaluate: ${code}`, { cause: error });
       }
     };
-    const wait = async (code) => {
+    const wait = async (code: string) => {
       for (let i = 0; i < 100; i++) {
         if (await evaluate(code)) return;
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
       throw new Error(
         `Timed out: ${code}\n${errors.join('\n')}\n${await evaluate('document.body.innerText')}`,
       );
     };
-    const click = (text) =>
+    const click = (text: string) =>
       evaluate(
         `[...document.querySelectorAll('button')].findLast(b => b.textContent.trim() === ${JSON.stringify(text)}).click()`,
       );
@@ -199,7 +198,7 @@ app
     await evaluate(
       `const style = document.createElement('style'); style.textContent = '* { transition: none !important; animation: none !important; }'; document.head.append(style);`,
     );
-    const open = async (n) => {
+    const open = async (n: number) => {
       await evaluate(`document.querySelector('[aria-label=关闭文件]')?.click()`);
       await wait(
         `!!document.querySelector('[aria-label=资料列表] button[title="Document ${n}.pdf"]')`,
@@ -228,7 +227,7 @@ app
     );
     for (let i = 0; i < 20; i++) {
       await open((i % 2) + 1);
-      await new Promise((r) => setTimeout(r, 10));
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
     await open(1);
     await wait(
@@ -259,7 +258,7 @@ app
     await evaluate(
       `(() => { const h = document.querySelector('.textLayer').closest('.overflow-auto'); window.pdfScrollBefore = h.scrollTop; h.scrollTop += h.clientHeight / 2; })()`,
     );
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((resolve) => setTimeout(resolve, 300));
     assert.ok(
       await evaluate('window.pdfStableCanvas.isConnected && window.pdfStableCanvas.width > 0'),
       'Scrolling invalidated a retained canvas',
@@ -302,9 +301,9 @@ app
       JSON.stringify({ anchor, after }),
     );
     await evaluate("document.querySelector('[aria-label=适合宽度]').click()");
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((resolve) => setTimeout(resolve, 250));
     assert.ok(await evaluate(fitsWidth), 'Fit width must fit the current page to the viewer');
-    await win.webContents.debugger.attach('1.3');
+    win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
       width: 1440,
       height: 960,
@@ -312,7 +311,7 @@ app
       mobile: false,
     });
     await evaluate('document.querySelector(\'[aria-label="放大 PDF"]\').click()');
-    await new Promise((r) => setTimeout(r, 450));
+    await new Promise((resolve) => setTimeout(resolve, 450));
     await wait("[...document.querySelectorAll('canvas')].some(c => c.width > 0)");
     assert.ok(
       await evaluate(
@@ -333,7 +332,7 @@ app
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((resolve) => setTimeout(resolve, 400));
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
       assert.ok(
         Math.abs(
@@ -345,11 +344,11 @@ app
       );
       writeFileSync(join(profile, `${width}.png`), (await win.webContents.capturePage()).toPNG());
     }
-    assert.deepEqual(errors, []);
+    assert.equal(errors.length, 0);
     failRange = true;
     await open(2);
     await wait("document.body.innerText.includes('PDF 分段读取失败')");
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((resolve) => setTimeout(resolve, 200));
     assert.equal(await evaluate("document.body.innerText.includes('AbortError')"), false);
     failRange = false;
     await click('重试');
@@ -372,7 +371,7 @@ app
     win.destroy();
     app.quit();
   })
-  .catch((error) => {
+  .catch((error: unknown) => {
     console.error(error);
     app.exit(1);
   });

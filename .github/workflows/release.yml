@@ -107,9 +107,9 @@ jobs:
       - name: Verify signatures, notarization and archives
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: node scripts/verify-macos-package.ts "dist/mac-arm64/Nisyro.app" --signed
+        run: node scripts/release/verify-macos-package.ts "dist/mac-arm64/Nisyro.app" --signed
       - name: Smoke test signed app
-        run: node scripts/ci-smoke.ts "Signed macOS app" "dist/mac-arm64/Nisyro.app/Contents/MacOS/Nisyro" --smoke-test
+        run: node scripts/smoke/ci-smoke.ts "Signed macOS app" "dist/mac-arm64/Nisyro.app/Contents/MacOS/Nisyro" --smoke-test
       - name: Record artifact checksums and source
         run: |
           cd dist
@@ -230,8 +230,8 @@ jobs:
       - name: Prepare bundled runtime
         run: |
           pnpm build:scopedfs
-          node scripts/prepare-runtime.ts
-          node scripts/fetch-remote-rg.ts
+          node scripts/build/prepare-runtime.ts
+          node scripts/build/fetch-remote-rg.ts
       - name: Build installer
         run: pnpm exec electron-builder --win --x64 --publish never
       - name: Verify installer artifacts

@@ -1,15 +1,17 @@
-const { app, BrowserWindow, dialog, Menu } = require('electron');
-const { dirname, join, resolve } = require('node:path');
-const { mkdtempSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { randomUUID } = require('node:crypto');
-const assert = require('node:assert/strict');
+import { app, BrowserWindow, dialog, Menu, type NativeImage } from 'electron';
+import { dirname, join, resolve } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+
 const root = resolve(process.argv[2] || '.');
-app.setAppPath(root);
+(app as typeof app & { setAppPath: (path: string) => void }).setAppPath(root);
 const packaged = root.endsWith('.asar');
 if (packaged) {
   Object.defineProperty(app, 'isPackaged', { value: true });
-  process.resourcesPath = dirname(root);
+  (process as NodeJS.Process & { resourcesPath: string }).resourcesPath = dirname(root);
 }
 const profile = mkdtempSync(join(tmpdir(), 'nisyro-desktop-smoke-'));
 for (const name of ['userData', 'documents', 'home']) app.setPath(name, profile);
@@ -18,11 +20,12 @@ app.setLoginItemSettings = () => {
   throw new Error('Smoke must not register login items');
 };
 let declined = 0;
-let dockIcon;
-if (process.platform === 'darwin') {
-  const setIcon = app.dock.setIcon.bind(app.dock);
-  app.dock.setIcon = (icon) => {
-    dockIcon = icon;
+let dockIcon: NativeImage | undefined;
+const dock = app.dock;
+if (process.platform === 'darwin' && dock) {
+  const setIcon = dock.setIcon.bind(dock);
+  dock.setIcon = (icon) => {
+    if (typeof icon !== 'string') dockIcon = icon;
     setIcon(icon);
   };
 }
@@ -36,21 +39,36 @@ app.once('browser-window-created', (_event, window) => {
   window.webContents.once('did-finish-load', () => {
     void run(window)
       .then(() => app.quit())
-      .catch((error) => {
+      .catch((error: unknown) => {
         console.error(error);
         app.exit(1);
       });
   });
 });
-require(join(root, 'out/main/index.cjs'));
+createRequire(__filename)(join(root, 'out/main/index.cjs'));
 
-async function run(window) {
-  const js = (source) =>
-    window.webContents.executeJavaScript(source).catch((error) => {
+interface TitlebarButton {
+  label: string | null;
+  rect: { left: number; top: number; bottom: number; right: number };
+  drag: string;
+}
+
+interface TitlebarLayout {
+  overlay: { x: number; height: number };
+  visible: boolean;
+  header: { top: number; height: number; bottom: number; right: number };
+  paddingLeft: string;
+  drag: string;
+  buttons: TitlebarButton[];
+}
+
+async function run(window: BrowserWindow) {
+  const js = (source: string) =>
+    window.webContents.executeJavaScript(source).catch((error: unknown) => {
       console.error('Failed desktop fixture:', source);
       throw error;
     });
-  const wait = async (predicate, label) => {
+  const wait = async (predicate: () => unknown, label: string) => {
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       if (await predicate()) return;
@@ -75,7 +93,7 @@ async function run(window) {
       `window.nisyro.bridge.invoke('agent:open-session', { sessionId: ${sessionId} }).then(chat => chat.permissionMode)`,
     );
   const modal = "document.querySelector('[role=alertdialog]')";
-  const clickModalButton = (label) =>
+  const clickModalButton = (label: string) =>
     js(
       `[...${modal}.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`,
     );
@@ -123,7 +141,8 @@ async function run(window) {
   });
   await wait(() => js(composer), 'composer returns after approval clears');
   if (process.platform === 'darwin') {
-    assert.ok(dockIcon && !dockIcon.isEmpty(), 'Dock icon must use generated macOS assets');
+    assert.ok(dockIcon);
+    assert.ok(!dockIcon.isEmpty(), 'Dock icon must use generated macOS assets');
     assert.deepEqual(
       dockIcon.getSize(),
       { width: 1024, height: 1024 },
@@ -139,16 +158,16 @@ async function run(window) {
           [0.9, 12],
           [1, 16],
           [1.5, 20],
-        ]) {
+        ] as const) {
           window.webContents.setZoomFactor(factor);
           await js(`document.documentElement.style.fontSize = '${font}px'`);
           await wait(
             () => js(`Math.abs(innerWidth * ${factor} - ${width}) < 2`),
             'titlebar zoom and resize',
           );
-          let layout;
+          let layout: TitlebarLayout | undefined;
           await wait(async () => {
-            layout = await js(`(() => {
+            const current: TitlebarLayout = await js(`(() => {
             const header = document.querySelector('header');
             return {
               overlay: navigator.windowControlsOverlay.getTitlebarAreaRect().toJSON(),
@@ -163,14 +182,16 @@ async function run(window) {
               })),
             };
             })()`);
+            layout = current;
             return (
-              Math.abs(parseFloat(layout.paddingLeft) - layout.overlay.x) < 1 &&
-              Math.abs(layout.header.height - layout.overlay.height) < 1
+              Math.abs(parseFloat(current.paddingLeft) - current.overlay.x) < 1 &&
+              Math.abs(current.header.height - current.overlay.height) < 1
             );
-          }, 'titlebar overlay and CSS geometry').catch((error) => {
+          }, 'titlebar overlay and CSS geometry').catch((error: unknown) => {
             console.error('Titlebar geometry did not settle:', { width, factor, font, layout });
             throw error;
           });
+          assert.ok(layout);
           assert.equal(layout.visible, true);
           assert.ok(layout.overlay.x > 0 && layout.overlay.height > 0);
           assert.equal(layout.header.top, 0);
@@ -229,7 +250,7 @@ async function run(window) {
     assert.ok(close);
     assert.ok(!close.accelerator);
     window.show();
-    close.click(close, undefined, {});
+    close.click(close, undefined, {} as Electron.KeyboardEvent);
     assert.equal(window.isVisible(), true);
     const popup = new BrowserWindow({
       parent: window,
@@ -239,15 +260,16 @@ async function run(window) {
     });
     await popup.loadURL('data:text/html,<title>Login window fixture</title>');
     popup.show();
-    close.click(close, popup, {});
+    close.click(close, popup, {} as Electron.KeyboardEvent);
     await wait(() => popup.isDestroyed(), 'menu closes focused auxiliary window');
     assert.equal(window.isDestroyed(), false);
     assert.equal(window.isVisible(), true);
-    close.click(close, window, {});
+    close.click(close, window, {} as Electron.KeyboardEvent);
     assert.equal(window.isDestroyed(), false);
     assert.equal(window.isVisible(), false);
     const settings = items.find((item) => item.label === '设置…');
-    settings.click(settings, window, {});
+    assert.ok(settings);
+    settings.click(settings, window, {} as Electron.KeyboardEvent);
     await wait(() => js("!!document.querySelector('[data-setting-id]')"), 'native settings action');
   } else assert.equal(Menu.getApplicationMenu(), null);
 
@@ -258,7 +280,7 @@ async function run(window) {
   await js(
     `window.nisyro.bridge.invoke('terminal:create', { projectId: '${project.id}', id: '${id}' })`,
   );
-  const checkRuntime = async (marker) => {
+  const checkRuntime = async (marker: string) => {
     await js(
       `window.nisyro.bridge.invoke('terminal:write', { id: '${id}', data: ${JSON.stringify(`echo ${marker}\r`)} })`,
     );

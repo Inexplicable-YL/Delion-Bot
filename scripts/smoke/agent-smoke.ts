@@ -1,8 +1,9 @@
-const { app } = require('electron');
-const { join, resolve } = require('node:path');
-const { existsSync, mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const assert = require('node:assert/strict');
+import { app, type BrowserWindow } from 'electron';
+import { join, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
 
 const env = process.env;
 for (const key of ['NISYRO_SMOKE_BASE_URL', 'NISYRO_SMOKE_API_KEY', 'NISYRO_SMOKE_MODEL'])
@@ -20,17 +21,17 @@ app.once('browser-window-created', (_event, window) => {
         console.log('Agent smoke passed:', profile);
         app.quit();
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         console.error(error);
         app.exit(1);
       });
   });
 });
-require(join(root, 'out/main/index.cjs'));
+createRequire(__filename)(join(root, 'out/main/index.cjs'));
 
-async function run(window) {
-  const js = (source) => window.webContents.executeJavaScript(source);
-  const call = (expression) => js(`(async () => ${expression})()`);
+async function run(window: BrowserWindow) {
+  const js = (source: string) => window.webContents.executeJavaScript(source);
+  const call = (expression: string) => js(`(async () => ${expression})()`);
   await call(
     `window.nisyro.bridge.invoke('llm:save', ${JSON.stringify({
       name: 'smoke',
@@ -46,19 +47,19 @@ async function run(window) {
     `window.nisyro.bridge.invoke('workspace:create', { parentId: null, name: 'beta', kind: 'project' })`,
   );
   const state = await call(`window.nisyro.bridge.invoke('workspace:state')`);
-  const dirOf = (id) => state.entries.find((entry) => entry.id === id).path;
+  const dirOf = (id: string) => state.entries.find((entry: { id: string }) => entry.id === id).path;
   const alphaDir = dirOf(alpha.id);
   const betaDir = dirOf(beta.id);
   writeFileSync(join(alphaDir, 'notes.md'), '# 笔记\n\n状态：draft\n');
 
-  const ask = async (sessionId, text, context = []) => {
+  const ask = async (sessionId: string, text: string, context: string[] = []) => {
     const chat = await call(
       `window.nisyro.bridge.invoke('agent:ask', ${JSON.stringify({ sessionId, text, attachments: [], context })})`,
     );
     const reply = chat.messages.at(-1);
     console.log(
       `[${text.slice(0, 24)}…]`,
-      reply.toolResults.map((t) => t.name).join(','),
+      reply.toolResults.map((t: { name: string }) => t.name).join(','),
       '→',
       reply.content.slice(0, 80),
     );
@@ -92,6 +93,6 @@ async function run(window) {
   const reopened = await call(
     `window.nisyro.bridge.invoke('agent:open-session', ${JSON.stringify({ sessionId: a.sessionId })})`,
   );
-  assert.equal(reopened.messages.filter((m) => m.role === 'user').length, 2);
+  assert.equal(reopened.messages.filter((m: { role: string }) => m.role === 'user').length, 2);
   assert.equal(reopened.projectId, alpha.id);
 }

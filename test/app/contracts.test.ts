@@ -55,7 +55,7 @@ it('preload 只放行已登记的事件，并在取消订阅时移除同一个�
 it('冒烟脚本只调用已登记的通道', () => {
   const registered = new Set(contracts.flatMap(channelsOf));
   const called = readdirSync(scriptsRoot, { encoding: 'utf8', recursive: true })
-    .filter((name) => name.endsWith('.cjs') || name.endsWith('.ts'))
+    .filter((name) => name.endsWith('.ts'))
     .flatMap((name) =>
       [...readFileSync(join(scriptsRoot, name), 'utf8').matchAll(/bridge\.invoke\('([^']+)'/g)].map(
         (match) => match[1]!,

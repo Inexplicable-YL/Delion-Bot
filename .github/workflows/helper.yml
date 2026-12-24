@@ -38,7 +38,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Lint Go
-        run: node scripts/lint-go.ts
+        run: node scripts/check/lint-go.ts
       - name: Install Bubblewrap for isolation tests
         run: |
           sudo apt-get update -qq
@@ -52,7 +52,7 @@ jobs:
       - name: Build helper
         env:
           HELPER_ARCH: ${{ matrix.arch }}
-        run: node scripts/build-helper.ts --arch "$HELPER_ARCH"
+        run: node scripts/build/build-helper.ts --arch "$HELPER_ARCH"
       - name: Smoke test helper executable
         env:
           HELPER_ARCH: ${{ matrix.arch }}

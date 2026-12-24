@@ -99,7 +99,7 @@ Existing violations are capped in `eslint-suppressions.json`; a file's cap may o
 
 ## 8. Other
 
-- Do not write .mjs files; always convert them to .ts.
+- Do not write .mjs, .cjs, or .cts files; always use .ts.
 - Prefer mature community dependencies and do not reinvent the wheel; check maintenance status, license, and size before introducing a new dependency.
 
 # Nisyro architecture

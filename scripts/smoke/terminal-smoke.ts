@@ -1,13 +1,15 @@
-const { app } = require('electron');
-const { dirname, join, resolve } = require('node:path');
-const { mkdtempSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const assert = require('node:assert/strict');
+import { app, type BrowserWindow } from 'electron';
+import { dirname, join, resolve } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import assert from 'node:assert/strict';
+
 const root = resolve(process.argv[2] || '.');
-app.setAppPath(root);
+(app as typeof app & { setAppPath: (path: string) => void }).setAppPath(root);
 if (root.endsWith('.asar')) {
   Object.defineProperty(app, 'isPackaged', { value: true });
-  process.resourcesPath = dirname(root);
+  (process as NodeJS.Process & { resourcesPath: string }).resourcesPath = dirname(root);
 }
 const profile = mkdtempSync(join(tmpdir(), 'nisyro-terminal-smoke-'));
 app.setPath('userData', profile);
@@ -17,33 +19,47 @@ process.argv.push('--terminal-smoke-test');
 
 const PROJECT = '终端 ; & 中文';
 const mac = process.platform === 'darwin';
-const clipboardModifiers = mac ? ['meta'] : ['control', 'shift'];
+type InputModifier = NonNullable<Electron.InputEvent['modifiers']>[number];
+const clipboardModifiers: InputModifier[] = mac ? ['meta'] : ['control', 'shift'];
+
+interface TerminalSession {
+  id: string;
+  buffer: string;
+}
 
 app.once('browser-window-created', (_event, window) => {
   window.webContents.setBackgroundThrottling(false);
   window.webContents.once('did-finish-load', () => {
     void run(window)
       .then(() => app.quit())
-      .catch((error) => {
+      .catch((error: unknown) => {
         console.error(error);
         app.exit(1);
       });
   });
 });
-require(join(root, 'out/main/index.cjs'));
+createRequire(__filename)(join(root, 'out/main/index.cjs'));
 
-const lines = (buffer) =>
+const escape = String.fromCharCode(27);
+const bell = String.fromCharCode(7);
+const cursorRows = new RegExp(`${escape}\\[\\d*(;\\d*)?H`, 'g');
+const ansiSequences = new RegExp(
+  `${escape}\\[[0-?]*[ -/]*[@-~]|${escape}\\][^${bell}]*${bell}|${escape}[=>]`,
+  'g',
+);
+const lines = (buffer: string) =>
   buffer
-    .replace(/\x1b\[\d*(;\d*)?H/g, '\n')
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[=>]/g, '')
+    .replace(cursorRows, '\n')
+    .replace(ansiSequences, '')
     .split(/\r?\n/)
     .map((line) => line.trim());
 
-async function run(window) {
-  const js = (source) => window.webContents.executeJavaScript(source);
-  let projectId;
-  const sessions = () => js(`window.nisyro.bridge.invoke('terminal:list', '${projectId}')`);
-  const wait = async (check, label) => {
+async function run(window: BrowserWindow) {
+  const js = (source: string) => window.webContents.executeJavaScript(source);
+  let projectId: string | undefined;
+  const sessions = (): Promise<TerminalSession[]> =>
+    js(`window.nisyro.bridge.invoke('terminal:list', '${projectId}')`);
+  const wait = async (check: () => unknown, label: string) => {
     const until = Date.now() + 15000;
     while (Date.now() < until) {
       if (await check()) return;
@@ -52,24 +68,24 @@ async function run(window) {
     if (projectId) console.error((await sessions()).map((item) => lines(item.buffer).slice(-8)));
     throw new Error(`Timed out: ${label}`);
   };
-  const waitDom = (source, label) => wait(() => js(source), label);
-  const printed = (id, marker) =>
+  const waitDom = (source: string, label: string) => wait(() => js(source), label);
+  const printed = (id: string, marker: string) =>
     wait(
-      async () => lines((await sessions()).find((item) => item.id === id).buffer).includes(marker),
+      async () => lines((await sessions()).find((item) => item.id === id)!.buffer).includes(marker),
       `output ${marker}`,
     );
-  const promptAfter = (id, marker) =>
+  const promptAfter = (id: string, marker: string) =>
     wait(async () => {
-      const output = lines((await sessions()).find((item) => item.id === id).buffer);
+      const output = lines((await sessions()).find((item) => item.id === id)!.buffer);
       return output.slice(output.lastIndexOf(marker) + 1).some((line) => /[$%>#]$/.test(line));
     }, `prompt after ${marker}`);
   const focus = () => js(`document.querySelector('.xterm-helper-textarea').focus()`);
-  const press = async (keyCode, modifiers = []) => {
+  const press = async (keyCode: string, modifiers: InputModifier[] = []) => {
     await focus();
-    for (const type of ['keyDown', 'keyUp'])
+    for (const type of ['keyDown', 'keyUp'] as const)
       window.webContents.sendInputEvent({ type, keyCode, modifiers });
   };
-  const type = async (text) => {
+  const type = async (text: string) => {
     await focus();
     for (const keyCode of text) window.webContents.sendInputEvent({ type: 'char', keyCode });
   };
@@ -79,8 +95,8 @@ async function run(window) {
       `window.nisyro.bridge.invoke('workspace:create', { parentId: null, name: '${PROJECT}', kind: 'project' })`,
     )
   ).id;
-  await new Promise((resolve) => {
-    window.webContents.once('did-finish-load', resolve);
+  await new Promise<void>((resolve) => {
+    window.webContents.once('did-finish-load', () => resolve());
     window.reload();
   });
   await waitDom(
@@ -105,9 +121,12 @@ async function run(window) {
   await waitDom(`!!document.querySelector('.xterm-helper-textarea')`, 'Terminal tab and xterm');
   await wait(async () => {
     const items = await sessions();
-    return items.length === 1 && /[$%>#]$/.test(lines(items[0].buffer).filter(Boolean).at(-1));
+    return (
+      items.length === 1 && /[$%>#]$/.test(lines(items[0]!.buffer).filter(Boolean).at(-1) ?? '')
+    );
   }, 'shell prompt');
   const [first] = await sessions();
+  assert.ok(first);
   assert.doesNotMatch(first.buffer, /Cannot load PSReadline/i);
 
   await type('echo NISYRO_EDITX');
@@ -145,7 +164,7 @@ async function run(window) {
     ['mouseDown', box.x1],
     ['mouseMove', box.x2],
     ['mouseUp', box.x2],
-  ])
+  ] as const)
     window.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, x, y: box.y });
   await waitDom(
     `!document.querySelector('button[aria-label="复制终端选区"]').disabled`,
@@ -155,7 +174,7 @@ async function run(window) {
   await press('c', clipboardModifiers);
   await waitDom(`window.terminalCopiedText.length > 0`, 'shortcut copies selection');
   await js(`window.terminalCopiedText = ''`);
-  for (const type of ['mouseDown', 'mouseUp'])
+  for (const type of ['mouseDown', 'mouseUp'] as const)
     window.webContents.sendInputEvent({
       type,
       button: 'right',
@@ -168,12 +187,13 @@ async function run(window) {
   await js(`document.querySelector('button[aria-label="新建终端"]').click()`);
   await wait(async () => (await sessions()).length === 2, 'second session');
   const second = (await sessions()).find((item) => item.id !== first.id);
+  assert.ok(second);
   await js(
     `window.nisyro.bridge.invoke('terminal:write', { id: '${second.id}', data: 'echo NISYRO_SECOND; pwd\\r' })`,
   );
   await printed(second.id, 'NISYRO_SECOND');
   await wait(
-    async () => (await sessions()).find((item) => item.id === second.id).buffer.includes(PROJECT),
+    async () => (await sessions()).find((item) => item.id === second.id)!.buffer.includes(PROJECT),
     'project cwd',
   );
 

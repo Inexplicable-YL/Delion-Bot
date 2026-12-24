@@ -11,9 +11,9 @@ import {
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { provideHostPorts } from '../src/core/ports';
-import { electronPorts } from '../src/app/main/host-electron';
-import { closeDatabase, openDatabase } from '../src/app/main/database';
+import { provideHostPorts } from '../../src/core/ports';
+import { electronPorts } from '../../src/app/main/host-electron';
+import { closeDatabase, openDatabase } from '../../src/app/main/database';
 import {
   createWorkspaceEntry,
   entry,
@@ -25,17 +25,17 @@ import {
   updateWorkspaceEntry,
   workspaceEntries,
   workspaceModule,
-} from '../src/modules/workspace';
-import { registerModuleIpc } from '../src/app/main/ipc';
-import { chatModule } from '../src/modules/chat';
-import { notificationsModule } from '../src/modules/notifications';
-import { documentModule } from '../src/modules/document';
-import { remotesModule } from '../src/modules/remotes';
-import { connectorsModule } from '../src/modules/connectors';
-import { toolkit } from '../src/modules/connectors/contract';
-import { savedLocale, settingsModule } from '../src/modules/settings';
-import { updateModule } from '../src/modules/update';
-import { registerAgentIpc } from '../src/app/main/agent-ipc';
+} from '../../src/modules/workspace';
+import { registerModuleIpc } from '../../src/app/main/ipc';
+import { chatModule } from '../../src/modules/chat';
+import { notificationsModule } from '../../src/modules/notifications';
+import { documentModule } from '../../src/modules/document';
+import { remotesModule } from '../../src/modules/remotes';
+import { connectorsModule } from '../../src/modules/connectors';
+import { toolkit } from '../../src/modules/connectors/contract';
+import { savedLocale, settingsModule } from '../../src/modules/settings';
+import { updateModule } from '../../src/modules/update';
+import { registerAgentIpc } from '../../src/app/main/agent-ipc';
 
 const profile = mkdtempSync(join(tmpdir(), 'nisyro-workspace-test-'));
 app.setPath('userData', profile);
@@ -44,7 +44,7 @@ const pdf = new TextEncoder().encode('%PDF-1.4\nfixture');
 globalThis.fetch = async (input) => {
   const url = new URL(input instanceof Request ? input.url : input);
   assert.equal(url.href, 'https://models.example.com/api/v1/models');
-  return Response.json({ data: [{ id: 'qwen' }, { id: 'minimax' }] });
+  return Response.json({ data: [{ id: 'qwen' }, { id: 'mistral' }] });
 };
 
 app
@@ -283,7 +283,7 @@ app
       `await window.nisyro.bridge.invoke('workspace:saveLayout', { owner: { kind: 'project', id: ${JSON.stringify(promoted.id)} }, layout: ${JSON.stringify(layout)} });`,
     );
     const provider = await invoke(
-      `return await window.nisyro.bridge.invoke('llm:save', { name: '测试模型服务', baseUrl: 'https://models.example.com/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
+      `return await window.nisyro.bridge.invoke('llm:save', { name: '测试模型服务', baseUrl: 'https://models.example.com/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'mistral'] });`,
     );
     const providers = await invoke(`return await window.nisyro.bridge.invoke('llm:list');`);
     assert.equal(providers.length, 1);
@@ -293,7 +293,7 @@ app
       `return await window.nisyro.bridge.invoke('llm:verify', { id: ${JSON.stringify(providers[0].id)}, baseUrl: ${JSON.stringify(providers[0].baseUrl)} });`,
     );
     assert.equal(verified.ok, true, verified.message);
-    assert.deepEqual(verified.models, ['qwen', 'minimax']);
+    assert.deepEqual(verified.models, ['qwen', 'mistral']);
     await invoke(
       `await window.nisyro.bridge.invoke('llm:setEnabled', { id: ${JSON.stringify(provider.id)}, enabled: false });`,
     );

@@ -48,7 +48,7 @@ CI 使用上述固定版本，本地推荐与 CI 一致。`package.json` 的 `en
 在 Windows 上，可将 Node 与 pnpm 安装到仓库内被 Git 忽略的 `.tools/` 目录，并在 PowerShell 中为当前会话启用：
 
 ```powershell
-. ./scripts/use-local-tools.ps1
+. ./scripts/tools/use-local-tools.ps1
 ```
 
 新克隆的仓库不包含 `.tools/`，需自行安装上述版本。Apple Silicon Mac 也可将校验后的官方 Node 压缩包解压到 `.tools/`，保留原目录名，然后在当前 shell 中启用：

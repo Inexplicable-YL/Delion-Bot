@@ -19,7 +19,7 @@ if (process.platform === 'darwin') {
   process.exit(0);
 }
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const outDir = join(root, '.build', 'mingit');
 const marker = join(root, '.build', 'mingit.prepared');
 

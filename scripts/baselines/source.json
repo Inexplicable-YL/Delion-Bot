@@ -1,5 +1,5 @@
 {
-  "scripts/dev.ts": {
+  "scripts/build/dev.ts": {
     "dbfafb490b991742f21bfe28c4a70c74830819085a4d91296e682d227026ba51": 1
   },
   "src/app/main/index.ts": {

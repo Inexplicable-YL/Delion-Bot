@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
 import { traverse, type Node, type ObjectExpression } from '@babel/types';
 
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(import.meta.dirname, '../..');
 const sourceRoot = join(root, 'src');
 const cjk = /[\u3400-\u9fff]/;
 

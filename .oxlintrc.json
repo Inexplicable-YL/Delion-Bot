@@ -14,7 +14,7 @@
   },
   "overrides": [
     {
-      "files": ["{src,scripts,test}/**/*.{ts,tsx}"],
+      "files": ["{src,scripts,test}/**/*.{ts,tsx}", "*.ts"],
       "plugins": ["typescript"],
       "rules": {
         "typescript/await-thenable": "error",
@@ -412,12 +412,6 @@
             ]
           }
         ]
-      }
-    },
-    {
-      "files": ["scripts/terminal-smoke.cjs", "src/modules/workspace/main/disk-name.ts"],
-      "rules": {
-        "no-control-regex": "off"
       }
     },
     {
