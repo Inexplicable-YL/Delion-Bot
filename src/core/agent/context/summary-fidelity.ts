@@ -62,7 +62,8 @@ function baseName(path: string) {
 }
 
 function pathKey(path: string) {
-  return normalizePath(path).toLowerCase();
+  const normalized = normalizePath(path);
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
 }
 
 function pathArguments(value: unknown) {
@@ -261,12 +262,16 @@ function compareList(
 }
 
 export function normalizeFileLists(readFiles: readonly string[], modifiedFiles: readonly string[]) {
-  const modified = [...new Set(modifiedFiles)].sort();
-  const modifiedKeys = new Set(modified.map(pathKey));
-  return {
-    readFiles: [...new Set(readFiles)].filter((path) => !modifiedKeys.has(pathKey(path))).sort(),
-    modifiedFiles: modified,
-  };
+  const seen = new Set<string>();
+  const unique = (paths: readonly string[]) =>
+    paths
+      .filter((path) => {
+        const key = pathKey(path);
+        return !seen.has(key) && seen.add(key);
+      })
+      .sort();
+  const modified = unique(modifiedFiles);
+  return { readFiles: unique(readFiles), modifiedFiles: modified };
 }
 
 export function formatFileLists(readFiles: readonly string[], modifiedFiles: readonly string[]) {

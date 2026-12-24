@@ -15,6 +15,7 @@ import {
 } from '../tools/execution-facts';
 import { hasResultHistory, resultRef } from './result-history';
 import { splitMeta } from '../session/message-input';
+import { summaryFileLists } from './summary-fidelity';
 
 export const fileLists = z.object({
   modifiedFiles: z.array(z.string()),
@@ -265,6 +266,7 @@ export function includeCheckpointFiles(
   files: { read: Set<string>; written: Set<string>; edited: Set<string> },
   changes: ReadonlyMap<string, string>,
   previousDetails: unknown,
+  previousSummary = '',
 ) {
   const previous = fileLists.safeParse(previousDetails);
   files.read.clear();
@@ -273,6 +275,10 @@ export function includeCheckpointFiles(
   if (previous.success) {
     for (const path of previous.data.modifiedFiles) files.edited.add(path);
     for (const path of previous.data.readFiles) files.read.add(path);
+  } else {
+    const { modified, read } = summaryFileLists(previousSummary);
+    for (const path of modified.values) files.edited.add(path);
+    for (const path of read.values) files.read.add(path);
   }
   for (const [path, name] of changes) {
     if (name === 'read' && (files.written.has(path) || files.edited.has(path))) continue;
@@ -281,6 +287,6 @@ export function includeCheckpointFiles(
     files.edited.delete(path);
     if (name === 'read') files.read.add(path);
     if (name === 'write') files.written.add(path);
-    if (name === 'edit' || name === 'delete') files.edited.add(path);
+    if (name === 'edit') files.edited.add(path);
   }
 }

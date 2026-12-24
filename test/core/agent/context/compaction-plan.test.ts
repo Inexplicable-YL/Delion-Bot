@@ -28,6 +28,8 @@ it('normalizes emergency handoff file lists with previous summary files', async 
     result('read-1', 'read'),
     call('write-1', 'write', 'shared.ts'),
     result('write-1', 'write'),
+    call('delete-1', 'delete', 'gone.ts'),
+    result('delete-1', 'delete'),
     { role: 'user', content: 'continue', timestamp: 3 } as AgentMessage,
   ];
   const event: SessionBeforeCompactEvent = {
@@ -40,7 +42,7 @@ it('normalizes emergency handoff file lists with previous summary files', async 
       messagesToSummarize: messages,
       turnPrefixMessages: [],
       previousSummary:
-        'Earlier notes.\n\n<read-files>\nlegacy.ts\n</read-files>\n\n<modified-files>\nm.ts\n</modified-files>',
+        'Earlier notes.\n\n<read-files>\nlegacy.ts\n</read-files>\n\n<modified-files>\ngone.ts\nm.ts\n</modified-files>',
       isSplitTurn: false,
       settings: { enabled: true, reserveTokens: 2048, keepRecentTokens: 1024 },
       firstKeptEntryId: '',

@@ -82,19 +82,15 @@ it('backs off a failed segment and keeps earlier constraints across bounded rebu
   expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
 });
 
-it('accumulates file operations into handoff file lists', () => {
+it('renders recorded files into handoff file lists', () => {
   const result = rebuildHandoff(
     'old summary',
-    {
-      segments: [{ summary: 'old', request: '' }],
-      readFiles: ['legacy.ts', 'shared.ts'],
-      modifiedFiles: ['shared.ts'],
-    },
+    { segments: [{ summary: 'old', request: '' }] },
     [{ summary: 'new', request: '' }],
     'verify current status',
     8000,
     'm',
-    { readFiles: ['src/a.ts', 'shared.ts'], modifiedFiles: ['src/c.ts'] },
+    { readFiles: ['legacy.ts', 'src/a.ts', 'shared.ts'], modifiedFiles: ['shared.ts', 'src/c.ts'] },
   );
   expect(result.readFiles).toEqual(['legacy.ts', 'src/a.ts']);
   expect(result.modifiedFiles).toEqual(['shared.ts', 'src/c.ts']);
@@ -104,7 +100,25 @@ it('accumulates file operations into handoff file lists', () => {
   expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
 });
 
-it('rebuilds file lists from a summary fallback without repeating them', () => {
+it('keeps conversation summaries when recorded files exceed the handoff budget', () => {
+  const modifiedFiles = Array.from({ length: 400 }, (_, i) => 'src/modules/feature-' + i + '.ts');
+  const result = rebuildHandoff(
+    undefined,
+    undefined,
+    [{ summary: 'The parser drops nested comments.', request: '' }],
+    'verify current status',
+    8000,
+    'm',
+    { readFiles: [], modifiedFiles },
+  );
+  expect(result.summary).toContain('The parser drops nested comments.');
+  expect(result.summary).toContain('verify current status');
+  expect(result.summary).toContain('</modified-files>');
+  expect(result.modifiedFiles).toHaveLength(400);
+  expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
+});
+
+it('replaces file lists carried by a summary fallback', () => {
   const result = rebuildHandoff(
     'Handoff notes.\n\n<read-files>\nold.ts\n</read-files>\n\n<modified-files>\nm.ts\n</modified-files>',
     undefined,
@@ -112,7 +126,7 @@ it('rebuilds file lists from a summary fallback without repeating them', () => {
     'verify current status',
     8000,
     'm',
-    { readFiles: ['new.ts'], modifiedFiles: ['m2.ts'] },
+    { readFiles: ['new.ts', 'old.ts'], modifiedFiles: ['m.ts', 'm2.ts'] },
   );
   expect(result.readFiles).toEqual(['new.ts', 'old.ts']);
   expect(result.modifiedFiles).toEqual(['m.ts', 'm2.ts']);

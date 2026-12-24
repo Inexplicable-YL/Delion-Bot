@@ -4,6 +4,7 @@ import { auditCompaction } from '../../../../src/core/agent/context/compaction-a
 import {
   summaryFidelity,
   summaryFidelityCounts,
+  normalizeFileLists,
   summaryFileLists,
   summaryFilesCheck,
 } from '../../../../src/core/agent/context/summary-fidelity';
@@ -111,6 +112,12 @@ describe('summary fidelity', () => {
       tools: 1,
       mentionedTools: 1,
     });
+  });
+
+  it('lists a file once when its path uses both separators', () => {
+    expect(
+      normalizeFileLists(['src/a.ts', 'src/b.ts', './src/b.ts'], ['src\\a.ts', 'src/a.ts']),
+    ).toEqual({ readFiles: ['src/b.ts'], modifiedFiles: ['src\\a.ts'] });
   });
 
   it('checks summary file lists against recorded file lists', () => {

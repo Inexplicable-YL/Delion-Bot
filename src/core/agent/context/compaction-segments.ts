@@ -7,19 +7,10 @@ import { userTurn } from './journal/operations';
 import { fitTokenExcerpt, projectionCost } from './text-cost';
 import { requestEvidence } from './request-evidence';
 import { resolveCompactionBudgets } from './provider-budget';
-import {
-  formatFileLists,
-  normalizeFileLists,
-  stripFileLists,
-  summaryFileLists,
-} from './summary-fidelity';
+import { formatFileLists, normalizeFileLists, stripFileLists } from './summary-fidelity';
 
 const stored = z.object({
   segments: z.array(z.object({ summary: z.string(), request: z.string() })),
-});
-const storedFiles = z.object({
-  readFiles: z.array(z.string()).optional(),
-  modifiedFiles: z.array(z.string()).optional(),
 });
 type Segment = z.infer<typeof stored>['segments'][number];
 type Generated = { text: string; usage: Usage };
@@ -147,9 +138,6 @@ export function rebuildHandoff(
   files?: { readFiles: readonly string[]; modifiedFiles: readonly string[] },
 ) {
   const prior = stored.safeParse(details);
-  const priorFiles = storedFiles.safeParse(details);
-  const summaryFiles =
-    !prior.success && previousSummary ? summaryFileLists(previousSummary) : undefined;
   const fallbackSummary = previousSummary ? stripFileLists(previousSummary) : '';
   const earlier = prior.success
     ? prior.data.segments
@@ -180,19 +168,22 @@ export function rebuildHandoff(
     ),
   ];
   const ledger = fit(requests.join('\n'), Math.floor(budget / 5));
-  const lists = normalizeFileLists(
-    [
-      ...(summaryFiles?.read.values ?? []),
-      ...(priorFiles.data?.readFiles ?? []),
-      ...(files?.readFiles ?? []),
-    ],
-    [
-      ...(summaryFiles?.modified.values ?? []),
-      ...(priorFiles.data?.modifiedFiles ?? []),
-      ...(files?.modifiedFiles ?? []),
-    ],
-  );
-  const fileLists = formatFileLists(lists.readFiles, lists.modifiedFiles);
+  const lists = normalizeFileLists(files?.readFiles ?? [], files?.modifiedFiles ?? []);
+  let listBudget = Math.floor(budget / 3);
+  let omitted = 0;
+  const listed = (paths: readonly string[]) =>
+    paths.filter((path) => {
+      const cost = count(path + '\n');
+      if (cost > listBudget) {
+        omitted++;
+        return false;
+      }
+      listBudget -= cost;
+      return true;
+    });
+  const modifiedFiles = listed(lists.modifiedFiles);
+  const rendered = formatFileLists(listed(lists.readFiles), modifiedFiles);
+  const fileLists = omitted ? omitted + ' more file paths omitted.\n\n' + rendered : rendered;
   let remaining = Math.max(
     0,
     budget - count(status) - count(ledger) - count(fileLists) - segments.length * 6,

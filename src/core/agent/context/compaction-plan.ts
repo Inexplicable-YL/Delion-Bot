@@ -11,7 +11,7 @@ import { resolveCompactionBudgets, resolveContextLimits } from './provider-budge
 import { messageTokens, requestProjection } from './context-usage';
 import type { RequestView } from './request-prefix';
 import { summaryRequests } from './summary-request';
-import { normalizeFileLists, summaryFileLists } from './summary-fidelity';
+import { normalizeFileLists } from './summary-fidelity';
 import { trimSummary } from './trim-summary';
 
 export async function planCompaction(
@@ -57,7 +57,7 @@ export async function planCompaction(
     previous?.type === 'compaction' ? earlierActivity(branchEntries, previous, messages) : [];
   const budgets = resolveCompactionBudgets(window);
   const progress = activityCheckpoint(messages, earlier, budgets.activityBudget);
-  includeCheckpointFiles(fileOps, progress.changes, previousDetails);
+  includeCheckpointFiles(fileOps, progress.changes, previousDetails, previousSummary);
   const local = customInstructions?.trim() === '--trim' || reason === 'overflow';
   const selected = local ? undefined : selection?.();
   const target = selected ? await resolveModel(selected) : undefined;
@@ -68,11 +68,7 @@ export async function planCompaction(
     : summaryRequests(preparation, summaryWindow, customInstructions, target?.model.id ?? model.id);
   const notes = handoffNotes([...earlier, ...messages], budgets.handoffBudget);
   const emergency = () => {
-    const previousFiles = summaryFileLists(previousSummary ?? '');
-    const files = normalizeFileLists(
-      [...fileOps.read, ...previousFiles.read.values],
-      [...fileOps.written, ...fileOps.edited, ...previousFiles.modified.values],
-    );
+    const files = normalizeFileLists([...fileOps.read], [...fileOps.written, ...fileOps.edited]);
     const { summary, trim } = trimSummary({
       messages,
       original,
