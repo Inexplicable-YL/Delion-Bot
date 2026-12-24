@@ -14,7 +14,7 @@ import { costReport } from '../cost-accounting';
 import { forecastContext, forecastNotice } from '../footprint-forecast';
 import { projectionIntegrity } from '../projection-integrity';
 import { toolReductions } from './reductions';
-import { mediaCosts, messageCosts, turnCosts } from './messages';
+import { mediaCosts, mediaSummary, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
 import { hostPorts } from '../../../ports';
 import { toolDiagnostics } from '../../../data/tool-diagnostics';
@@ -192,13 +192,10 @@ export function inspectProjection(
       return reportPage(query, window, summary, messageCosts(messages, estimate, tool));
     case 'turns':
       return reportPage(query, window, summary, turnCosts(messages, estimate));
-    case 'media':
-      return reportPage(
-        query,
-        window,
-        summary,
-        mediaCosts(messages, estimate, tool, model.inputLimits?.images?.resize, model),
-      );
+    case 'media': {
+      const rows = mediaCosts(messages, estimate, tool, model.inputLimits?.images?.resize, model);
+      return reportPage(query, window, { ...summary, media: mediaSummary(rows) }, rows);
+    }
     case 'declarations': {
       const rows = declarations(messages, estimate, resolveSystem, tool);
       return reportPage(
@@ -278,8 +275,12 @@ export function inspectProjection(
         window,
       });
       const cache = reportedCache(branch);
+      const media = mediaSummary(
+        mediaCosts(messages, estimate, undefined, model.inputLimits?.images?.resize, model),
+      );
       return reportPage(query, window, {
         overview: overviewSummary(),
+        media,
         sections: {
           ...sections.summary,
           topSections: sections.rows.slice(0, 5).map(({ name, source, tokens }) => ({

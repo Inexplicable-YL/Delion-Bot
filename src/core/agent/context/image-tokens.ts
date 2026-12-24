@@ -132,21 +132,77 @@ function minimaxMTokens(width: number, height: number) {
   return patches(width) * patches(height);
 }
 
+export type ImagePricingMethod = 'minimax-m' | 'patch' | 'unavailable';
+
+export interface ImagePricing {
+  bytes: number;
+  width?: number;
+  height?: number;
+  pixels?: number;
+  resizedWidth?: number;
+  resizedHeight?: number;
+  tokens?: number;
+  method: ImagePricingMethod;
+  fallback: boolean;
+  capped: boolean;
+}
+
+export function imageBytes(data: string) {
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor(((data.length - padding) * 3) / 4));
+}
+
+export function imagePricing(
+  image: ImageContent,
+  limits?: ImageTokenLimits,
+  model?: ImagePricingModel,
+): ImagePricing {
+  const bytes = imageBytes(image.data);
+  const size = imageDimensions(image.data);
+  const valid = Boolean(size?.width && size?.height);
+  if (isMinimaxM(model)) {
+    if (!valid || !size)
+      return {
+        bytes,
+        tokens: minimaxMTokens(minimaxMLongSide, minimaxMLongSide),
+        method: 'minimax-m',
+        fallback: true,
+        capped: false,
+      };
+    return {
+      bytes,
+      width: size.width,
+      height: size.height,
+      pixels: size.width * size.height,
+      tokens: minimaxMTokens(size.width, size.height),
+      method: 'minimax-m',
+      fallback: false,
+      capped: false,
+    };
+  }
+  if (!valid || !size) return { bytes, method: 'unavailable', fallback: true, capped: false };
+  const resized = resizedDimensions(size.width, size.height, limits);
+  const scale = Math.min(1, maxEdge / Math.max(resized.width, resized.height));
+  const width = Math.max(1, Math.floor(resized.width * scale));
+  const height = Math.max(1, Math.floor(resized.height * scale));
+  return {
+    bytes,
+    width: size.width,
+    height: size.height,
+    pixels: size.width * size.height,
+    resizedWidth: width,
+    resizedHeight: height,
+    tokens: boundedVisualTokens(width, height),
+    method: 'patch',
+    fallback: false,
+    capped: visualTokens(width, height) > maxTokens,
+  };
+}
+
 export function imageTokens(
   image: ImageContent,
   limits?: ImageTokenLimits,
   model?: ImagePricingModel,
 ) {
-  const size = imageDimensions(image.data);
-  if (isMinimaxM(model)) {
-    if (!size || !size.width || !size.height)
-      return minimaxMTokens(minimaxMLongSide, minimaxMLongSide);
-    return minimaxMTokens(size.width, size.height);
-  }
-  if (!size || !size.width || !size.height) return;
-  const resized = resizedDimensions(size.width, size.height, limits);
-  const scale = Math.min(1, maxEdge / Math.max(resized.width, resized.height));
-  const width = Math.max(1, Math.floor(resized.width * scale));
-  const height = Math.max(1, Math.floor(resized.height * scale));
-  return boundedVisualTokens(width, height);
+  return imagePricing(image, limits, model).tokens;
 }

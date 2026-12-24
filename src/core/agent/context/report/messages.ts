@@ -1,7 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import {
-  imageDimensions,
-  imageTokens,
+  imagePricing,
+  type ImagePricingMethod,
   type ImagePricingModel,
   type ImageTokenLimits,
 } from '../image-tokens';
@@ -110,6 +110,29 @@ export function turnCosts(messages: readonly AgentMessage[], estimate: Estimate)
   return rows;
 }
 
+export interface MediaCostRow {
+  position: number;
+  block: number;
+  turn: number;
+  role: string;
+  tool?: string;
+  missing?: boolean;
+  ref?: string;
+  issue?: boolean;
+  mime: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+  pixels?: number;
+  resizedWidth?: number;
+  resizedHeight?: number;
+  method: ImagePricingMethod;
+  pricingFallback?: boolean;
+  capped?: boolean;
+  tokens: number;
+  fallback?: boolean;
+}
+
 export function mediaCosts(
   messages: readonly AgentMessage[],
   estimate: Estimate,
@@ -117,7 +140,7 @@ export function mediaCosts(
   imageLimits?: ImageTokenLimits,
   model?: ImagePricingModel,
 ) {
-  const rows = [];
+  const rows: MediaCostRow[] = [];
   let turn = 0;
   for (const [position, message] of messages.entries()) {
     if (message.role === 'user') turn++;
@@ -127,8 +150,8 @@ export function mediaCosts(
     if (typeof message.content === 'string') continue;
     for (const [index, block] of message.content.entries()) {
       if (block.type !== 'image') continue;
-      const dimensions = imageDimensions(block.data);
-      const tokens = imageTokens(block, imageLimits, model);
+      const pricing = imagePricing(block, imageLimits, model);
+      const tokens = pricing.tokens;
       rows.push({
         position,
         block: index,
@@ -136,7 +159,15 @@ export function mediaCosts(
         role: message.role,
         ...(message.role === 'toolResult' && toolAddress(message)),
         mime: shortLabel(block.mimeType, 64),
-        ...dimensions,
+        bytes: pricing.bytes,
+        ...(pricing.width !== undefined && { width: pricing.width }),
+        ...(pricing.height !== undefined && { height: pricing.height }),
+        ...(pricing.pixels !== undefined && { pixels: pricing.pixels }),
+        ...(pricing.resizedWidth !== undefined && { resizedWidth: pricing.resizedWidth }),
+        ...(pricing.resizedHeight !== undefined && { resizedHeight: pricing.resizedHeight }),
+        method: pricing.method,
+        ...(pricing.fallback && { pricingFallback: true }),
+        ...(pricing.capped && { capped: true }),
         tokens:
           tokens ?? estimate({ role: 'user', timestamp: message.timestamp, content: [block] }),
         ...(tokens === undefined && { fallback: true }),
@@ -144,4 +175,68 @@ export function mediaCosts(
     }
   }
   return rows;
+}
+
+export function mediaSummary(rows: ReturnType<typeof mediaCosts>) {
+  const roles: Record<string, number> = {};
+  const mimeTypes: Record<string, number> = {};
+  let tokens = 0;
+  let bytes = 0;
+  let pixels = 0;
+  let measured = 0;
+  let estimateFallbacks = 0;
+  let pricingFallbacks = 0;
+  let capped = 0;
+  let largest:
+    | {
+        position: number;
+        block: number;
+        mime: string;
+        tokens: number;
+        bytes: number;
+        width?: number;
+        height?: number;
+      }
+    | undefined;
+  for (const row of rows) {
+    tokens += row.tokens;
+    bytes += row.bytes;
+    roles[row.role] = (roles[row.role] ?? 0) + 1;
+    mimeTypes[row.mime] = (mimeTypes[row.mime] ?? 0) + 1;
+    if (row.pixels !== undefined) {
+      pixels += row.pixels;
+      measured++;
+    }
+    if (row.fallback) estimateFallbacks++;
+    if (row.pricingFallback) pricingFallbacks++;
+    if (row.capped) capped++;
+    if (
+      !largest ||
+      row.tokens > largest.tokens ||
+      (row.tokens === largest.tokens && row.position < largest.position)
+    )
+      largest = {
+        position: row.position,
+        block: row.block,
+        mime: row.mime,
+        tokens: row.tokens,
+        bytes: row.bytes,
+        ...(row.width !== undefined && { width: row.width }),
+        ...(row.height !== undefined && { height: row.height }),
+      };
+  }
+  return {
+    images: rows.length,
+    tokens,
+    bytes,
+    ...(pixels > 0 && { pixels }),
+    ...(measured > 0 && { measured }),
+    ...(estimateFallbacks > 0 && { estimateFallbacks }),
+    ...(pricingFallbacks > 0 && { pricingFallbacks }),
+    ...(capped > 0 && { capped }),
+    ...(Object.keys(roles).length > 0 && { roles }),
+    ...(Object.keys(mimeTypes).length > 0 && { mimeTypes }),
+    ...(rows.length > 0 && { averageTokens: Math.round(tokens / rows.length) }),
+    ...(largest && { largest }),
+  };
 }
