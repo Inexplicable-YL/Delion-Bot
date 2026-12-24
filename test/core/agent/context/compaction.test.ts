@@ -131,7 +131,7 @@ it('tracks completed file calls by id including effects before a program failure
     modifiedFiles: ['prior.ts'],
   });
   expect([...files.read]).toEqual(['old.ts']);
-  expect([...files.edited]).toEqual(['prior.ts', 'done.ts']);
+  expect([...files.edited]).toEqual(['prior.ts', 'done.ts', 'obsolete.txt']);
   expect([...files.written]).toEqual(['report.txt']);
 });
 

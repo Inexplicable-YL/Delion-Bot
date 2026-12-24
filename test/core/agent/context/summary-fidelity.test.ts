@@ -86,6 +86,33 @@ describe('summary fidelity', () => {
     expect(weak.issues).toEqual({ count: 1, mentioned: false });
   });
 
+  it('counts deleted files as modified in fidelity', () => {
+    const messages = [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'toolCall', id: 'call-delete', name: 'delete', arguments: { path: 'old.ts' } },
+        ],
+      },
+      {
+        role: 'toolResult',
+        toolCallId: 'call-delete',
+        toolName: 'delete',
+        content: [{ type: 'text', text: 'deleted' }],
+        isError: false,
+      },
+    ] as unknown as AgentMessage[];
+    const fidelity = summaryFidelity(messages, 'Deleted old.ts with delete.');
+    expect(summaryFidelityCounts(fidelity)).toMatchObject({
+      files: 1,
+      mentionedFiles: 1,
+      modifiedFiles: 1,
+      mentionedModifiedFiles: 1,
+      tools: 1,
+      mentionedTools: 1,
+    });
+  });
+
   it('checks summary file lists against recorded file lists', () => {
     const lists = summaryFileLists(
       '<modified-files>\n./src/b.ts\nsrc\\b.ts\nsrc/d.ts\n</modified-files>\n<read-files>\nsrc/a.ts\n</read-files>',

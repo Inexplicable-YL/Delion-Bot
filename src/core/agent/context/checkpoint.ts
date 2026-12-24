@@ -281,6 +281,6 @@ export function includeCheckpointFiles(
     files.edited.delete(path);
     if (name === 'read') files.read.add(path);
     if (name === 'write') files.written.add(path);
-    if (name === 'edit') files.edited.add(path);
+    if (name === 'edit' || name === 'delete') files.edited.add(path);
   }
 }
