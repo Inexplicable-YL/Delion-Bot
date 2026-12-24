@@ -1,6 +1,8 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 
-export type InputUsage = Pick<AssistantMessage['usage'], 'input' | 'cacheRead' | 'cacheWrite'>;
+export type InputUsage = Pick<AssistantMessage['usage'], 'input' | 'cacheRead' | 'cacheWrite'> & {
+  output?: number;
+};
 
 export function observedCache(usage?: InputUsage) {
   if (!usage) return;
