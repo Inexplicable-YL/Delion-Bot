@@ -35,12 +35,28 @@ export interface SummaryStructure {
 const preamble =
   /^(?:here(?:'s| is) (?:a |the )?(?:concise |brief |short |detailed )?summary(?: of [^:\n]*)?|summary)\s*:?\s*$/i;
 const wrappedFence = /^```[\w-]*[ \t]*\n([\s\S]*?)\n```[ \t]*$/;
+const fence = /^[ \t]*```/;
 const heading = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 const bullet = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 const checkbox = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[ xX]\][ \t]+/;
 
 function byteLength(value: string) {
   return Buffer.byteLength(value);
+}
+
+export function fencedLines(lines: readonly string[]) {
+  const fenced = new Set<number>();
+  let open = -1;
+  for (const [index, line] of lines.entries()) {
+    if (!fence.test(line)) continue;
+    if (open < 0) {
+      open = index;
+      continue;
+    }
+    for (let inside = open; inside <= index; inside++) fenced.add(inside);
+    open = -1;
+  }
+  return fenced;
 }
 
 export function repairSummary(text: string): SummaryRepairResult {
@@ -61,17 +77,25 @@ export function repairSummary(text: string): SummaryRepairResult {
     repairs.push('preamble');
   }
   lines = lines.map((line) => line.replace(/[ \t]+$/, ''));
+  const code = fencedLines(lines);
   const trimmed = lines.map((line) => line.trim());
   const contentCounts = new Map<string, number>();
-  for (const line of trimmed)
-    if (line.length >= 32) contentCounts.set(line, (contentCounts.get(line) ?? 0) + 1);
+  for (const [index, line] of trimmed.entries())
+    if (line.length >= 32 && !code.has(index))
+      contentCounts.set(line, (contentCounts.get(line) ?? 0) + 1);
   const dropped = new Set<string>();
   const kept: string[] = [];
   let previous = '';
   let duplicates = false;
   for (const [index, line] of lines.entries()) {
+    if (code.has(index)) {
+      kept.push(line);
+      previous = '';
+      continue;
+    }
     const normalized = trimmed[index]!;
-    if (normalized && normalized === previous) {
+    if (!normalized && !kept.at(-1)?.trim()) continue;
+    if (normalized && line === previous) {
       duplicates = true;
       continue;
     }
@@ -83,15 +107,10 @@ export function repairSummary(text: string): SummaryRepairResult {
       dropped.add(normalized);
     }
     kept.push(line);
-    previous = normalized;
+    previous = line;
   }
   if (duplicates) repairs.push('duplicate-lines');
-  const compact: string[] = [];
-  for (const line of kept) {
-    if (!line.trim() && !compact.at(-1)?.trim()) continue;
-    compact.push(line);
-  }
-  return { text: compact.join('\n').trim(), repairs };
+  return { text: kept.join('\n').trim(), repairs };
 }
 
 export function summaryStructure(text: string): SummaryStructure {
@@ -127,7 +146,7 @@ export function summaryStructure(text: string): SummaryStructure {
     current = undefined;
   };
   for (const line of lines) {
-    if (/^[ \t]*```/.test(line)) {
+    if (fence.test(line)) {
       fences++;
       inFence = !inFence;
     }

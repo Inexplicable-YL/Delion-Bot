@@ -17,7 +17,15 @@ it('rejects empty and content-free summaries', () => {
   expect(checkSummaryQuality('---').usable).toBe(false);
 });
 
+it('accepts quoted separator lines in ordinary summaries', () => {
+  const quoted = 'Two unit tests still fail after the parser change.\n' + '-'.repeat(70) + '\n';
+  expect(checkSummaryQuality(quoted + 'Next: fix comment scanning in templates.').usable).toBe(
+    true,
+  );
+});
+
 it('rejects degenerate loops and duplicated lines', () => {
+  expect(checkSummaryQuality('Goal' + '!'.repeat(400)).issues).toContain('repetitive');
   expect(checkSummaryQuality('a'.repeat(80)).issues).toContain('repetitive');
   const line =
     'The file was reopened and the same test continues to fail with the identical error.';

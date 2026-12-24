@@ -1,3 +1,5 @@
+import { fencedLines } from './summary-structure';
+
 export type SummaryIssue = 'empty' | 'no-content' | 'repetitive' | 'duplicated-lines';
 
 export interface SummaryQuality {
@@ -19,7 +21,8 @@ function hasRepeatedRun(text: string) {
       previous = character;
       run = 1;
     }
-    if (run >= 64 && character.trim()) return true;
+    if (run >= 64 && (hasContent(character) || (character.trim() && run * 2 >= text.length)))
+      return true;
   }
   return false;
 }
@@ -39,11 +42,13 @@ export function checkSummaryQuality(text: string): SummaryQuality {
   if (!normalized) issues.push('empty');
   else {
     if (!hasContent(normalized)) issues.push('no-content');
-    if (hasRepeatedRun(normalized)) issues.push('repetitive');
-    const lines = normalized
-      .split(/\r?\n/)
+    const source = normalized.split(/\r?\n/);
+    const fenced = fencedLines(source);
+    const lines = source
+      .filter((_, index) => !fenced.has(index))
       .map((line) => line.trim())
       .filter(Boolean);
+    if (hasRepeatedRun(lines.join('\n'))) issues.push('repetitive');
     if (hasDuplicatedLines(lines)) issues.push('duplicated-lines');
   }
   return { usable: issues.length === 0, issues, normalized };

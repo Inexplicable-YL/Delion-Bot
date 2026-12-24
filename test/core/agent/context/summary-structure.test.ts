@@ -30,6 +30,23 @@ it('keeps short repeated bullet content only once', () => {
   expect(repaired.text).toBe('- ran tests\n- updated docs');
 });
 
+it('keeps repeated lines inside code blocks usable', () => {
+  const block = [
+    '```ts',
+    'if (a) {',
+    '  if (b) {',
+    '    run();',
+    '  }',
+    '}',
+    ...Array.from({ length: 4 }, () => "expect(result).toEqual({ status: 'ok' });"),
+    '```',
+  ].join('\n');
+  const repaired = repairSummary('## Goal\nFix the parser.\n' + block);
+  expect(repaired.repairs).toEqual([]);
+  expect(repaired.text).toContain(block);
+  expect(checkSummaryQuality(repaired.text).usable).toBe(true);
+});
+
 it('parses headings, code fences, checklists, and structural issues', () => {
   const text = [
     'Intro line.',
