@@ -3,6 +3,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { requirePiSync } from '../session/store';
 import { compactionWindow } from './compaction';
+import { resolveCompactionBudgets } from './provider-budget';
 import type { planCompaction } from './compaction-plan';
 import { messageTokens } from './context-usage';
 import {
@@ -13,6 +14,8 @@ import {
   rebuildHandoff,
 } from './compaction-segments';
 import { summaryRequests } from './summary-request';
+import { checkSummaryQuality } from './summary-quality';
+import { repairSummary } from './summary-structure';
 import { userTurn } from './journal/operations';
 
 type Plan = Extract<Awaited<ReturnType<typeof planCompaction>>, { kind: 'summary' }>;
@@ -47,8 +50,14 @@ export function incrementalCompaction(
     ]);
     const pi = requirePiSync();
     const groups = (messages: AgentMessage[]) =>
-      historySegments(messages, Math.max(512, Math.floor((window - 1024) * 0.75)), (message) =>
-        messageTokens(message, pi.estimateTokens, model.id),
+      historySegments(messages, resolveCompactionBudgets(window).segmentGroupTokens, (message) =>
+        messageTokens(
+          message,
+          pi.estimateTokens,
+          model.id,
+          model.inputLimits?.images?.resize,
+          model,
+        ),
       );
     const generate = async (messages: AgentMessage[], signal: AbortSignal) => {
       signal.throwIfAborted();
@@ -60,7 +69,7 @@ export function incrementalCompaction(
       );
       if (!request?.messagesToSummarize.length)
         throw new Error('Summarization failed: segment exceeds context budget');
-      return pi.generateSummaryWithUsage(
+      const generated = await pi.generateSummaryWithUsage(
         request.messagesToSummarize,
         model,
         undefined,
@@ -74,6 +83,10 @@ export function incrementalCompaction(
         undefined,
         session.settingsManager.getRetrySettings(),
       );
+      const repaired = repairSummary(generated.text);
+      const quality = checkSummaryQuality(repaired.text);
+      if (!quality.usable) throw new Error('Summarization failed: ' + quality.issues.join(', '));
+      return { ...generated, text: quality.normalized };
     };
     return { route, groups, generate };
   }
@@ -95,7 +108,13 @@ export function incrementalCompaction(
       const message = history[index]!;
       recent += Math.min(
         pi.estimateTokens(message),
-        messageTokens(message, pi.estimateTokens, session.model.id),
+        messageTokens(
+          message,
+          pi.estimateTokens,
+          session.model.id,
+          session.model.inputLimits?.images?.resize,
+          session.model,
+        ),
       );
       if (message.role !== 'user') continue;
       const id = userTurn(message);
@@ -132,15 +151,18 @@ export function incrementalCompaction(
       usage.push(result.usage);
     }
     if (!records.length) return;
-    const { summary, segments } = rebuildHandoff(
+    const { summary, segments, readFiles, modifiedFiles } = rebuildHandoff(
       plan.previousSummary,
       plan.previousDetails,
       records,
       plan.evidence,
       plan.window,
       session.model!.id,
+      {
+        readFiles: [...fileOps.read],
+        modifiedFiles: [...fileOps.written, ...fileOps.edited],
+      },
     );
-    const modifiedFiles = [...new Set([...fileOps.written, ...fileOps.edited])];
     return {
       summary,
       firstKeptEntryId,
@@ -149,7 +171,7 @@ export function incrementalCompaction(
       details: {
         segments,
         modifiedFiles,
-        readFiles: [...fileOps.read].filter((path) => !modifiedFiles.includes(path)),
+        readFiles,
       },
     };
   }

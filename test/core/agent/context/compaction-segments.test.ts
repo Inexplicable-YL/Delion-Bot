@@ -8,6 +8,7 @@ import {
   combinedUsage,
 } from '../../../../src/core/agent/context/compaction-segments';
 import { projectionCost } from '../../../../src/core/agent/context/text-cost';
+import { summaryFilesCheck } from '../../../../src/core/agent/context/summary-fidelity';
 
 const user = (content: string): AgentMessage => ({ role: 'user', content, timestamp: 1 });
 const usage: Usage = {
@@ -79,4 +80,59 @@ it('backs off a failed segment and keeps earlier constraints across bounded rebu
   expect(result.summary).toContain('keep local');
   expect(result.summary).toContain('verify current status');
   expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
+});
+
+it('renders recorded files into handoff file lists', () => {
+  const result = rebuildHandoff(
+    'old summary',
+    { segments: [{ summary: 'old', request: '' }] },
+    [{ summary: 'new', request: '' }],
+    'verify current status',
+    8000,
+    'm',
+    { readFiles: ['legacy.ts', 'src/a.ts', 'shared.ts'], modifiedFiles: ['shared.ts', 'src/c.ts'] },
+  );
+  expect(result.readFiles).toEqual(['legacy.ts', 'src/a.ts']);
+  expect(result.modifiedFiles).toEqual(['shared.ts', 'src/c.ts']);
+  expect(result.summary).toContain('<read-files>\nlegacy.ts\nsrc/a.ts\n</read-files>');
+  expect(result.summary).toContain('<modified-files>\nshared.ts\nsrc/c.ts\n</modified-files>');
+  expect(summaryFilesCheck(result.summary, result).discrepancies).toEqual([]);
+  expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
+});
+
+it('keeps conversation summaries when recorded files exceed the handoff budget', () => {
+  const modifiedFiles = Array.from({ length: 400 }, (_, i) => 'src/modules/feature-' + i + '.ts');
+  const result = rebuildHandoff(
+    undefined,
+    undefined,
+    [{ summary: 'The parser drops nested comments.', request: '' }],
+    'verify current status',
+    8000,
+    'm',
+    { readFiles: [], modifiedFiles },
+  );
+  expect(result.summary).toContain('The parser drops nested comments.');
+  expect(result.summary).toContain('verify current status');
+  expect(result.summary).toContain('</modified-files>');
+  expect(result.modifiedFiles).toHaveLength(400);
+  expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
+});
+
+it('replaces file lists carried by a summary fallback', () => {
+  const result = rebuildHandoff(
+    'Handoff notes.\n\n<read-files>\nold.ts\n</read-files>\n\n<modified-files>\nm.ts\n</modified-files>',
+    undefined,
+    [{ summary: 'new', request: '' }],
+    'verify current status',
+    8000,
+    'm',
+    { readFiles: ['new.ts', 'old.ts'], modifiedFiles: ['m.ts', 'm2.ts'] },
+  );
+  expect(result.readFiles).toEqual(['new.ts', 'old.ts']);
+  expect(result.modifiedFiles).toEqual(['m.ts', 'm2.ts']);
+  expect(result.summary).toContain('Handoff notes.');
+  expect(result.summary).toContain('<read-files>\nnew.ts\nold.ts\n</read-files>');
+  expect(result.summary).toContain('<modified-files>\nm.ts\nm2.ts\n</modified-files>');
+  expect(result.summary.match(/<read-files>/g)).toHaveLength(1);
+  expect(result.summary.match(/<modified-files>/g)).toHaveLength(1);
 });

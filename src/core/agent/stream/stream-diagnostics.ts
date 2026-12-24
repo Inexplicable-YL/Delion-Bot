@@ -4,6 +4,7 @@ import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi
 import { isSteeringBoundary } from './stream-steering';
 import type { requestMedia } from './request-media';
 import type { Failure } from './stream-failure';
+import { summarizeResponse } from '../context/request-response';
 import { hostPorts } from '../../ports';
 
 const attempts = channel('nisyro.agent.model.attempt');
@@ -59,6 +60,7 @@ export class StreamDiagnostics {
           message.stopReason === 'toolUse' ||
           message.stopReason === 'length'),
       usage,
+      summarizeResponse(message),
     );
     const metrics = {
       startedAt: this.startedAt,
@@ -73,6 +75,9 @@ export class StreamDiagnostics {
       omittedImageCount: this.media?.omitted ?? 0,
       resizedImageCount: this.media?.resized ?? 0,
       invalidImageCount: this.media?.invalid ?? 0,
+      deferredImageCount: this.media?.deferred ?? 0,
+      failedImageResizeCount: this.media?.failed ?? 0,
+      overBudgetImageCount: this.media?.overBudget ?? 0,
       eventCount: this.events,
       outputCharacters: this.outputCharacters,
       durationMs: elapsed(now),

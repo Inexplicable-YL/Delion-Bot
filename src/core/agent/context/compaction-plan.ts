@@ -6,10 +6,12 @@ import { compactedRequest, requestEvidence } from './request-evidence';
 import type { SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
 import { activityCheckpoint, includeCheckpointFiles } from './checkpoint';
-import { hasCompactionProgress, compactionWindow } from './compaction';
+import { hasCompactionProgress } from './compaction';
+import { resolveCompactionBudgets, resolveContextLimits } from './provider-budget';
 import { messageTokens, requestProjection } from './context-usage';
 import type { RequestView } from './request-prefix';
 import { summaryRequests } from './summary-request';
+import { normalizeFileLists } from './summary-fidelity';
 import { trimSummary } from './trim-summary';
 
 export async function planCompaction(
@@ -24,7 +26,7 @@ export async function planCompaction(
   if (
     reason === 'threshold' &&
     !hasCompactionProgress(branchEntries, window, (message) =>
-      messageTokens(message, estimate, model.id),
+      messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize, model),
     )
   )
     return { kind: 'cancel' as const };
@@ -43,7 +45,7 @@ export async function planCompaction(
         return { kind: 'cancel' as const };
     }
     fitRetainedTurns(preparation, projection, (message) =>
-      messageTokens(message, estimate, model.id),
+      messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize, model),
     );
   }
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;
@@ -53,22 +55,20 @@ export async function planCompaction(
   const previousDetails = previous?.type === 'compaction' ? previous.details : undefined;
   const earlier =
     previous?.type === 'compaction' ? earlierActivity(branchEntries, previous, messages) : [];
-  const progress = activityCheckpoint(
-    messages,
-    earlier,
-    Math.min(3000, Math.max(128, Math.floor(window / 8))),
-  );
-  includeCheckpointFiles(fileOps, progress.changes, previousDetails);
+  const budgets = resolveCompactionBudgets(window);
+  const progress = activityCheckpoint(messages, earlier, budgets.activityBudget);
+  includeCheckpointFiles(fileOps, progress.changes, previousDetails, previousSummary);
   const local = customInstructions?.trim() === '--trim' || reason === 'overflow';
   const selected = local ? undefined : selection?.();
   const target = selected ? await resolveModel(selected) : undefined;
   signal.throwIfAborted();
-  const summaryWindow = compactionWindow(target?.model ?? model);
+  const summaryWindow = resolveContextLimits(target?.model ?? model).providerInputLimit;
   const requests = local
     ? undefined
     : summaryRequests(preparation, summaryWindow, customInstructions, target?.model.id ?? model.id);
-  const notes = handoffNotes([...earlier, ...messages], Math.min(2048, Math.floor(window / 16)));
+  const notes = handoffNotes([...earlier, ...messages], budgets.handoffBudget);
   const emergency = () => {
+    const files = normalizeFileLists([...fileOps.read], [...fileOps.written, ...fileOps.edited]);
     const { summary, trim } = trimSummary({
       messages,
       original,
@@ -79,6 +79,7 @@ export async function planCompaction(
       rebuiltActivity: previous?.type === 'compaction',
       overflow: reason === 'overflow',
       window,
+      files,
     });
     return {
       kind: 'trim' as const,
@@ -88,8 +89,7 @@ export async function planCompaction(
         firstKeptEntryId,
         details: {
           trim,
-          modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
-          readFiles: [...fileOps.read],
+          ...files,
         },
       },
     };

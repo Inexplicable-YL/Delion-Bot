@@ -4,8 +4,18 @@ import { requestProjection } from '../context-usage';
 import { contextFootprint, footprintNotice } from '../footprint';
 import { shortLabel } from '../text-navigation';
 import { reportedCache } from './cache';
+import { budgetReport } from './budget';
+import { reminderReport } from './reminders';
+import { sectionReport } from './sections';
+import { runtimeReport } from './runtime';
+import { calibrationReport } from './usage';
+import { requestReport } from '../inspection/request-structure';
+import { compactionReport } from './compaction';
+import { costReport } from '../cost-accounting';
+import { forecastContext, forecastNotice } from '../footprint-forecast';
+import { projectionIntegrity } from '../projection-integrity';
 import { toolReductions } from './reductions';
-import { mediaCosts, messageCosts, turnCosts } from './messages';
+import { mediaCosts, mediaSummary, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
 import { hostPorts } from '../../../ports';
 import { toolDiagnostics } from '../../../data/tool-diagnostics';
@@ -13,6 +23,27 @@ import { toolDiagnostics } from '../../../data/tool-diagnostics';
 type ProjectionArguments = Parameters<typeof requestProjection>;
 type Estimate = ProjectionArguments[2];
 type ResolveSystem = ProjectionArguments[3];
+
+function modelCostRates(model: ProjectionArguments[1]) {
+  if (!('cost' in model)) return undefined;
+  const raw = (model as { cost?: unknown }).cost;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const record = raw as Record<string, unknown>;
+  const rate = (key: string) => {
+    const value = record[key];
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+  };
+  return {
+    id: model.id,
+    provider: model.provider,
+    cost: {
+      input: rate('input'),
+      output: rate('output'),
+      cacheRead: rate('cacheRead'),
+      cacheWrite: rate('cacheWrite'),
+    },
+  };
+}
 
 function declarations(
   messages: readonly AgentMessage[],
@@ -107,6 +138,45 @@ export function inspectProjection(
     projectedEstimate: fitted.tokens,
     textEstimator: projection.encoding ?? 'density',
   };
+  const overviewSummary = () => {
+    const measured = projection.measure(fitted, branch);
+    const calibrated = view?.usageCalibration
+      ? view.usageCalibration.adjustMeasured(model, measured)
+      : measured;
+    const report = contextFootprint(messages, estimate, resolveSystem);
+    const limit = Math.min(inputLimit, view?.autoCompactAt ?? inputLimit);
+    const forecast = forecastContext(history, {
+      window,
+      inputLimit,
+      autoCompactAt: view?.autoCompactAt,
+      currentTokens: calibrated.tokens,
+    }).summary;
+    return {
+      window,
+      inputLimit,
+      responseReserve: window - inputLimit,
+      ...(view?.autoCompactAt !== undefined && { autoCompactAt: view.autoCompactAt }),
+      ...summary,
+      reported: measured.reported,
+      ...(calibrated.tokens !== measured.tokens && { calibratedUsed: calibrated.tokens }),
+      estimatedSuffix: calibrated.trailing,
+      used: calibrated.tokens,
+      remaining: Math.max(0, limit - calibrated.tokens),
+      ...(calibrated.tokens > limit && { excess: calibrated.tokens - limit }),
+      turns: report.turns,
+      rounds: report.rounds,
+      images: report.images,
+      issues: report.issues,
+      categories: report.categories,
+      sections: report.sections,
+      ...(forecast.samples > 0 && { forecast }),
+      integrity: projectionIntegrity(messages, {
+        model,
+        maxImagesPerMessage: model.inputLimits?.images?.maxPerMessage,
+      }).summary,
+      advice: [footprintNotice(report), forecastNotice(forecast)].filter(Boolean).join(' '),
+    };
+  };
   switch (query.context) {
     case 'stages': {
       const { rows, observe } = stages!;
@@ -118,6 +188,33 @@ export function inspectProjection(
         rows,
       );
     }
+    case 'integrity': {
+      const integrity = projectionIntegrity(messages, {
+        model,
+        maxImagesPerMessage: model.inputLimits?.images?.maxPerMessage,
+      });
+      const rows = integrity.violations.map((violation) => ({
+        code: violation.code,
+        ...(violation.index !== undefined && { index: violation.index }),
+        ...(violation.toolCallId && { toolCallId: shortLabel(violation.toolCallId, 128) }),
+        ...(violation.count !== undefined && { count: violation.count }),
+      }));
+      return reportPage(query, window, { ...summary, ...integrity.summary }, rows);
+    }
+    case 'forecast': {
+      const forecast = forecastContext(history, {
+        window,
+        inputLimit,
+        autoCompactAt: view?.autoCompactAt,
+        currentTokens: fitted.tokens,
+      });
+      return reportPage(
+        query,
+        window,
+        { ...summary, forecast: forecast.summary },
+        forecast.steps.slice().reverse(),
+      );
+    }
     case 'reductions': {
       const report = toolReductions(original, messages, estimate, tool);
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
@@ -126,8 +223,10 @@ export function inspectProjection(
       return reportPage(query, window, summary, messageCosts(messages, estimate, tool));
     case 'turns':
       return reportPage(query, window, summary, turnCosts(messages, estimate));
-    case 'media':
-      return reportPage(query, window, summary, mediaCosts(messages, estimate, tool));
+    case 'media': {
+      const rows = mediaCosts(messages, estimate, tool, model.inputLimits?.images?.resize, model);
+      return reportPage(query, window, { ...summary, media: mediaSummary(rows) }, rows);
+    }
     case 'declarations': {
       const rows = declarations(messages, estimate, resolveSystem, tool);
       return reportPage(
@@ -137,33 +236,116 @@ export function inspectProjection(
         rows,
       );
     }
+    case 'sections': {
+      const report = sectionReport(messages, estimate, resolveSystem);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'runtime': {
+      const report = runtimeReport(messages, estimate);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'reminders': {
+      const report = reminderReport(history, estimate);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'budget': {
+      const report = budgetReport(history, {
+        window,
+        inputLimit,
+        autoCompactAt: view?.autoCompactAt,
+        currentTokens: fitted.tokens,
+      });
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'cost': {
+      const rates = modelCostRates(model);
+      const report = costReport(branch, {
+        ...(rates && { model: rates }),
+        window,
+      });
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'calibration': {
+      const report = calibrationReport(view?.usageCalibration, view?.calibration);
+      return reportPage(query, window, { ...summary, ...report.summary }, [
+        ...report.rows,
+        ...report.toolRows,
+      ]);
+    }
+    case 'requests': {
+      const report = requestReport(view?.requestTrace);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'compaction': {
+      const report = compactionReport({
+        branch,
+        diagnostics: view?.compactionDiagnostics,
+        modelId: model.id,
+        window,
+        estimate,
+      });
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
     case 'tools': {
       const rows = contextFootprint(messages, estimate, resolveSystem)
         .tools.filter((row) => !tool || row.name === tool)
         .map((row) => ({ ...row, name: shortLabel(row.name, 128) }));
       return reportPage(query, window, summary, rows);
     }
-    case 'overview': {
-      const usage = projection.measure(fitted, branch);
-      const report = contextFootprint(messages, estimate, resolveSystem);
-      const limit = Math.min(inputLimit, view?.autoCompactAt ?? inputLimit);
-      return reportPage(query, window, {
+    case 'overview':
+      return reportPage(query, window, overviewSummary());
+    case 'snapshot': {
+      const sections = sectionReport(messages, estimate, resolveSystem);
+      const runtime = runtimeReport(messages, estimate);
+      const reminders = reminderReport(history, estimate);
+      const budget = budgetReport(history, {
         window,
         inputLimit,
-        responseReserve: window - inputLimit,
-        ...(view?.autoCompactAt !== undefined && { autoCompactAt: view.autoCompactAt }),
-        ...summary,
-        reported: usage.reported,
-        estimatedSuffix: usage.trailing,
-        used: usage.tokens,
-        remaining: Math.max(0, limit - usage.tokens),
-        ...(usage.tokens > limit && { excess: usage.tokens - limit }),
-        turns: report.turns,
-        rounds: report.rounds,
-        images: report.images,
-        issues: report.issues,
-        categories: report.categories,
-        advice: footprintNotice(report),
+        autoCompactAt: view?.autoCompactAt,
+        currentTokens: fitted.tokens,
+      });
+      const rates = modelCostRates(model);
+      const cost = costReport(branch, { ...(rates && { model: rates }), window });
+      const calibration = calibrationReport(view?.usageCalibration, view?.calibration);
+      const requests = requestReport(view?.requestTrace);
+      const compaction = compactionReport({
+        branch,
+        diagnostics: view?.compactionDiagnostics,
+        modelId: model.id,
+        window,
+        estimate,
+      });
+      const cache = reportedCache(branch);
+      const integrity = projectionIntegrity(messages, {
+        model,
+        maxImagesPerMessage: model.inputLimits?.images?.maxPerMessage,
+      });
+      const media = mediaSummary(
+        mediaCosts(messages, estimate, undefined, model.inputLimits?.images?.resize, model),
+      );
+      return reportPage(query, window, {
+        overview: overviewSummary(),
+        media,
+        sections: {
+          ...sections.summary,
+          topSections: sections.rows.slice(0, 5).map(({ name, source, tokens }) => ({
+            name,
+            source,
+            tokens,
+          })),
+        },
+        runtime: runtime.summary,
+        reminders: reminders.summary,
+        budget: budget.summary,
+        cost: {
+          ...cost.summary,
+          models: cost.summary.models.slice(0, 4),
+        },
+        calibration: calibration.summary,
+        requests: requests.summary,
+        compaction: compaction.summary,
+        cache: cache.summary,
+        integrity: integrity.summary,
       });
     }
   }

@@ -6,6 +6,8 @@ import { checkpointExcerpt } from './checkpoint-window';
 import { userTurn } from './journal/operations';
 import { fitTokenExcerpt, projectionCost } from './text-cost';
 import { requestEvidence } from './request-evidence';
+import { resolveCompactionBudgets } from './provider-budget';
+import { formatFileLists, normalizeFileLists, stripFileLists } from './summary-fidelity';
 
 const stored = z.object({
   segments: z.array(z.object({ summary: z.string(), request: z.string() })),
@@ -133,12 +135,14 @@ export function rebuildHandoff(
   evidence: string,
   window: number,
   modelId: string,
+  files?: { readFiles: readonly string[]; modifiedFiles: readonly string[] },
 ) {
   const prior = stored.safeParse(details);
+  const fallbackSummary = previousSummary ? stripFileLists(previousSummary) : '';
   const earlier = prior.success
     ? prior.data.segments
-    : previousSummary
-      ? [{ summary: previousSummary, request: '' }]
+    : fallbackSummary
+      ? [{ summary: fallbackSummary, request: '' }]
       : [];
   const segments = [...earlier, ...added];
   const count = (value: string) => projectionCost(value, modelId);
@@ -146,7 +150,7 @@ export function rebuildHandoff(
     count(value) <= budget
       ? value
       : fitTokenExcerpt(budget, (bytes) => checkpointExcerpt(value, bytes), count);
-  const budget = Math.min(12000, Math.floor(window / 4));
+  const budget = resolveCompactionBudgets(window).segmentRebuildBudget;
   if (segments.length > 8) {
     const old = segments.splice(0, segments.length - 7);
     segments.unshift({
@@ -164,7 +168,26 @@ export function rebuildHandoff(
     ),
   ];
   const ledger = fit(requests.join('\n'), Math.floor(budget / 5));
-  let remaining = Math.max(0, budget - count(status) - count(ledger) - segments.length * 6);
+  const lists = normalizeFileLists(files?.readFiles ?? [], files?.modifiedFiles ?? []);
+  let listBudget = Math.floor(budget / 3);
+  let omitted = 0;
+  const listed = (paths: readonly string[]) =>
+    paths.filter((path) => {
+      const cost = count(path + '\n');
+      if (cost > listBudget) {
+        omitted++;
+        return false;
+      }
+      listBudget -= cost;
+      return true;
+    });
+  const modifiedFiles = listed(lists.modifiedFiles);
+  const rendered = formatFileLists(listed(lists.readFiles), modifiedFiles);
+  const fileLists = omitted ? omitted + ' more file paths omitted.\n\n' + rendered : rendered;
+  let remaining = Math.max(
+    0,
+    budget - count(status) - count(ledger) - count(fileLists) - segments.length * 6,
+  );
   const summaries: string[] = [];
   for (const [index, part] of segments.entries()) {
     const share = Math.floor(remaining / (segments.length - index));
@@ -174,7 +197,8 @@ export function rebuildHandoff(
   }
   return {
     segments,
-    summary: fit([...summaries, ledger, status].filter(Boolean).join('\n\n'), budget),
+    ...lists,
+    summary: fit([...summaries, ledger, status, fileLists].filter(Boolean).join('\n\n'), budget),
   };
 }
 

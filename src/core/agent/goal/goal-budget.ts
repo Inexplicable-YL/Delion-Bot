@@ -24,6 +24,35 @@ export const budgetSchema = z.object({
 export const storedGoalSchema = sessionGoalSchema.extend({ budget: budgetSchema.optional() });
 export type Goal = z.infer<typeof storedGoalSchema>;
 
+const goalBudgetGuidance = {
+  watch: 'Keep tool output and evidence concise.',
+  tight: 'Finish the current step and leave room for verification and the final reply.',
+  critical: 'Verify and finish now; automatic continuation stops when the budget runs out.',
+} as const;
+
+export function goalBudgetNotice(goal: Goal | undefined) {
+  if (!goal || goal.status !== 'active') return;
+  const budget = goal.budget;
+  if (!budget) return;
+  const { limits, tokens, requests, activeMs } = budget;
+  const limitMs = (limits.seconds ?? Infinity) * 1000;
+  const worst = Math.max(
+    tokens / (limits.tokens ?? Infinity),
+    requests / (limits.requests ?? Infinity),
+    activeMs / limitMs,
+  );
+  const critical = worst >= 0.9 || (limitMs - activeMs <= 120_000 && worst >= 0.5);
+  const pressure = critical
+    ? 'critical'
+    : worst >= 0.75
+      ? 'tight'
+      : worst >= 0.5
+        ? 'watch'
+        : undefined;
+  if (!pressure) return;
+  return `Goal budget (${pressure}): ${goalBudgetGuidance[pressure]} get_goal reports exact usage.`;
+}
+
 export function goalOptions(input: string) {
   const limits: z.infer<typeof quantities> = {};
   let objective = input;
@@ -126,7 +155,15 @@ export function recordGoalRequest(entry: Live, context: TranscriptContext) {
     else if (reply.content.length || reply.stopReason === 'stop') {
       const estimate = requirePiSync().estimateTokens;
       budget.tokens += [...context.messages, reply].reduce(
-        (sum, message) => sum + messageTokens(message, estimate, reply.model),
+        (sum, message) =>
+          sum +
+          messageTokens(
+            message,
+            estimate,
+            reply.model,
+            entry.session.model?.inputLimits?.images?.resize,
+            { id: reply.model },
+          ),
         0,
       );
       budget.estimated = true;

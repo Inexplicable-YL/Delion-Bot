@@ -45,6 +45,18 @@ it('locates changes in provider payloads against the previous accepted call and 
   });
 });
 
+it('locates Gemini tool and system changes inside the request config', () => {
+  const history = new RequestPrefixHistory();
+  const capture = (config: object) => {
+    const call = history.attempt(route);
+    call.capture({ contents: [{ parts: [{ text: 'start' }] }], config });
+    return call.finish(true);
+  };
+  capture({ systemInstruction: 'first', tools: [] });
+  expect(capture({ systemInstruction: 'first', tools: [{ name: 'read' }] }).area).toBe('tools');
+  expect(capture({ systemInstruction: 'second', tools: [{ name: 'read' }] }).area).toBe('system');
+});
+
 it('starts a new comparison after an uncaptured success or route change', () => {
   const history = new RequestPrefixHistory();
   const first = history.attempt(route);

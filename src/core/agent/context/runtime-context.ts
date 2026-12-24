@@ -1,26 +1,28 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { textTokens } from './text-cost';
 import { segmentStart } from './request-prefix';
+import { escapeQuotedTags, systemReminderService } from './system-reminder';
+import { budgetNotice, pressureLevel, type ContextPressure } from './system-reminder/budget';
 
 const RUNTIME_CONTEXT = 'nisyro-context';
 
 export type RuntimeContextSections = Record<string, string | null>;
 
-interface RuntimeContextDetails {
+export interface RuntimeContextDetails {
   sections: RuntimeContextSections;
   full: boolean;
   goalRound?: string;
   budget?: {
     window: number;
     inputLimit: number;
-    pressure: Pressure;
+    pressure: ContextPressure;
     advice?: string;
     autoCompactAt?: number;
     remaining?: number;
   };
 }
 
-function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
+export function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
   if (message.role !== 'custom' || message.customType !== RUNTIME_CONTEXT) return undefined;
   const details = message.details as Partial<RuntimeContextDetails> | undefined;
   return details &&
@@ -40,48 +42,8 @@ function changedContextSections(previous: RuntimeContextSections, current: Runti
 }
 
 function renderContextSections(sections: Record<string, string | null>) {
-  const text = Object.entries(sections).flatMap(([name, value]) =>
-    value === null
-      ? [`Removed system prompt section "${name}".`]
-      : value
-        ? [`Updated system prompt section "${name}":\n\n${value}`]
-        : [],
-  );
-  return `<nisyro-context>\n${text.join('\n\n')}\n</nisyro-context>`;
-}
-
-type Pressure = 'normal' | 'watch' | 'tight' | 'critical';
-
-function pressureLevel(used: number, limit: number, previous?: Pressure): Pressure {
-  const ratio = used / limit;
-  if (ratio >= 0.95 || (previous === 'critical' && ratio >= 0.9)) return 'critical';
-  if (ratio >= 0.85 || ((previous === 'critical' || previous === 'tight') && ratio >= 0.8))
-    return 'tight';
-  if (ratio >= 0.7 || (previous && previous !== 'normal' && ratio >= 0.65)) return 'watch';
-  return 'normal';
-}
-
-const guidance: Record<Pressure, string> = {
-  normal: 'Keep tool reads and output proportionate to the context window.',
-  watch: 'Prefer targeted searches and short excerpts. Avoid repeating large tool outputs.',
-  tight:
-    'Limit new reads to the evidence needed for the current step. Preserve key decisions, file paths and remaining checks for continuation.',
-  critical:
-    'Compaction may be imminent. Record unfinished work and verification status concisely. Avoid bulk output and do not repeat completed actions.',
-};
-
-function budgetNotice({
-  window,
-  pressure,
-  advice,
-  autoCompactAt,
-  remaining,
-}: NonNullable<RuntimeContextDetails['budget']>) {
-  const boundary =
-    autoCompactAt === undefined
-      ? 'the response reserve'
-      : 'automatic compaction at ' + autoCompactAt + ' tokens';
-  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}${advice ? ' ' + advice : ''}`;
+  const reminder = systemReminderService.build({ sections });
+  return `<nisyro-context>\n${escapeQuotedTags(reminder, ['nisyro-context'])}\n</nisyro-context>`;
 }
 
 export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {

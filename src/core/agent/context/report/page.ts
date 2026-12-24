@@ -2,13 +2,24 @@ import { encodedSize } from '../text-navigation';
 
 export const contextViews = [
   'overview',
+  'snapshot',
   'stages',
+  'forecast',
+  'integrity',
   'reductions',
   'cache',
   'attempts',
   'audit',
   'tools',
   'declarations',
+  'sections',
+  'runtime',
+  'reminders',
+  'budget',
+  'cost',
+  'calibration',
+  'requests',
+  'compaction',
   'messages',
   'turns',
   'media',
@@ -24,6 +35,8 @@ export interface ContextQuery {
 const guidance: Record<ContextView, string> = {
   overview:
     'Estimates before this result. Reported usage includes the response through the last compatible measurement. Shares use local estimates.',
+  snapshot:
+    'Combined context health summary for this request: estimated usage, forecast, integrity, sections, reminders, budget, cache, cost, calibration, requests, and compaction. Contents are omitted.',
   cache:
     'Successful requests with reported usage, newest first. Read counts are provider observations. Deltas restart across model changes, missing measurements or checkpoints.',
   attempts:
@@ -34,10 +47,29 @@ const guidance: Record<ContextView, string> = {
     'Estimated calls and outputs before and after projection. Excludes replacement notes, reasoning and declarations. Use stages for the full prompt.',
   stages:
     'Sequential local estimates. Positive savings reduce the next prompt. Stored history is unchanged.',
+  forecast:
+    'Reported prompt, output, cache read and context growth per completed request, newest first. Growth compares context within the current compaction segment. Risk reflects remaining requests and turns before the compaction threshold.',
+  integrity:
+    'Structural checks of the current projection. Rows report unpaired or duplicate tool calls, mismatched tool names, signed blocks from another model and messages over image limits.',
   tools:
     'Projected tool outputs, largest first. Use ref to inspect saved text. Issues include incomplete results.',
   declarations:
     'Approximate cost of current tool definitions, largest first. Separate from calls and results.',
+  sections:
+    'Current system prompt and runtime context sections, largest first. Costs are local estimates and contents are omitted.',
+  runtime:
+    'Runtime context updates in history, newest first. Rows list changed section names, bytes, tokens and pressure without exposing section contents.',
+  reminders:
+    'Hidden context, reminder and update messages from session history, newest first. Use messages for projected costs.',
+  budget:
+    'Runtime pressure updates, reported request prompt sizes and growth forecast, newest first. Prompt totals include cached input.',
+  cost: 'Reported request token costs across the session branch, including summaries, newest first. Rows use provider-billed cost when available, otherwise catalog rates for the current model. Cache savings compare cache reads with uncached input pricing.',
+  calibration:
+    'Local estimate bias against reported provider prompt usage and cached tool definition counts, per provider and model. Adjustments apply only after enough samples.',
+  requests:
+    'Recent provider requests in this live session, newest first. Compares structural prefixes, tool names, system block changes, message metadata and response summaries without message text.',
+  compaction:
+    'Stored compaction checkpoints and live compaction attempts, newest first. Audits summary quality, token totals, retained entries, file lists and segments without including summary text.',
   messages:
     'Largest estimated messages. Positions are zero-based in the current projection. Use ref to retrieve saved text.',
   turns:

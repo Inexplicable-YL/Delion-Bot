@@ -6,11 +6,18 @@ import { interruptedDraft, steeringBoundaryId, type SteeringContext } from './st
 import { observeStream } from './stream-diagnostics';
 import { streamFailure, type StreamTimeout } from './stream-failure';
 import type { Agent } from '@earendil-works/pi-agent-core';
-import type { AssistantMessage, ProviderResponse, TranscriptContext } from '@earendil-works/pi-ai';
+import type {
+  Api,
+  AssistantMessage,
+  Model,
+  ProviderResponse,
+  TranscriptContext,
+} from '@earendil-works/pi-ai';
 import type { resizeImage } from '@earendil-works/pi-coding-agent';
 import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { StreamWatchdog } from './stream-watchdog';
 import { mediaRetry, requestMedia } from './request-media';
+import type { RequestTrace } from '../context/request-trace';
 
 function repeatingReply(tail: string) {
   if (tail.length < 512) return false;
@@ -43,6 +50,7 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 
 export type RequestMeter = (
   context: TranscriptContext,
+  model?: Model<Api>,
 ) => ((reply: AssistantMessage) => void) | undefined;
 
 export function guardStream(
@@ -52,10 +60,11 @@ export function guardStream(
   isCompacting?: () => boolean,
   auditSessionId?: string,
   meter?: RequestMeter,
+  trace?: RequestTrace,
 ): Agent['streamFunction'] {
   const signatures = new SignedHistory();
   const images = new RequestImageCache();
-  const history = new RequestPrefixHistory();
+  const history = new RequestPrefixHistory(trace);
   return async (model, context, options) => {
     const summary = isCompacting?.() ?? false;
     const checkSummary = (message: AssistantMessage) => {
@@ -196,7 +205,7 @@ export function guardStream(
           return true;
         };
         try {
-          account = meter?.(context);
+          account = meter?.(context, model);
           const source = await waitFor(
             Promise.resolve(
               stream(

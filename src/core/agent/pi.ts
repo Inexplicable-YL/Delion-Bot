@@ -3,6 +3,12 @@ import type { SessionHooks } from './hooks/runner';
 import { hookModelHistory } from './hooks/result-projection';
 import { HookToolLifecycle } from './hooks/tool-lifecycle';
 import { ToolCalibration } from './context/tool-calibration';
+import { UsageCalibration } from './context/usage-calibration';
+import { RequestTrace } from './context/request-trace';
+import { CompactionDiagnostics } from './context/compaction-diagnostics';
+import { auditCompaction, publishCompactionAudit } from './context/compaction-audit';
+import { forecastContext, forecastNotice } from './context/footprint-forecast';
+import { projectionIntegrity, publishIntegrity } from './context/projection-integrity';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
@@ -48,8 +54,10 @@ import {
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
 import { inspectProjection } from './context/report/projection';
-import { requestProjection } from './context/context-usage';
+import { requestEstimate, requestProjection, requestTokens } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
+import { backgroundTaskReminderUpdate } from './context/system-reminder';
+import type { SystemReminderInput } from './context/system-reminder';
 import {
   permissionSnapshot,
   projectSnapshot,
@@ -97,6 +105,8 @@ export interface OpenSessionInput {
   goalPrompt?: (
     messages: readonly AgentMessage[],
   ) => { prompt: string; round?: string } | undefined;
+  goalBudget?: () => string | undefined;
+  systemReminders?: () => Pick<SystemReminderInput, 'backgroundTasks'>;
   cwd: string;
   file?: string;
   inMemory?: SessionManager;
@@ -194,6 +204,7 @@ const COLLABORATION_STATE = 'nisyro-collaboration-state';
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
+  const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
@@ -209,6 +220,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const view: RequestView = input.requestView ?? {};
   const calibration = new ToolCalibration();
   view.calibration = calibration;
+  const usageCalibration = new UsageCalibration();
+  view.usageCalibration = usageCalibration;
+  const requestTrace = new RequestTrace();
+  view.requestTrace = requestTrace;
+  const compactionDiagnostics = new CompactionDiagnostics();
+  view.compactionDiagnostics = compactionDiagnostics;
   view.canReadSession =
     visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
   const toolHooks = input.hooks ? new HookToolLifecycle(input.hooks) : undefined;
@@ -418,29 +435,105 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           );
           if (verdict?.block) return { cancel: true };
           pendingCheckpoint = '';
-          const plan = await planCompaction(
-            event.reason === 'threshold' && input.preferLocalCompaction?.()
-              ? { ...event, customInstructions: '--trim' }
-              : event,
-            session.model ?? model,
-            pi.estimateTokens,
-            input.compactionSelection,
-            view,
+          const activeModel = session.model ?? model;
+          const attemptId = compactionDiagnostics.begin({
+            reason: event.reason,
+            model: activeModel.id,
+            beforeTokens: event.preparation.tokensBefore,
+            beforeMessages:
+              event.preparation.messagesToSummarize.length +
+              event.preparation.turnPrefixMessages.length,
+          });
+          const entryIds = new Set(
+            event.branchEntries.map(({ id }) => id).filter((id): id is string => Boolean(id)),
           );
+          const audit = (
+            result: {
+              summary: string;
+              details?: unknown;
+              tokensBefore: number;
+              firstKeptEntryId: string;
+            },
+            modelId: string,
+            sourceMessages?: readonly AgentMessage[],
+          ) => {
+            const auditResult = auditCompaction({
+              summary: result.summary,
+              details: result.details,
+              beforeTokens: result.tokensBefore,
+              firstKeptEntryId: result.firstKeptEntryId,
+              entryIds,
+              modelId,
+              window: activeModel.contextWindow,
+              reason: event.reason,
+              ...(sourceMessages?.length && { sourceMessages }),
+            });
+            publishCompactionAudit(auditResult, { reason: event.reason });
+            return auditResult;
+          };
+          let plan;
+          try {
+            plan = await planCompaction(
+              event.reason === 'threshold' && input.preferLocalCompaction?.()
+                ? { ...event, customInstructions: '--trim' }
+                : event,
+              activeModel,
+              pi.estimateTokens,
+              input.compactionSelection,
+              view,
+            );
+          } catch (error) {
+            compactionDiagnostics.fail(attemptId, error);
+            throw error;
+          }
           if (plan.kind === 'cancel') {
+            compactionDiagnostics.finish(attemptId, { outcome: 'cancelled' });
             hooks?.compactionFinished();
             return { cancel: true };
           }
-          if (plan.kind === 'trim') return { compaction: plan.compaction };
+          if (plan.kind === 'trim') {
+            const auditResult = audit(plan.compaction, activeModel.id);
+            compactionDiagnostics.finish(attemptId, {
+              outcome: 'trim',
+              audit: auditResult.summary,
+            });
+            return { compaction: plan.compaction };
+          }
           pendingCheckpoint = plan.evidence;
           try {
             const compaction = await segments.compact(plan, event);
-            if (compaction) return { compaction };
-          } catch {
+            if (compaction) {
+              const auditResult = audit(
+                compaction,
+                plan.target?.model.id ?? activeModel.id,
+                plan.messages,
+              );
+              compactionDiagnostics.finish(attemptId, {
+                outcome: 'summary',
+                audit: auditResult.summary,
+                ...(auditResult.metrics?.segments !== undefined && {
+                  segments: auditResult.metrics.segments,
+                }),
+                ...(compaction.usage && { usage: compaction.usage }),
+                ...(plan.target && { targetModel: plan.target.model.id }),
+              });
+              return { compaction };
+            }
+            compactionDiagnostics.finish(attemptId, { outcome: 'cancelled' });
+          } catch (error) {
             event.signal.throwIfAborted();
-            if (plan.target) return;
+            if (plan.target) {
+              compactionDiagnostics.fail(attemptId, error);
+              return;
+            }
             pendingCheckpoint = '';
-            return { compaction: plan.emergency().compaction };
+            const emergency = plan.emergency().compaction;
+            const auditResult = audit(emergency, activeModel.id, plan.messages);
+            compactionDiagnostics.finish(attemptId, {
+              outcome: 'trim',
+              audit: auditResult.summary,
+            });
+            return { compaction: emergency };
           }
         });
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
@@ -552,12 +645,30 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   };
   view.stopPrecompute = segments.clear;
   const send = session.agent.streamFunction;
+  const measuredMeter: RequestMeter = (context, current) => {
+    const account = input.meter?.(context, current);
+    const active = current ?? session.model;
+    if (!active) return account;
+    const system = getCurrentSystemMessage(
+      context.messages.filter((message) => message.role === 'system'),
+    );
+    const estimate = requestEstimate(active, pi.estimateTokens, view);
+    usageCalibration.begin(
+      active,
+      requestTokens(context.messages, estimate, system),
+      calibration.read(active, system?.toolsAdded ?? []) !== undefined,
+    );
+    return (reply) => {
+      usageCalibration.record(reply);
+      account?.(reply);
+    };
+  };
   session.agent.streamFunction = guardStream(
     async (model, context, options) => {
       if (
         session.retryAttempt &&
         !session.isCompacting &&
-        !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(model.baseUrl)
+        !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1])(?:[:/]|$)/i.test(model.baseUrl)
       ) {
         const until =
           Date.now() +
@@ -571,7 +682,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (interrupt) => listenForSteering(session, () => interrupt(input.steeringContext?.())),
     () => session.isCompacting,
     input.auditSessionId,
-    input.meter,
+    measuredMeter,
+    requestTrace,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
@@ -737,7 +849,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
     const currentModel = session.model ?? model;
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     signal?.throwIfAborted();
     const branch = session.sessionManager.getBranch();
     const projection = requestProjection(
@@ -787,12 +898,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.(context);
+    const goalBudget = input.goalBudget?.();
     const policy = input.questionPrompt?.();
     const background = input.personalContext?.();
     const baseSections: RuntimeContextSections = {
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
       ...(goal && { goal: goal.prompt }),
+      ...(goalBudget && { goal_budget: goalBudget }),
       ...(connectors && { loaded_connectors: connectors }),
       ...(visible('run_code') &&
         input.ptc?.hasStoredValues?.() &&
@@ -804,8 +917,34 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
     signal?.throwIfAborted();
-    const fitted = projection.fit(context);
-    const usage = projection.measure(fitted, branch);
+    const reminderInput = input.systemReminders?.();
+    const reminder = reminderInput
+      ? backgroundTaskReminderUpdate(context, reminderInput.backgroundTasks ?? [])
+      : undefined;
+    const requestContext = reminder ? [...context, reminder] : context;
+    if (reminder) {
+      const id = session.sessionManager.appendCustomMessageEntry(
+        reminder.customType,
+        reminder.content,
+        false,
+        reminder.details,
+      );
+      reminder.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+    }
+    const fitted = projection.fit(requestContext);
+    publishIntegrity(
+      projectionIntegrity(fitted.messages, {
+        model: currentModel,
+        maxImagesPerMessage: currentModel.inputLimits?.images?.maxPerMessage,
+      }),
+    );
+    const usage = usageCalibration.adjustMeasured(currentModel, projection.measure(fitted, branch));
+    const forecast = forecastContext(context, {
+      window: currentModel.contextWindow,
+      inputLimit,
+      autoCompactAt: view.autoCompactAt,
+      currentTokens: usage.tokens,
+    }).summary;
     const update = runtimeContextUpdate(
       context,
       baseSections,
@@ -816,9 +955,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         inputLimit,
         autoCompactAt: view.autoCompactAt,
         pressureAdvice: () =>
-          footprintNotice(
-            contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
-          ),
+          [
+            footprintNotice(
+              contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
+            ),
+            forecastNotice(forecast),
+          ]
+            .filter(Boolean)
+            .join(' '),
       },
       goal?.round,
     );
@@ -830,12 +974,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         update.details,
       );
       update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      return projection.fit([...context, update]).messages;
+      return projection.fit([...requestContext, update]).messages;
     }
     return fitted.messages;
   };
   view.inspect = async (query) => {
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     return inspectProjection(
       query,
       session.sessionManager.getBranch(),

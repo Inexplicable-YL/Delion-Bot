@@ -69,6 +69,24 @@ it('preserves ongoing work, constraints and corrections across model and local s
   expect(source.previousSummary).toBe(checkpoint);
 });
 
+it('rebuilds trimmed summary file lists from cumulative operations', () => {
+  const local = trimSummary({
+    messages: [],
+    previousSummary:
+      'Earlier notes.\n\n<read-files>\nold.ts\n</read-files>\n\n<modified-files>\nshared.ts\n</modified-files>',
+    previousDetails: undefined,
+    activity: '',
+    overflow: false,
+    window: 8192,
+    files: { readFiles: ['new.ts', 'old.ts', 'shared.ts'], modifiedFiles: ['shared.ts'] },
+  });
+  expect(local.summary).toContain('Earlier notes.');
+  expect(local.summary).toContain('<read-files>\nnew.ts\nold.ts\n</read-files>');
+  expect(local.summary).toContain('<modified-files>\nshared.ts\n</modified-files>');
+  expect(local.summary.match(/<read-files>/g)).toHaveLength(1);
+  expect(local.summary.match(/<modified-files>/g)).toHaveLength(1);
+});
+
 it('fits summaries and activity together and retrieves the complete checkpoint on the original branch', () => {
   const pi = requirePiSync();
   const manager = pi.SessionManager.inMemory();

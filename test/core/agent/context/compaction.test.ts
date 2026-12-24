@@ -128,7 +128,7 @@ it('tracks completed file calls by id including effects before a program failure
   };
   includeCheckpointFiles(files, changes, {
     readFiles: ['old.ts', 'obsolete.txt'],
-    modifiedFiles: ['prior.ts'],
+    modifiedFiles: ['prior.ts', 'obsolete.txt'],
   });
   expect([...files.read]).toEqual(['old.ts']);
   expect([...files.edited]).toEqual(['prior.ts', 'done.ts']);

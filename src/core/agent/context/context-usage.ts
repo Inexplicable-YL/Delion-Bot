@@ -12,18 +12,25 @@ import {
 } from './request-prefix';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
-import { imageTokens } from './image-tokens';
+import { imageTokens, type ImagePricingModel, type ImageTokenLimits } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { hostPorts } from '../../ports';
 import { extraTokenUnits } from './text-cost';
+import { countTokens } from './token-estimator';
 
-export function messageTokens(message: AgentMessage, estimate: Estimate, modelId?: string) {
+export function messageTokens(
+  message: AgentMessage,
+  estimate: Estimate,
+  modelId?: string,
+  imageLimits?: ImageTokenLimits,
+  model?: ImagePricingModel,
+) {
   if (message.role === 'bashExecution' && message.excludeFromContext) return 0;
   const counter = hostPorts().tokenizer.counter(modelId);
   let tokens = 0;
   let extra = 0;
   const add = (text: string) => {
-    if (counter) tokens += counter.count(text);
+    if (counter) tokens += countTokens(counter, text);
     else extra += extraTokenUnits(text);
   };
   switch (message.role) {
@@ -36,7 +43,7 @@ export function messageTokens(message: AgentMessage, estimate: Estimate, modelId
         for (const block of message.content) {
           if (block.type === 'text') add(block.text);
           else if (block.type === 'image') {
-            const size = imageTokens(block);
+            const size = imageTokens(block, imageLimits, model);
             if (counter && size !== undefined) tokens += size;
             else {
               const baseline = estimate({
@@ -119,7 +126,8 @@ function measureRequest(
   branch: readonly SessionEntry[],
   resolveSystem: SystemResolver,
   rewrittenAt?: AgentMessage,
-  cost: Estimate = (message) => messageTokens(message, estimate, model.id),
+  cost: Estimate = (message) =>
+    messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize, model),
 ) {
   let trailing = 0;
   let canUseReported = true;
@@ -174,6 +182,46 @@ export async function estimateRequestUsage(
   return measureRequest(messages, model, estimate, branch, getCurrentSystemMessage, rewrittenAt);
 }
 
+export function requestEstimate(
+  model: ModelIdentity,
+  base: Estimate,
+  view?: RequestView,
+): Estimate {
+  const costs = new WeakMap<AgentMessage, number>();
+  return (message) => {
+    const known = costs.get(message);
+    if (known !== undefined) return known;
+    const remote =
+      message.role === 'system' && message.toolsAdded?.length
+        ? view?.calibration?.read(model, message.toolsAdded)
+        : undefined;
+    const cost =
+      message.role === 'system' && remote !== undefined
+        ? remote +
+          messageTokens(
+            { ...message, toolsAdded: undefined },
+            base,
+            model.id,
+            model.inputLimits?.images?.resize,
+            model,
+          )
+        : messageTokens(message, base, model.id, model.inputLimits?.images?.resize, model);
+    costs.set(message, cost);
+    return cost;
+  };
+}
+
+export function requestTokens(
+  messages: readonly AgentMessage[],
+  estimate: Estimate,
+  system: AgentMessage | undefined,
+) {
+  return messages.reduce(
+    (sum, message) => (message.role === 'system' ? sum : sum + estimate(message)),
+    system ? estimate(system) : 0,
+  );
+}
+
 export function requestProjection(
   history: AgentMessage[],
   model: ModelIdentity & { contextWindow: number; maxTokens: number },
@@ -183,21 +231,7 @@ export function requestProjection(
   observe?: (stage: string, messages: readonly AgentMessage[], estimate: Estimate) => void,
 ) {
   const inputLimit = compactionWindow(model);
-  const costs = new WeakMap<AgentMessage, number>();
-  const estimate = (message: AgentMessage) => {
-    const known = costs.get(message);
-    if (known !== undefined) return known;
-    const remote =
-      message.role === 'system' && message.toolsAdded?.length
-        ? view?.calibration?.read(model, message.toolsAdded)
-        : undefined;
-    const cost =
-      message.role === 'system' && remote !== undefined
-        ? remote + messageTokens({ ...message, toolsAdded: undefined }, base, model.id)
-        : messageTokens(message, base, model.id);
-    costs.set(message, cost);
-    return cost;
-  };
+  const estimate = requestEstimate(model, base, view);
   const trace: ProjectionTrace | undefined = observe
     ? (stage, messages) => observe(stage, messages, estimate)
     : undefined;
@@ -214,11 +248,7 @@ export function requestProjection(
   const fit = (messages: AgentMessage[]) => {
     if (preserve) {
       const system = resolveSystem(messages.filter((message) => message.role === 'system'));
-      const tokens = messages.reduce(
-        (sum, message) => (message.role === 'system' ? sum : sum + estimate(message)),
-        system ? estimate(system) : 0,
-      );
-      return { messages, tokens, rewrittenAt };
+      return { messages, tokens: requestTokens(messages, estimate, system), rewrittenAt };
     }
     const fitted = fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
     trace?.('history fit', fitted.messages);
@@ -268,10 +298,13 @@ export function projectedUsage(
     fitted,
     session.sessionManager.getBranch(),
   );
+  const measured = view?.usageCalibration
+    ? view.usageCalibration.adjustMeasured(session.model, { tokens, reported, trailing })
+    : { tokens, reported, trailing };
   return {
     ...usage,
-    tokens,
-    percent: (tokens / usage.contextWindow) * 100,
-    ...((!reported || trailing > 0) && { estimated: true }),
+    tokens: measured.tokens,
+    percent: (measured.tokens / usage.contextWindow) * 100,
+    ...((!reported || measured.trailing > 0) && { estimated: true }),
   };
 }

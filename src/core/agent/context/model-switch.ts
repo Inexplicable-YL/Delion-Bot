@@ -1,4 +1,4 @@
-import { imageDimensions } from './image-tokens';
+import { imageDimensions, type ImageTokenLimits } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { isMissingToolResult } from '../session/repair';
 import { segmentStart } from './request-prefix';
@@ -12,6 +12,7 @@ export type ModelIdentity = {
   provider: string;
   api?: string;
   input?: readonly string[];
+  inputLimits?: { images?: { resize?: ImageTokenLimits; maxPerMessage?: number } };
   thinkingPrefixBinding?: boolean;
 };
 
