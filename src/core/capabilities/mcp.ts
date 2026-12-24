@@ -126,8 +126,8 @@ const servers = new Map<string, ManagedServer>();
 
 const toolOwner = new Map<string, string>();
 
-function saveMcpServers(configs: unknown[]): void {
-  hostPorts().secrets.write('mcp-servers', JSON.stringify(configs));
+function saveMcpServers(configs: unknown[]): Promise<void> {
+  return hostPorts().secrets.write('mcp-servers', JSON.stringify(configs));
 }
 
 function authorizationHeader(headers: Record<string, string>) {
@@ -669,7 +669,7 @@ export async function addMcpServer(
     authorizationHeader(config.headers)
   )
     throw new Error(i18nT('connectors.auth_header_conflict'));
-  saveMcpServers([...configs, mcpConfigSchema.parse(config)]);
+  await saveMcpServers([...configs, mcpConfigSchema.parse(config)]);
   await syncFromConfigs();
   await connectServer(
     findServer(config.id),
@@ -710,9 +710,9 @@ export async function updateMcpServer(
       JSON.stringify(previous.auth) !== JSON.stringify(next.auth) ||
       JSON.stringify(previous.headers) !== JSON.stringify(next.headers));
   configs[index] = next;
-  saveMcpServers(configs);
+  await saveMcpServers(configs);
   await closing;
-  if (oauthChanged) hostPorts().secrets.remove('mcp-oauth-' + id);
+  if (oauthChanged) await hostPorts().secrets.remove('mcp-oauth-' + id);
   await syncFromConfigs();
   const entry = findServer(id);
   const signIn = patch.auth?.type === 'oauth' ? open : undefined;
@@ -730,9 +730,9 @@ export async function removeMcpServer(id: string): Promise<McpServerView[]> {
     throw new Error(i18nT('core.mcp_server_does_not'));
   const entry = servers.get(id);
   const closing = entry && discardServer(entry);
-  saveMcpServers(configs.filter((config) => config.id !== id));
+  await saveMcpServers(configs.filter((config) => config.id !== id));
   await closing;
-  hostPorts().secrets.remove('mcp-oauth-' + id);
+  await hostPorts().secrets.remove('mcp-oauth-' + id);
   return listMcpServers();
 }
 

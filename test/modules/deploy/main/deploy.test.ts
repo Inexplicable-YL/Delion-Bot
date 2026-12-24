@@ -35,8 +35,8 @@ let context: SiteDeployContext;
 beforeEach(async () => {
   const db = memoryDatabase();
   provideTestHostPorts({ database: () => db });
-  hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
-  hostPorts().secrets.remove(DEFAULT_NAMESPACE);
+  await hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
+  await hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   await saveCredential({ provider: 'vercel', token: 'fake-vercel-token' }, async () => {});
   workspace = await realpath(await mkdtemp(join(tmpdir(), 'nisyro-deploy-')));
   await mkdir(join(workspace, 'dist'));

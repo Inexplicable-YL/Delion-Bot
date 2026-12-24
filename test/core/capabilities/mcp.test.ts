@@ -86,7 +86,7 @@ describe('MCP 连接与工具发现', () => {
   }, 20000);
 
   it('returns enabled custom tools on the first discovery after loading stored configuration', async () => {
-    hostPorts().secrets.write(
+    await hostPorts().secrets.write(
       'mcp-servers',
       JSON.stringify([
         {
@@ -493,7 +493,7 @@ describe('Remote MCP', () => {
     'authorizes on the first reconnect after restart (background discovery=%s)',
     async (background) => {
       const id = crypto.randomUUID();
-      hostPorts().secrets.write(
+      await hostPorts().secrets.write(
         'mcp-servers',
         JSON.stringify([
           { id, name: 'restored', transport: 'http', enabled: true, url, headers: {} },

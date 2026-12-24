@@ -53,8 +53,8 @@ export const documentModule = defineModule({
       await setGlobalSkillEnabled(DOCUMENT_SKILL, true);
       invalidateSessions();
     },
-    removeReaderToken: () => {
-      removeDocumentToken();
+    removeReaderToken: async () => {
+      await removeDocumentToken();
       invalidateSessions();
     },
     read: readWorkspaceEntry,

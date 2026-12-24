@@ -110,12 +110,12 @@ const llm = implement(llmContract, {
     invalidateSessions(saved.id);
     return saved;
   },
-  remove: (id) => {
-    removeLlmProvider(id);
+  remove: async (id) => {
+    await removeLlmProvider(id);
     invalidateSessions(id);
   },
-  setEnabled: ({ id, enabled }) => {
-    setLlmProviderEnabled(id, enabled);
+  setEnabled: async ({ id, enabled }) => {
+    await setLlmProviderEnabled(id, enabled);
     invalidateSessions(id);
   },
   verify: verifyLlm,

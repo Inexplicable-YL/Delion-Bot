@@ -32,8 +32,8 @@ function validProvider(value: unknown): value is StoredLlmProvider {
   );
 }
 
-export function saveLlmConfig(config: StoredLlmConfig): void {
-  hostPorts().secrets.write('llm-providers', JSON.stringify(config));
+export async function saveLlmConfig(config: StoredLlmConfig): Promise<void> {
+  await hostPorts().secrets.write('llm-providers', JSON.stringify(config));
 }
 
 export function loadLlmConfig(): StoredLlmConfig {

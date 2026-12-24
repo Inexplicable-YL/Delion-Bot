@@ -44,10 +44,10 @@ function card(siteId: string) {
   return confirmation({ siteId });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   const db = memoryDatabase();
   provideTestHostPorts({ database: () => db });
-  hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
+  await hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
   vi.mocked(recentCheck).mockReturnValue(null);
 });
 

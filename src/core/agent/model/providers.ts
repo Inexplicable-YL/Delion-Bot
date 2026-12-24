@@ -230,25 +230,25 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
       Object.entries(provider.modelConfigs).filter(([id]) => parsed.models.includes(id)),
     );
   }
-  saveLlmConfig(config);
+  await saveLlmConfig(config);
   return viewOf(provider);
 }
 
-export function removeLlmProvider(id: string): void {
+export async function removeLlmProvider(id: string): Promise<void> {
   const providerId = idSchema.parse(id);
   const config = loadLlmConfig();
   const providers = config.providers.filter(({ id }) => id !== providerId);
   if (providers.length === config.providers.length) return;
-  saveLlmConfig({ providers });
+  await saveLlmConfig({ providers });
 }
 
-export function setLlmProviderEnabled(id: string, enabled: boolean): void {
+export async function setLlmProviderEnabled(id: string, enabled: boolean): Promise<void> {
   const providerId = idSchema.parse(id);
   const config = loadLlmConfig();
   const provider = config.providers.find(({ id }) => id === providerId);
   if (!provider) throw new Error(i18nT('core.provider_does_not_exist'));
   provider.enabled = enabled;
-  saveLlmConfig(config);
+  await saveLlmConfig(config);
 }
 
 function customBaseUrl(url: string, api?: CustomApi) {

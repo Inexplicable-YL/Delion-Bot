@@ -16,10 +16,12 @@ import {
   copyFileSync,
   existsSync,
   readFileSync,
+  readdirSync,
   renameSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
@@ -49,19 +51,12 @@ import { t } from '../../core/protocol/i18n';
 const secretPath = (namespace: SecretNamespace) =>
   join(app.getPath('userData'), `${namespace}.bin`);
 
-function writeSealed(namespace: SecretNamespace, plaintext: string): void {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error(t('main.credential_encryption_isn_t'));
-  const path = secretPath(namespace);
-  const sealed = safeStorage.encryptString(plaintext);
+const sealedValues = new Map<SecretNamespace, string>();
+const sealedErrors = new Map<SecretNamespace, Error>();
+
+function replaceSealed(path: string, sealed: Buffer): void {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    if (existsSync(path)) {
-      try {
-        safeStorage.decryptString(readFileSync(path));
-      } catch {
-        copyFileSync(path, `${path}.unreadable-${randomUUID()}.bak`);
-      }
-    }
     writeFileSync(temporary, sealed);
     renameSync(temporary, path);
   } finally {
@@ -69,15 +64,56 @@ function writeSealed(namespace: SecretNamespace, plaintext: string): void {
   }
 }
 
-function readSealed(namespace: SecretNamespace): string | null {
-  const path = secretPath(namespace);
-  if (!existsSync(path)) return null;
-  if (!safeStorage.isEncryptionAvailable()) throw new Error(t('main.credential_decryption_isn_t'));
-  try {
-    return safeStorage.decryptString(readFileSync(path));
-  } catch (cause) {
-    throw new CredentialDecryptionError(namespace, cause);
+export async function hydrateSecrets(): Promise<void> {
+  sealedValues.clear();
+  sealedErrors.clear();
+  const directory = app.getPath('userData');
+  if (!existsSync(directory)) return;
+  const available = await safeStorage.isAsyncEncryptionAvailable();
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.bin')) continue;
+    const namespace = entry.name.slice(0, -'.bin'.length);
+    const path = join(directory, entry.name);
+    if (!available) {
+      sealedErrors.set(namespace, new Error(t('main.credential_decryption_isn_t')));
+      continue;
+    }
+    let decrypted: Electron.DecryptStringAsyncReturnValue;
+    try {
+      decrypted = await safeStorage.decryptStringAsync(readFileSync(path));
+    } catch (cause) {
+      sealedErrors.set(namespace, new CredentialDecryptionError(namespace, cause));
+      continue;
+    }
+    sealedValues.set(namespace, decrypted.result);
+    if (decrypted.shouldReEncrypt) {
+      const sealed = await safeStorage.encryptStringAsync(decrypted.result).catch(() => null);
+      if (sealed) replaceSealed(path, sealed);
+    }
   }
+}
+
+function readSealed(namespace: SecretNamespace): string | null {
+  const error = sealedErrors.get(namespace);
+  if (error) throw error;
+  return sealedValues.get(namespace) ?? null;
+}
+
+async function writeSealed(namespace: SecretNamespace, plaintext: string): Promise<void> {
+  if (!(await safeStorage.isAsyncEncryptionAvailable()))
+    throw new Error(t('main.credential_encryption_isn_t'));
+  const path = secretPath(namespace);
+  const sealed = await safeStorage.encryptStringAsync(plaintext);
+  if (existsSync(path)) {
+    try {
+      await safeStorage.decryptStringAsync(readFileSync(path));
+    } catch {
+      copyFileSync(path, `${path}.unreadable-${randomUUID()}.bak`);
+    }
+  }
+  replaceSealed(path, sealed);
+  sealedValues.set(namespace, plaintext);
+  sealedErrors.delete(namespace);
 }
 
 const bundledInRepo: Record<BundledResource, string> = {
@@ -155,9 +191,10 @@ export const electronPorts: HostPorts = {
   secrets: {
     write: writeSealed,
     read: readSealed,
-    remove(namespace) {
-      const path = secretPath(namespace);
-      if (existsSync(path)) unlinkSync(path);
+    async remove(namespace) {
+      await rm(secretPath(namespace), { force: true });
+      sealedValues.delete(namespace);
+      sealedErrors.delete(namespace);
     },
   },
   notifier: {

@@ -10,26 +10,27 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { electronPorts } from '../../../src/app/main/host-electron';
+import { electronPorts, hydrateSecrets } from '../../../src/app/main/host-electron';
 import { CredentialDecryptionError, provideHostPorts } from '../../../src/core/ports';
 
 const storage = vi.hoisted(() => ({ directory: '', available: true }));
 vi.mock('electron', () => ({
   app: { getPath: () => storage.directory },
   safeStorage: {
-    isEncryptionAvailable: () => storage.available,
-    encryptString: (text: string) => Buffer.from(`test-sealed:${text}`),
-    decryptString: (sealed: Buffer) => {
+    isAsyncEncryptionAvailable: async () => storage.available,
+    encryptStringAsync: async (text: string) => Buffer.from(`test-sealed:${text}`),
+    decryptStringAsync: async (sealed: Buffer) => {
       const text = sealed.toString();
       if (!text.startsWith('test-sealed:')) throw new Error('ciphertext cannot be decrypted');
-      return text.slice('test-sealed:'.length);
+      return { result: text.slice('test-sealed:'.length), shouldReEncrypt: false };
     },
   },
 }));
 
-beforeEach(() => {
+beforeEach(async () => {
   storage.directory = mkdtempSync(join(tmpdir(), 'nisyro-credentials-test-'));
   storage.available = true;
+  await hydrateSecrets();
   provideHostPorts(electronPorts);
 });
 afterEach(() => {
@@ -38,17 +39,24 @@ afterEach(() => {
 });
 
 describe('sealed credential recovery', () => {
-  it('preserves an unreadable file and gives an actionable error without leaking its content', () => {
+  it('loads existing sealed credentials for synchronous reads at startup', async () => {
+    writeFileSync(join(storage.directory, 'test-secret.bin'), 'test-sealed:stored-token');
+    await hydrateSecrets();
+    expect(electronPorts.secrets.read('test-secret')).toBe('stored-token');
+  });
+
+  it('preserves an unreadable file and gives an actionable error without leaking its content', async () => {
     const path = join(storage.directory, 'test-secret.bin');
     writeFileSync(path, 'unreadable-test-ciphertext');
+    await hydrateSecrets();
     expect(() => electronPorts.secrets.read('test-secret')).toThrow(CredentialDecryptionError);
     expect(() => electronPorts.secrets.read('test-secret')).toThrow('请在设置中重新配置');
     expect(readFileSync(path).toString()).toBe('unreadable-test-ciphertext');
   });
 
-  it('backs up unreadable ciphertext before replacing it, leaving no temporary files', () => {
+  it('backs up unreadable ciphertext before replacing it, leaving no temporary files', async () => {
     writeFileSync(join(storage.directory, 'test-secret.bin'), 'old-test-ciphertext');
-    electronPorts.secrets.write('test-secret', 'new-test-token');
+    await electronPorts.secrets.write('test-secret', 'new-test-token');
     expect(electronPorts.secrets.read('test-secret')).toBe('new-test-token');
     const backups = readdirSync(storage.directory).filter((name) => name.endsWith('.bak'));
     expect(backups).toHaveLength(1);
@@ -58,11 +66,11 @@ describe('sealed credential recovery', () => {
     expect(readdirSync(storage.directory).some((name) => name.endsWith('.tmp'))).toBe(false);
   });
 
-  it('does not replace or back up files when encryption is unavailable', () => {
+  it('does not replace or back up files when encryption is unavailable', async () => {
     const path = join(storage.directory, 'test-secret.bin');
     writeFileSync(path, 'old-test-ciphertext');
     storage.available = false;
-    expect(() => electronPorts.secrets.write('test-secret', 'new-test-token')).toThrow(
+    await expect(electronPorts.secrets.write('test-secret', 'new-test-token')).rejects.toThrow(
       '当前系统不支持凭据加密存储',
     );
     expect(existsSync(path)).toBe(true);

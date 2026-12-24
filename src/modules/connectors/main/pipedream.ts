@@ -169,7 +169,7 @@ export async function setup(
     id: randomUUID(),
     apps: connectedApps(items),
   };
-  hostPorts().secrets.write('pipedream', JSON.stringify(value));
+  await hostPorts().secrets.write('pipedream', JSON.stringify(value));
   remember(value.id, issued);
 }
 export async function accounts() {
@@ -178,7 +178,7 @@ export async function accounts() {
   const apps = connectedApps(items);
   const current = saved();
   if (current?.id === value.id && apps.join() !== current.apps.join()) {
-    hostPorts().secrets.write('pipedream', JSON.stringify({ ...current, apps }));
+    await hostPorts().secrets.write('pipedream', JSON.stringify({ ...current, apps }));
     invalidateSessions();
   }
   return items;

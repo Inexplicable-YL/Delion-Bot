@@ -15,9 +15,9 @@ import {
 
 const accept = vi.fn(async () => {});
 
-beforeEach(() => {
-  hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
-  hostPorts().secrets.remove(DEFAULT_NAMESPACE);
+beforeEach(async () => {
+  await hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
+  await hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   accept.mockClear();
 });
 
@@ -88,9 +88,9 @@ it('keeps the default on a configured platform and clears it when that credentia
     accept,
   );
   expect(credentialStatus().defaultProvider).toBe('netlify');
-  expect(() => setDefaultProvider('vercel')).toThrow('Vercel');
-  expect(setDefaultProvider('edgeone-china').defaultProvider).toBe('edgeone-china');
-  expect(removeCredential('edgeone-china')).toEqual({
+  await expect(setDefaultProvider('vercel')).rejects.toThrow('Vercel');
+  expect((await setDefaultProvider('edgeone-china')).defaultProvider).toBe('edgeone-china');
+  expect(await removeCredential('edgeone-china')).toEqual({
     configured: {
       cloudflare: false,
       netlify: true,
@@ -101,12 +101,12 @@ it('keeps the default on a configured platform and clears it when that credentia
     defaultProvider: null,
     certificateKey: { edgeone: false, 'edgeone-china': false },
   });
-  removeCredential('netlify');
+  await removeCredential('netlify');
   expect(hostPorts().secrets.read(CREDENTIALS_NAMESPACE)).toBeNull();
 });
 
-it('reads an EdgeOne credential saved before the split as the international site', () => {
-  hostPorts().secrets.write(
+it('reads an EdgeOne credential saved before the split as the international site', async () => {
+  await hostPorts().secrets.write(
     CREDENTIALS_NAMESPACE,
     JSON.stringify({ edgeone: { token: 'fake-edgeone', site: 'global', area: 'overseas' } }),
   );
@@ -125,10 +125,10 @@ describe('resolveProvider', () => {
   it('uses the requested platform, then the default, then the only configured one', async () => {
     await saveCredential({ provider: 'netlify', token: 'fake-netlify' }, accept);
     expect(resolveProvider()).toBe('netlify');
-    setDefaultProvider(null);
+    await setDefaultProvider(null);
     expect(resolveProvider()).toBe('netlify');
     await saveCredential({ provider: 'vercel', token: 'fake-vercel' }, accept);
-    setDefaultProvider(null);
+    await setDefaultProvider(null);
     expect(() => resolveProvider()).toThrow('没有默认平台');
     expect(resolveProvider('vercel')).toBe('vercel');
     expect(() => resolveProvider('cloudflare')).toThrow('Cloudflare');
@@ -178,7 +178,9 @@ describe('saveCertificateKey', () => {
       certificateKey: key,
     });
 
-    expect(removeCertificateKey('edgeone-china').certificateKey['edgeone-china']).toBe(false);
+    expect((await removeCertificateKey('edgeone-china')).certificateKey['edgeone-china']).toBe(
+      false,
+    );
     expect(credentialFor('edgeone-china')).toEqual({ token: 'fake-edgeone-2', area: 'global' });
   });
 
@@ -195,7 +197,9 @@ describe('saveCertificateKey', () => {
 
   it('says so when the key did not reach the secret store', async () => {
     await saveCredential({ provider: 'edgeone', token: 'fake-edgeone', area: 'overseas' }, accept);
-    const write = vi.spyOn(hostPorts().secrets, 'write').mockImplementation(() => {});
+    const write = vi
+      .spyOn(hostPorts().secrets, 'write')
+      .mockImplementation(() => Promise.resolve());
     try {
       await expect(
         saveCertificateKey({ provider: 'edgeone', ...key }, async () => []),

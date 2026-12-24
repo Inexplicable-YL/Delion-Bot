@@ -103,8 +103,8 @@ beforeEach(async () => {
   answers();
   const db = memoryDatabase();
   provideTestHostPorts({ database: () => db });
-  hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
-  hostPorts().secrets.remove(DEFAULT_NAMESPACE);
+  await hostPorts().secrets.remove(CREDENTIALS_NAMESPACE);
+  await hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   const accept = async () => {};
   await saveCredential(
     { provider: 'cloudflare', apiToken: 'fake-cloudflare-token', accountId: 'acct-test' },

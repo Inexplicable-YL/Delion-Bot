@@ -20,6 +20,7 @@ it('keeps credentials out of connection data and binds reuse to the original des
   const secrets = new Map<string, string>();
   const write = vi.fn((id: string, value: string) => {
     secrets.set(id, value);
+    return Promise.resolve();
   });
   provideTestHostPorts({
     database: () => db,
@@ -28,12 +29,13 @@ it('keeps credentials out of connection data and binds reuse to the original des
       read: (id) => secrets.get(id) ?? null,
       remove: (id) => {
         secrets.delete(id);
+        return Promise.resolve();
       },
     },
   });
   const password = ' ssh test 密码 & % ';
   const host = 'tester@host';
-  const saved = saveRemote({ host, password, rememberPassword: false });
+  const saved = await saveRemote({ host, password, rememberPassword: false });
   const target = targetOf({ remoteId: saved.id, host: 'other' });
   expect(target.host).toBe(host);
   expect(write).not.toHaveBeenCalled();
@@ -45,16 +47,18 @@ it('keeps credentials out of connection data and binds reuse to the original des
       sshBaseArguments(target),
     ]),
   ).not.toContain(password);
-  expect(() => saveRemote({ id: saved.id, host, port: 2022, rememberPassword: true })).toThrow();
+  await expect(
+    saveRemote({ id: saved.id, host, port: 2022, rememberPassword: true }),
+  ).rejects.toThrow();
   expect(listRemotes()).toEqual([saved]);
-  saveRemote({ id: saved.id, host, rememberPassword: true });
+  await saveRemote({ id: saved.id, host, rememberPassword: true });
   expect([...secrets.values()]).toEqual([password]);
-  saveRemote({ id: saved.id, host, rememberPassword: false });
+  await saveRemote({ id: saved.id, host, rememberPassword: false });
   expect(secrets.size).toBe(0);
   expect(readPassword(target.credentialRef!)).toBe(password);
-  saveRemote({ id: saved.id, host, keyPath: 'identity' });
+  await saveRemote({ id: saved.id, host, keyPath: 'identity' });
   expect(() => readPassword(target.credentialRef!)).toThrow();
-  saveRemote({ id: saved.id, host, password, rememberPassword: true });
+  await saveRemote({ id: saved.id, host, password, rememberPassword: true });
   await removeRemote(saved.id);
   expect(secrets.size).toBe(0);
   db.close();
@@ -67,14 +71,14 @@ it.skipIf(process.platform === 'linux')(
     for (const sql of remotesSchema.tables) db.exec(sql);
     provideTestHostPorts({ database: () => db });
     const password = ' ssh test 密码 & % ';
-    const saved = saveRemote({ host: 'tester@host', password, rememberPassword: false });
+    const saved = await saveRemote({ host: 'tester@host', password, rememberPassword: false });
     const env = sshEnvironment(targetOf(saved).credentialRef);
     expect(Object.values(env)).not.toContain(password);
     const ask = (prompt: string) =>
       promisify(execFile)(env.SSH_ASKPASS!, [prompt], { env, windowsHide: true, timeout: 5000 });
     await expect(ask('Confirm host key?')).rejects.toThrow();
     await expect(ask("tester@host's password: ")).resolves.toMatchObject({ stdout: password });
-    saveRemote({ id: saved.id, host: saved.host });
+    await saveRemote({ id: saved.id, host: saved.host });
     db.close();
   },
 );

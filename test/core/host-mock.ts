@@ -34,9 +34,15 @@ const testPorts: HostPorts = {
     quickjsWorker: () => resolve('src/app/main/quickjs-worker.ts'),
   },
   secrets: {
-    write: (namespace, plaintext) => void secrets.set(namespace, plaintext),
+    write: (namespace, plaintext) => {
+      secrets.set(namespace, plaintext);
+      return Promise.resolve();
+    },
     read: (namespace) => secrets.get(namespace) ?? null,
-    remove: (namespace) => void secrets.delete(namespace),
+    remove: (namespace) => {
+      secrets.delete(namespace);
+      return Promise.resolve();
+    },
   },
   notifier: {
     notifyRunFinished: vi.fn(),

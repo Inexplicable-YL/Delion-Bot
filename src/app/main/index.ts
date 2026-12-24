@@ -49,7 +49,7 @@ import {
   shutdownSessions,
 } from './agent-ipc';
 import { provideHostPorts } from '../../core/ports';
-import { electronPorts } from './host-electron';
+import { electronPorts, hydrateSecrets } from './host-electron';
 import { trayMenuPosition } from './tray-menu-position';
 import {
   applyTheme,
@@ -168,8 +168,9 @@ if (smokeTest) {
   ).unref();
 }
 
-const initialized = app.whenReady().then(() => {
+const initialized = app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return false;
+  await hydrateSecrets();
   provideHostPorts(electronPorts);
   openDatabase(modules);
   applyMainLocale(savedLocale());

@@ -42,10 +42,11 @@ function read(): Stored {
   return raw ? stored.parse(JSON.parse(raw)) : {};
 }
 
-function write(next: Stored) {
+function write(next: Stored): Promise<void> {
   const secrets = hostPorts().secrets;
-  if (Object.values(next).some(Boolean)) secrets.write(CREDENTIALS_NAMESPACE, JSON.stringify(next));
-  else secrets.remove(CREDENTIALS_NAMESPACE);
+  if (Object.values(next).some(Boolean))
+    return secrets.write(CREDENTIALS_NAMESPACE, JSON.stringify(next));
+  return secrets.remove(CREDENTIALS_NAMESPACE);
 }
 
 export function defaultProvider(): SiteProvider | null {
@@ -92,8 +93,8 @@ export async function saveCredential(
     !('certificateKey' in clean)
       ? { certificateKey: previous.certificateKey }
       : {};
-  write({ ...read(), [provider]: { ...clean, ...kept } });
-  if (!defaultProvider()) hostPorts().secrets.write(DEFAULT_NAMESPACE, provider);
+  await write({ ...read(), [provider]: { ...clean, ...kept } });
+  if (!defaultProvider()) await hostPorts().secrets.write(DEFAULT_NAMESPACE, provider);
   changed();
   return { gaps, status: credentialStatus() };
 }
@@ -111,7 +112,7 @@ export async function saveCertificateKey(
     throw new Error(i18nT('deploy.please_add_the_api', { value0: i18nT(providerNames[provider]) }));
   const next = { ...saved, certificateKey: key };
   const gaps = await check(provider, next);
-  write({ ...read(), [provider]: next });
+  await write({ ...read(), [provider]: next });
   const kept = read()[provider]?.certificateKey;
   if (kept?.secretId !== key.secretId || kept.secretKey !== key.secretKey)
     throw new Error(i18nT('deploy.failed_to_write_the'));
@@ -119,32 +120,32 @@ export async function saveCertificateKey(
   return { gaps, status: credentialStatus() };
 }
 
-export function removeCertificateKey(provider: EdgeOneProvider): CredentialStatus {
+export async function removeCertificateKey(provider: EdgeOneProvider): Promise<CredentialStatus> {
   const saved = read()[provider];
   if (saved?.certificateKey) {
     const { certificateKey: _, ...rest } = saved;
-    write({ ...read(), [provider]: rest });
+    await write({ ...read(), [provider]: rest });
     changed();
   }
   return credentialStatus();
 }
 
-export function removeCredential(provider: SiteProvider): CredentialStatus {
+export async function removeCredential(provider: SiteProvider): Promise<CredentialStatus> {
   const { [provider]: _, ...rest } = read();
-  write(rest);
+  await write(rest);
   if (hostPorts().secrets.read(DEFAULT_NAMESPACE) === provider)
-    hostPorts().secrets.remove(DEFAULT_NAMESPACE);
+    await hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   changed();
   return credentialStatus();
 }
 
-export function setDefaultProvider(provider: SiteProvider | null): CredentialStatus {
+export async function setDefaultProvider(provider: SiteProvider | null): Promise<CredentialStatus> {
   if (provider && !read()[provider])
     throw new Error(
       i18nT('deploy.please_add_the_credentials', { value0: i18nT(providerNames[provider]) }),
     );
-  if (provider) hostPorts().secrets.write(DEFAULT_NAMESPACE, provider);
-  else hostPorts().secrets.remove(DEFAULT_NAMESPACE);
+  if (provider) await hostPorts().secrets.write(DEFAULT_NAMESPACE, provider);
+  else await hostPorts().secrets.remove(DEFAULT_NAMESPACE);
   changed();
   return credentialStatus();
 }

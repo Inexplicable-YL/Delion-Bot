@@ -51,7 +51,7 @@ let config: StoredLlmConfig;
 beforeEach(() => {
   config = { providers: [] };
   loadMock.mockImplementation(() => config);
-  saveMock.mockImplementation((next) => {
+  saveMock.mockImplementation(async (next) => {
     config = next;
   });
 });
@@ -311,13 +311,15 @@ describe('LLM provider config', () => {
 
   it('offers only enabled providers with a key to sessions, keeping disabled ones configured', async () => {
     const created = await saveLlmProvider(input);
-    setLlmProviderEnabled(created.id, false);
+    await setLlmProviderEnabled(created.id, false);
     expect(usableLlmProviders()).toEqual([]);
     expect(listLlmProviders()[0]!.enabled).toBe(false);
-    setLlmProviderEnabled(created.id, true);
+    await setLlmProviderEnabled(created.id, true);
     expect(usableLlmProviders().map(({ id }) => id)).toEqual([created.id]);
-    expect(() => setLlmProviderEnabled('00000000-0000-4000-8000-000000000000', true)).toThrow();
-    removeLlmProvider(created.id);
+    await expect(
+      setLlmProviderEnabled('00000000-0000-4000-8000-000000000000', true),
+    ).rejects.toThrow();
+    await removeLlmProvider(created.id);
     expect(config.providers).toHaveLength(0);
   });
 });

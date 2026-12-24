@@ -40,8 +40,8 @@ export const connectorsModule = defineModule({
         throw new Error(
           i18nT('connectors.please_configure_first', { value0: providerNames[next] }),
         );
-      if (next) hostPorts().secrets.write('connector-provider', next);
-      else hostPorts().secrets.remove('connector-provider');
+      if (next) await hostPorts().secrets.write('connector-provider', next);
+      else await hostPorts().secrets.remove('connector-provider');
       invalidateSessions();
     },
     async setup(input) {

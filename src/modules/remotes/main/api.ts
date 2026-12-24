@@ -80,13 +80,21 @@ export function targetOf(draft: RemoteDraft | RemoteConnection): RemoteTarget {
   return { host, port, keyPath };
 }
 
-export function saveRemote(draft: RemoteSave): RemoteConnection {
+export async function saveRemote(draft: RemoteSave): Promise<RemoteConnection> {
   const parsed = remoteSaveSchema.parse(draft);
   const { host, port = null, rememberPassword } = parsed;
   const previous = parsed.id ? remoteById(parsed.id) : null;
   const oldTarget = previous && targetOf(previous);
   const id = previous?.id ?? randomUUID();
   const nextCredentialRef = rememberPassword === undefined ? null : credentialRef(id, host, port);
+  let pending: { ref: string; password: string; remember: boolean } | null = null;
+  if (nextCredentialRef && rememberPassword !== undefined) {
+    const password =
+      parsed.password ??
+      (oldTarget?.credentialRef === nextCredentialRef ? readPassword(nextCredentialRef) : null);
+    if (!password) throw new Error(i18nT('remotes.password_required'));
+    pending = { ref: nextCredentialRef, password, remember: rememberPassword };
+  }
   const database = hostPorts().database();
   database.transaction(() => {
     database
@@ -105,16 +113,10 @@ export function saveRemote(draft: RemoteSave): RemoteConnection {
         rememberPassword === undefined ? null : Number(rememberPassword),
         new Date().toISOString(),
       );
-    if (nextCredentialRef && rememberPassword !== undefined) {
-      const password =
-        parsed.password ??
-        (oldTarget?.credentialRef === nextCredentialRef ? readPassword(nextCredentialRef) : null);
-      if (!password) throw new Error(i18nT('remotes.password_required'));
-      storePassword(nextCredentialRef, password, rememberPassword);
-    }
-    if (oldTarget?.credentialRef && oldTarget.credentialRef !== nextCredentialRef)
-      forgetPassword(oldTarget.credentialRef);
   })();
+  if (pending) await storePassword(pending.ref, pending.password, pending.remember);
+  if (oldTarget?.credentialRef && oldTarget.credentialRef !== nextCredentialRef)
+    await forgetPassword(oldTarget.credentialRef);
   if (
     oldTarget?.credentialRef &&
     (parsed.password || oldTarget.credentialRef !== nextCredentialRef)
@@ -138,7 +140,7 @@ export async function removeRemote(id: string): Promise<void> {
   if (removeRemoteProject) for (const project of projects) await removeRemoteProject(project.id);
   if (target.credentialRef) {
     closeHelper(target);
-    forgetPassword(target.credentialRef);
+    await forgetPassword(target.credentialRef);
   }
   hostPorts().database().prepare('DELETE FROM remotes WHERE id=?').run(id);
 }

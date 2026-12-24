@@ -17,18 +17,22 @@ export function readPassword(id: string): string {
   return password;
 }
 
-export function storePassword(id: string, password: string, remember: boolean): void {
+export async function storePassword(
+  id: string,
+  password: string,
+  remember: boolean,
+): Promise<void> {
   if (remember) {
-    hostPorts().secrets.write(`ssh-${id}`, password);
+    await hostPorts().secrets.write(`ssh-${id}`, password);
     sessionPasswords.delete(id);
   } else {
-    hostPorts().secrets.remove(`ssh-${id}`);
+    await hostPorts().secrets.remove(`ssh-${id}`);
     sessionPasswords.set(id, password);
   }
 }
 
-export function forgetPassword(id: string): void {
-  hostPorts().secrets.remove(`ssh-${id}`);
+export async function forgetPassword(id: string): Promise<void> {
+  await hostPorts().secrets.remove(`ssh-${id}`);
   sessionPasswords.delete(id);
 }
 

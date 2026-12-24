@@ -27,7 +27,7 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 
 beforeEach(async () => {
   fetch.mockReset();
-  hostPorts().secrets.remove(MINERU_TOKEN);
+  await hostPorts().secrets.remove(MINERU_TOKEN);
   await writeFile(pdf, '%PDF-1.4\n%test\n');
 });
 
@@ -86,7 +86,7 @@ it('只保存校验通过的 Token，并据此报告依赖状态', async () => {
   );
   expect(documentToken()).toBe('good');
   expect(documentDependency()).toEqual({ status: 'ready' });
-  removeDocumentToken();
+  await removeDocumentToken();
   expect(documentDependency()).toEqual({ status: 'missing' });
 });
 

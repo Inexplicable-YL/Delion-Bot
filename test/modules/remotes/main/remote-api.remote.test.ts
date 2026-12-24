@@ -66,7 +66,7 @@ describe('远程项目主进程链路（真机）', () => {
   let connectionId = '';
 
   it('保存连接并自检', async () => {
-    const saved = saveRemote({ label: '测试主机', host, keyPath });
+    const saved = await saveRemote({ label: '测试主机', host, keyPath });
     connectionId = saved.id;
     expect(listRemotes().map((item) => item.host)).toEqual([host]);
 

@@ -24,7 +24,7 @@ export function mcpOAuth(id: string, serverUrl: string, settings: McpOAuthSettin
     },
     save(state) {
       lifetime.signal.throwIfAborted();
-      hostPorts().secrets.write(namespace, JSON.stringify(state));
+      return hostPorts().secrets.write(namespace, JSON.stringify(state));
     },
     withRefreshLock(fn) {
       const result = pending.then(fn);

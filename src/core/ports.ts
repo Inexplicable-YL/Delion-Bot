@@ -87,9 +87,9 @@ export interface Network {
 export type SecretNamespace = string;
 
 export interface SecretStore {
-  write(namespace: SecretNamespace, plaintext: string): void;
+  write(namespace: SecretNamespace, plaintext: string): Promise<void>;
   read(namespace: SecretNamespace): string | null;
-  remove(namespace: SecretNamespace): void;
+  remove(namespace: SecretNamespace): Promise<void>;
 }
 
 export interface Notifier {

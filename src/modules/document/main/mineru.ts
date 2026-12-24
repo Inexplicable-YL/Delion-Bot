@@ -90,11 +90,11 @@ export async function verifyDocumentToken(token = documentToken()): Promise<void
 
 export async function saveDocumentToken(token: string): Promise<void> {
   await verifyDocumentToken(token);
-  hostPorts().secrets.write(MINERU_TOKEN, token);
+  await hostPorts().secrets.write(MINERU_TOKEN, token);
 }
 
-export function removeDocumentToken(): void {
-  hostPorts().secrets.remove(MINERU_TOKEN);
+export async function removeDocumentToken(): Promise<void> {
+  await hostPorts().secrets.remove(MINERU_TOKEN);
 }
 
 async function extract(

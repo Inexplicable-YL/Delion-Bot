@@ -197,7 +197,7 @@ export async function setup(key: string) {
   const query = new URLSearchParams({ user_ids: user, limit: '1' });
   await request(key, 'connected_accounts?' + query);
   const result = await createSession(key, user);
-  hostPorts().secrets.write(
+  await hostPorts().secrets.write(
     'composio',
     JSON.stringify({ key, user, id: randomUUID(), session: result }),
   );
@@ -221,7 +221,7 @@ export async function connect(slug: z.infer<typeof toolkit>) {
     const link = await createLink(replacement.session_id);
     if (saved()?.id !== value.id)
       throw new Error(i18nT('connectors.composio_configuration_has_been'));
-    hostPorts().secrets.write(
+    await hostPorts().secrets.write(
       'composio',
       JSON.stringify({ ...value, id: randomUUID(), session: replacement }),
     );
