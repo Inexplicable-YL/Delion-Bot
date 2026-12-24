@@ -7,6 +7,7 @@ import {
   type RequestProfile,
 } from '../context/request-profile';
 import type { RequestTrace } from '../context/request-trace';
+import type { ResponseSummary } from '../context/request-response';
 import { normalizeUsage } from '../context/usage-normalize';
 
 type Route = Pick<Model<Api>, 'id' | 'api' | 'provider' | 'baseUrl'>;
@@ -182,7 +183,7 @@ export class RequestPrefixHistory {
           currentProfile = undefined;
         }
       },
-      finish: (accepted: boolean, usage?: InputUsage) => {
+      finish: (accepted: boolean, usage?: InputUsage, response?: ResponseSummary) => {
         const comparison = compare(this.previous, current);
         if (currentProfile && trace) {
           const diff = compareProfiles(this.previousProfile, currentProfile);
@@ -211,6 +212,7 @@ export class RequestPrefixHistory {
                 ...(normalized.cost && { cost: normalized.cost }),
               },
             }),
+            ...(response && { response }),
           });
         }
         if (!accepted) return comparison;

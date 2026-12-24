@@ -1,4 +1,5 @@
 import type { NormalizedUsageCost } from './usage-normalize';
+import type { ResponseSummary } from './request-response';
 import type { DetailedProfileDiff, ProfileRoute, RequestProfile } from './request-profile';
 
 export interface RequestTraceModel {
@@ -29,6 +30,7 @@ export interface RequestTraceEntry {
   profile: RequestProfile;
   diff: DetailedProfileDiff;
   usage?: RequestTraceUsage;
+  response?: ResponseSummary;
 }
 
 const maxEntries = 32;
@@ -44,6 +46,7 @@ export class RequestTrace {
     profile: RequestProfile;
     diff: DetailedProfileDiff;
     usage?: RequestTraceUsage;
+    response?: ResponseSummary;
   }) {
     const entry: RequestTraceEntry = {
       index: ++this.sequence,
@@ -58,6 +61,7 @@ export class RequestTrace {
       profile: input.profile,
       diff: input.diff,
       ...(input.usage && { usage: input.usage }),
+      ...(input.response && { response: input.response }),
     };
     this.items.push(entry);
     if (this.items.length > maxEntries) this.items.splice(0, this.items.length - maxEntries);

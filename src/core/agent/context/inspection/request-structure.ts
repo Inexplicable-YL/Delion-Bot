@@ -31,6 +31,27 @@ function profileSummary(profile: RequestProfile) {
   };
 }
 
+function responseRow(entry: RequestTraceEntry) {
+  const { response } = entry;
+  if (!response) return undefined;
+  return {
+    outcome: response.outcome,
+    stopReason: response.stopReason,
+    blocks: response.blocks,
+    textBytes: response.textBytes,
+    thinkingBytes: response.thinkingBytes,
+    toolCalls: response.toolCalls.slice(0, 12).map((call) => ({
+      id: call.id,
+      name: call.name,
+      argumentBytes: call.argumentBytes,
+      argumentDigest: call.argumentDigest,
+      signed: call.signed,
+    })),
+    signed: response.signed,
+    ...(response.errorBytes !== undefined && { errorBytes: response.errorBytes }),
+  };
+}
+
 function traceRow(entry: RequestTraceEntry) {
   const { diff, profile, usage } = entry;
   return {
@@ -89,6 +110,7 @@ function traceRow(entry: RequestTraceEntry) {
         cacheMarkers: diff.cacheMarkers,
       }),
     profile: profileSummary(profile),
+    ...(entry.response && { response: responseRow(entry) }),
     ...(usage && {
       usage: {
         promptTokens: usage.promptTokens,
@@ -120,6 +142,9 @@ export function requestReport(trace?: RequestTrace) {
   let usageSamples = 0;
   let invalidUsage = 0;
   let currentMessages = 0;
+  let responseSamples = 0;
+  let responseToolCalls = 0;
+  const responseOutcomes: Record<string, number> = {};
   for (const entry of entries) {
     relations[entry.diff.relation] = (relations[entry.diff.relation] ?? 0) + 1;
     if (entry.diff.cache)
@@ -127,6 +152,12 @@ export function requestReport(trace?: RequestTrace) {
     if (entry.accepted) accepted++;
     else rejected++;
     currentMessages = entry.profile.messages.length;
+    if (entry.response) {
+      responseSamples++;
+      responseOutcomes[entry.response.outcome] =
+        (responseOutcomes[entry.response.outcome] ?? 0) + 1;
+      responseToolCalls += entry.response.toolCalls.length;
+    }
     if (!entry.usage) continue;
     usageSamples++;
     promptTokens += entry.usage.promptTokens;
@@ -148,6 +179,11 @@ export function requestReport(trace?: RequestTrace) {
         ...(Object.keys(cacheChanges).length > 0 && { cacheChanges }),
       }),
       ...(lastAccepted && { latestAcceptedIndex: lastAccepted.index }),
+      ...(responseSamples > 0 && {
+        responseSamples,
+        responseOutcomes,
+        responseToolCalls,
+      }),
       ...(usageSamples > 0 && {
         usageSamples,
         inputTokens,

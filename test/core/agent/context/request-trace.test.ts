@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RequestPrefixHistory } from '../../../../src/core/agent/stream/request-prefix-history';
 import { RequestTrace } from '../../../../src/core/agent/context/request-trace';
+import { summarizeResponse } from '../../../../src/core/agent/context/request-response';
 import { requestReport } from '../../../../src/core/agent/context/inspection/request-structure';
 
 const model = {
@@ -81,7 +82,30 @@ describe('request trace', () => {
         { role: 'assistant', content: [{ type: 'text', text: 'secret assistant reply' }] },
       ]),
     );
-    third.finish(true, { input: 160, output: 25, cacheRead: 0, cacheWrite: 0 });
+    third.finish(
+      true,
+      { input: 160, output: 25, cacheRead: 0, cacheWrite: 0 },
+      summarizeResponse({
+        role: 'assistant',
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        model: 'claude-test',
+        timestamp: 0,
+        stopReason: 'toolUse',
+        content: [
+          { type: 'text', text: 'private response text' },
+          { type: 'toolCall', id: 'call-1', name: 'read', arguments: { path: '/private' } },
+        ],
+        usage: {
+          input: 160,
+          output: 25,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 185,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      } as never),
+    );
 
     const entries = trace.entries();
     expect(entries.map((entry) => entry.accepted)).toEqual([true, false, true]);
@@ -99,6 +123,9 @@ describe('request trace', () => {
       usageSamples: 3,
       promptTokens: 410,
       outputTokens: 75,
+      responseSamples: 1,
+      responseOutcomes: { tool_use: 1 },
+      responseToolCalls: 1,
     });
     expect(report.rows.map((row) => row.index)).toEqual([3, 2, 1]);
     expect(report.rows[0]).toMatchObject({
@@ -106,8 +133,15 @@ describe('request trace', () => {
       model: 'claude-test',
       relation: 'append',
       profile: { tools: 1, declaredToolNames: ['read'] },
+      response: {
+        outcome: 'tool_use',
+        blocks: { text: 1, toolCall: 1 },
+        toolCalls: [{ id: 'call-1', name: 'read' }],
+      },
     });
     const serialized = JSON.stringify(report);
-    expect(serialized).not.toMatch(/private first|secret assistant|system prompt/);
+    expect(serialized).not.toMatch(
+      /private first|secret assistant|system prompt|private response|private\/file/,
+    );
   });
 });

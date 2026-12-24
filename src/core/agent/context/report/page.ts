@@ -55,7 +55,7 @@ const guidance: Record<ContextView, string> = {
   calibration:
     'Local estimate bias against reported provider prompt usage, per provider and model. Adjustments apply only after enough samples.',
   requests:
-    'Recent provider requests in this live session, newest first. Compares structural prefixes, tool names, system block changes and message metadata without message text.',
+    'Recent provider requests in this live session, newest first. Compares structural prefixes, tool names, system block changes, message metadata and response summaries without message text.',
   compaction:
     'Stored compaction checkpoints and live compaction attempts, newest first. Audits summary quality, token totals, retained entries, file lists and segments without including summary text.',
   messages:
