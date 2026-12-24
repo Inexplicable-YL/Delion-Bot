@@ -1,10 +1,10 @@
 import {
   appendFileSync,
   closeSync,
+  fstatSync,
   fsyncSync,
   openSync,
   readSync,
-  statSync,
   unlinkSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -474,23 +474,23 @@ function isRecord(value: unknown): value is LogRecord {
 }
 
 function readTail(path: string, limit: number): { text: string; truncated: boolean } {
-  const { size } = statSync(path);
-  const length = Math.min(size, limit);
-  const buffer = Buffer.alloc(length);
   const fd = openSync(path, 'r');
-  let read = 0;
   try {
+    const { size } = fstatSync(fd);
+    const length = Math.min(size, limit);
+    const buffer = Buffer.alloc(length);
+    let read = 0;
     while (read < length) {
       const count = readSync(fd, buffer, read, length - read, size - length + read);
       if (!count) break;
       read += count;
     }
+    const text = buffer.toString('utf8', 0, read);
+    if (length === size) return { text, truncated: false };
+    return { text: text.slice(text.indexOf('\n') + 1), truncated: true };
   } finally {
     closeSync(fd);
   }
-  const text = buffer.toString('utf8', 0, read);
-  if (length === size) return { text, truncated: false };
-  return { text: text.slice(text.indexOf('\n') + 1), truncated: true };
 }
 
 export function readLog(directory: string, query: LogQuery = {}): LogPage {

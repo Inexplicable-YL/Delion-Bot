@@ -354,6 +354,21 @@ describe('verified history', () => {
     expect(count('corrupt', 'session_files')).toBe(1);
   });
 
+  it('does not trust a file that another program changed while it was being checked', () => {
+    writeFileSync(file, header + user('a', null, 'first'));
+    let changed = false;
+    provideTestHostPorts({
+      database: () => {
+        if (!changed) appendFileSync(file, '{"type":"message","id":"b"');
+        changed = true;
+        return db;
+      },
+      paths: { userData: () => root },
+    });
+    expect(open()).toMatchObject({ status: 'ok', issues: {} });
+    expect(open()).toMatchObject({ status: 'repaired', issues: { 'truncated-tail': 1 } });
+  });
+
   it('detects verified history that disappeared at a line boundary', () => {
     start();
     truncateSync(file, Buffer.byteLength(header + user('a', null, 'first')));

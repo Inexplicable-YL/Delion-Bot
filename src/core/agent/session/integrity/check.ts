@@ -6,7 +6,7 @@ import {
   openSync,
   readFileSync,
   readSync,
-  statSync,
+  type BigIntStats,
 } from 'node:fs';
 import { basename } from 'node:path';
 import { z } from 'zod';
@@ -235,9 +235,17 @@ function announce(check: IntegrityCheck, result: SessionIntegrity) {
     });
 }
 
-function remember(file: string, result: SessionIntegrity) {
-  const info = statSync(file, { bigint: true, throwIfNoEntry: false });
-  if (!info) return;
+function openSession(file: string): number | undefined {
+  try {
+    return openSync(file, 'r');
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    throw error;
+  }
+}
+
+function remember(file: string, info: BigIntStats, result: SessionIntegrity) {
   recent.delete(file);
   if (recent.size >= recentLimit) recent.delete(recent.keys().next().value!);
   recent.set(file, { mtime: info.mtimeNs, size: info.size, result });
@@ -276,13 +284,29 @@ function missingFile({ sessionId, file, source }: IntegrityCheck): undefined {
 }
 
 export function verifySessionFile(check: IntegrityCheck): SessionIntegrity | undefined {
+  const { file } = check;
+  const descriptor = openSession(file);
+  if (descriptor === undefined) return missingFile(check);
+  let info: BigIntStats;
+  let content: Buffer;
+  try {
+    info = fstatSync(descriptor, { bigint: true });
+    const known = recent.get(file);
+    if (known?.mtime === info.mtimeNs && known.size === info.size && settled(known.result))
+      return known.result;
+    content = readFileSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+  return verifyContent(check, info, content);
+}
+
+function verifyContent(
+  check: IntegrityCheck,
+  info: BigIntStats,
+  content: Buffer,
+): SessionIntegrity | undefined {
   const { sessionId, file } = check;
-  const info = statSync(file, { bigint: true, throwIfNoEntry: false });
-  if (!info) return missingFile(check);
-  const known = recent.get(file);
-  if (known?.mtime === info.mtimeNs && known.size === info.size && settled(known.result))
-    return known.result;
-  const content = readFileSync(file);
   const stored = sessionId === undefined ? undefined : storedIntegrity(sessionId, file);
   const now = Date.now();
   if (
@@ -291,7 +315,7 @@ export function verifySessionFile(check: IntegrityCheck): SessionIntegrity | und
     stored.bytes === content.length &&
     stored.sha256 === digest(content)
   ) {
-    remember(file, stored);
+    remember(file, info, stored);
     return stored;
   }
   if (!content.length && !stored?.bytes) return undefined;
@@ -307,7 +331,7 @@ export function verifySessionFile(check: IntegrityCheck): SessionIntegrity | und
   }
   if (result.status === 'unreadable' || (found.repairedAt === null && issues['parent-cycle']))
     throw unreadable(file);
-  remember(file, result);
+  if (found.repairedAt === null) remember(file, info, result);
   return result;
 }
 
