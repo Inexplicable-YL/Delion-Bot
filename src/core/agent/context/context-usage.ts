@@ -283,10 +283,13 @@ export function projectedUsage(
     fitted,
     session.sessionManager.getBranch(),
   );
+  const measured = view?.usageCalibration
+    ? view.usageCalibration.adjustMeasured(session.model, { tokens, reported, trailing })
+    : { tokens, reported, trailing };
   return {
     ...usage,
-    tokens,
-    percent: (tokens / usage.contextWindow) * 100,
-    ...((!reported || trailing > 0) && { estimated: true }),
+    tokens: measured.tokens,
+    percent: (measured.tokens / usage.contextWindow) * 100,
+    ...((!reported || measured.trailing > 0) && { estimated: true }),
   };
 }

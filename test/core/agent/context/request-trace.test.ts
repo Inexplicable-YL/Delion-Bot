@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { RequestPrefixHistory } from '../../../../src/core/agent/stream/request-prefix-history';
+import { RequestTrace } from '../../../../src/core/agent/context/request-trace';
+import { requestReport } from '../../../../src/core/agent/context/inspection/request-structure';
+
+const model = {
+  id: 'claude-test',
+  provider: 'anthropic',
+  api: 'anthropic-messages',
+  baseUrl: 'https://example.test',
+};
+
+function payload(messages: unknown[]) {
+  return {
+    system: 'system prompt',
+    tools: [{ name: 'read', description: 'read', input_schema: { type: 'object' } }],
+    messages,
+  };
+}
+
+describe('request trace', () => {
+  it('keeps bounded entries with diffs and normalized usage', () => {
+    const trace = new RequestTrace();
+    const profile = {
+      route: 'route',
+      provider: 'anthropic',
+      api: 'anthropic-messages',
+      model: 'claude-test',
+      tools: [],
+      toolsDigest: 'tools',
+      toolsCacheMarkers: 0,
+      system: { blocks: [], digest: 'system', bytes: 0, cacheMarkers: 0 },
+      messages: [],
+      cachePolicy: 'policy',
+      cachePositions: 'positions',
+      cacheMarkers: 0,
+      bodyBytes: 10,
+    };
+    const base = {
+      accepted: true,
+      model,
+      profile,
+      diff: {
+        relation: 'initial' as const,
+        sharedMessages: 0,
+        sharedBytes: 0,
+        previousMessages: 0,
+        currentMessages: 0,
+        bodyBytesAfter: 10,
+      },
+    };
+    for (let index = 0; index < 40; index++)
+      trace.record({ ...base, accepted: index % 2 === 0, timestamp: index });
+    expect(trace.size()).toBe(32);
+    expect(trace.entries()[0]!.timestamp).toBe(8);
+    expect(trace.latest()!.timestamp).toBe(39);
+    trace.clear();
+    expect(trace.size()).toBe(0);
+  });
+
+  it('records accepted and rejected attempts and builds a text-free request report', () => {
+    const trace = new RequestTrace();
+    const history = new RequestPrefixHistory(trace);
+    const first = history.attempt(model);
+    first.capture(payload([{ role: 'user', content: 'private first message' }]));
+    first.finish(true, { input: 100, output: 20, cacheRead: 0, cacheWrite: 0 });
+
+    const second = history.attempt(model);
+    second.capture(
+      payload([
+        { role: 'user', content: 'private first message' },
+        { role: 'assistant', content: [{ type: 'text', text: 'secret assistant reply' }] },
+      ]),
+    );
+    second.finish(false, { input: 150, output: 30, cacheRead: 0, cacheWrite: 0 });
+
+    const third = history.attempt(model);
+    third.capture(
+      payload([
+        { role: 'user', content: 'private first message' },
+        { role: 'assistant', content: [{ type: 'text', text: 'secret assistant reply' }] },
+      ]),
+    );
+    third.finish(true, { input: 160, output: 25, cacheRead: 0, cacheWrite: 0 });
+
+    const entries = trace.entries();
+    expect(entries.map((entry) => entry.accepted)).toEqual([true, false, true]);
+    expect(entries[1]!.diff.relation).toBe('append');
+    expect(entries[2]!.diff.relation).toBe('append');
+    expect(entries[2]!.diff.sharedMessages).toBe(1);
+    expect(entries[2]!.usage?.promptTokens).toBe(160);
+
+    const report = requestReport(trace);
+    expect(report.summary).toMatchObject({
+      traceEntries: 3,
+      accepted: 2,
+      rejected: 1,
+      latestAcceptedIndex: 3,
+      usageSamples: 3,
+      promptTokens: 410,
+      outputTokens: 75,
+    });
+    expect(report.rows.map((row) => row.index)).toEqual([3, 2, 1]);
+    expect(report.rows[0]).toMatchObject({
+      accepted: true,
+      model: 'claude-test',
+      relation: 'append',
+      profile: { tools: 1, declaredToolNames: ['read'] },
+    });
+    const serialized = JSON.stringify(report);
+    expect(serialized).not.toMatch(/private first|secret assistant|system prompt/);
+  });
+});

@@ -16,6 +16,8 @@ export interface RequestView {
     collaboration: string | null | undefined;
   };
   calibration?: import('./tool-calibration').ToolCalibration;
+  usageCalibration?: import('./usage-calibration').UsageCalibration;
+  requestTrace?: import('./request-trace').RequestTrace;
   autoCompactAt?: number;
   precompute?: () => void;
   stopPrecompute?: () => void;

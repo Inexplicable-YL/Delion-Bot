@@ -1,12 +1,13 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { runtimeContextDetails } from '../runtime-context';
 import { shortLabel } from '../text-navigation';
+import { forecastContext, type ForecastLimits } from '../footprint-forecast';
 
 function amount(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-export function budgetReport(messages: readonly AgentMessage[]) {
+export function budgetReport(messages: readonly AgentMessage[], limits: ForecastLimits = {}) {
   const rows = [];
   const turnPrompts = new Map<number, number>();
   let turn = 0;
@@ -86,6 +87,7 @@ export function budgetReport(messages: readonly AgentMessage[]) {
   const averageTurnGrowth = growth.length
     ? Math.round(growth.reduce((sum, value) => sum + value, 0) / growth.length)
     : undefined;
+  const forecast = forecastContext(messages, limits).summary;
   return {
     rows: rows.reverse(),
     summary: {
@@ -100,6 +102,7 @@ export function budgetReport(messages: readonly AgentMessage[]) {
       ...(peakPrompt > 0 && { peakPrompt }),
       ...(latestPrompt !== undefined && { latestPrompt }),
       ...(averageTurnGrowth !== undefined && { averageTurnGrowth }),
+      ...(forecast.samples > 0 && { forecast }),
     },
   };
 }

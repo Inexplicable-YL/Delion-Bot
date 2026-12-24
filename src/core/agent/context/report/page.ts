@@ -12,6 +12,9 @@ export const contextViews = [
   'sections',
   'reminders',
   'budget',
+  'cost',
+  'calibration',
+  'requests',
   'messages',
   'turns',
   'media',
@@ -46,7 +49,12 @@ const guidance: Record<ContextView, string> = {
   reminders:
     'Hidden context, reminder and update messages from session history, newest first. Use messages for projected costs.',
   budget:
-    'Runtime pressure updates and reported request prompt sizes, newest first. Prompt totals include cached input.',
+    'Runtime pressure updates, reported request prompt sizes and growth forecast, newest first. Prompt totals include cached input.',
+  cost: 'Reported request token costs, newest first. Rows use provider-billed cost when available, otherwise catalog rates for the current model. Cache savings compare cache reads with uncached input pricing.',
+  calibration:
+    'Local estimate bias against reported provider prompt usage, per provider and model. Adjustments apply only after enough samples.',
+  requests:
+    'Recent provider requests in this live session, newest first. Compares structural prefixes, tool names, system block changes and message metadata without message text.',
   messages:
     'Largest estimated messages. Positions are zero-based in the current projection. Use ref to retrieve saved text.',
   turns:

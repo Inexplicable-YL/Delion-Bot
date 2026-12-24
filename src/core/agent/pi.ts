@@ -3,6 +3,10 @@ import type { SessionHooks } from './hooks/runner';
 import { hookModelHistory } from './hooks/result-projection';
 import { HookToolLifecycle } from './hooks/tool-lifecycle';
 import { ToolCalibration } from './context/tool-calibration';
+import { UsageCalibration } from './context/usage-calibration';
+import { RequestTrace } from './context/request-trace';
+import { forecastContext, forecastNotice } from './context/footprint-forecast';
+import { projectionIntegrity, publishIntegrity } from './context/projection-integrity';
 import { incrementalCompaction } from './context/incremental-compaction';
 import { contextFootprint, footprintNotice } from './context/footprint';
 import { workspaceBudget } from './context/workspace-evidence';
@@ -48,7 +52,7 @@ import {
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
 import { inspectProjection } from './context/report/projection';
-import { requestProjection } from './context/context-usage';
+import { requestProjection, messageTokens } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import { backgroundTaskReminderUpdate } from './context/system-reminder';
 import type { SystemReminderInput } from './context/system-reminder';
@@ -213,6 +217,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const view: RequestView = input.requestView ?? {};
   const calibration = new ToolCalibration();
   view.calibration = calibration;
+  const usageCalibration = new UsageCalibration();
+  view.usageCalibration = usageCalibration;
+  const requestTrace = new RequestTrace();
+  view.requestTrace = requestTrace;
   view.canReadSession =
     visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
   const toolHooks = input.hooks ? new HookToolLifecycle(input.hooks) : undefined;
@@ -556,12 +564,31 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   };
   view.stopPrecompute = segments.clear;
   const send = session.agent.streamFunction;
+  const measuredMeter: RequestMeter = (context, current) => {
+    const account = input.meter?.(context, current);
+    const active = current ?? session.model;
+    if (!active) return account;
+    let localTokens = 0;
+    for (const message of context.messages)
+      localTokens += messageTokens(
+        message as AgentMessage,
+        pi.estimateTokens,
+        active.id,
+        active.inputLimits?.images?.resize,
+        active,
+      );
+    usageCalibration.begin(active, localTokens);
+    return (reply) => {
+      usageCalibration.record(reply);
+      account?.(reply);
+    };
+  };
   session.agent.streamFunction = guardStream(
     async (model, context, options) => {
       if (
         session.retryAttempt &&
         !session.isCompacting &&
-        !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(model.baseUrl)
+        !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1])(?:[:/]|$)/i.test(model.baseUrl)
       ) {
         const until =
           Date.now() +
@@ -575,7 +602,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     (interrupt) => listenForSteering(session, () => interrupt(input.steeringContext?.())),
     () => session.isCompacting,
     input.auditSessionId,
-    input.meter,
+    measuredMeter,
+    requestTrace,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
@@ -825,7 +853,18 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       reminder.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
     }
     const fitted = projection.fit(requestContext);
-    const usage = projection.measure(fitted, branch);
+    publishIntegrity(
+      projectionIntegrity(fitted.messages, {
+        model: currentModel,
+      }),
+    );
+    const usage = usageCalibration.adjustMeasured(currentModel, projection.measure(fitted, branch));
+    const forecast = forecastContext(context, {
+      window: currentModel.contextWindow,
+      inputLimit,
+      autoCompactAt: view.autoCompactAt,
+      currentTokens: usage.tokens,
+    }).summary;
     const update = runtimeContextUpdate(
       context,
       baseSections,
@@ -836,9 +875,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         inputLimit,
         autoCompactAt: view.autoCompactAt,
         pressureAdvice: () =>
-          footprintNotice(
-            contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
-          ),
+          [
+            footprintNotice(
+              contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
+            ),
+            forecastNotice(forecast),
+          ]
+            .filter(Boolean)
+            .join(' '),
       },
       goal?.round,
     );

@@ -7,6 +7,11 @@ import { reportedCache } from './cache';
 import { budgetReport } from './budget';
 import { reminderReport } from './reminders';
 import { sectionReport } from './sections';
+import { calibrationReport } from './usage';
+import { requestReport } from '../inspection/request-structure';
+import { costReport } from '../cost-accounting';
+import { forecastContext, forecastNotice } from '../footprint-forecast';
+import { projectionIntegrity } from '../projection-integrity';
 import { toolReductions } from './reductions';
 import { mediaCosts, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
@@ -16,6 +21,27 @@ import { toolDiagnostics } from '../../../data/tool-diagnostics';
 type ProjectionArguments = Parameters<typeof requestProjection>;
 type Estimate = ProjectionArguments[2];
 type ResolveSystem = ProjectionArguments[3];
+
+function modelCostRates(model: ProjectionArguments[1]) {
+  if (!('cost' in model)) return undefined;
+  const raw = (model as { cost?: unknown }).cost;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const record = raw as Record<string, unknown>;
+  const rate = (key: string) => {
+    const value = record[key];
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+  };
+  return {
+    id: model.id,
+    provider: model.provider,
+    cost: {
+      input: rate('input'),
+      output: rate('output'),
+      cacheRead: rate('cacheRead'),
+      cacheWrite: rate('cacheWrite'),
+    },
+  };
+}
 
 function declarations(
   messages: readonly AgentMessage[],
@@ -154,7 +180,28 @@ export function inspectProjection(
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
     case 'budget': {
-      const report = budgetReport(history);
+      const report = budgetReport(history, {
+        window,
+        inputLimit,
+        autoCompactAt: view?.autoCompactAt,
+        currentTokens: fitted.tokens,
+      });
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'cost': {
+      const rates = modelCostRates(model);
+      const report = costReport(history, {
+        ...(rates && { model: rates }),
+        window,
+      });
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'calibration': {
+      const report = calibrationReport(view?.usageCalibration);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'requests': {
+      const report = requestReport(view?.requestTrace);
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
     case 'tools': {
@@ -164,27 +211,39 @@ export function inspectProjection(
       return reportPage(query, window, summary, rows);
     }
     case 'overview': {
-      const usage = projection.measure(fitted, branch);
+      const measured = projection.measure(fitted, branch);
+      const calibrated = view?.usageCalibration
+        ? view.usageCalibration.adjustMeasured(model, measured)
+        : measured;
       const report = contextFootprint(messages, estimate, resolveSystem);
       const limit = Math.min(inputLimit, view?.autoCompactAt ?? inputLimit);
+      const forecast = forecastContext(history, {
+        window,
+        inputLimit,
+        autoCompactAt: view?.autoCompactAt,
+        currentTokens: calibrated.tokens,
+      }).summary;
       return reportPage(query, window, {
         window,
         inputLimit,
         responseReserve: window - inputLimit,
         ...(view?.autoCompactAt !== undefined && { autoCompactAt: view.autoCompactAt }),
         ...summary,
-        reported: usage.reported,
-        estimatedSuffix: usage.trailing,
-        used: usage.tokens,
-        remaining: Math.max(0, limit - usage.tokens),
-        ...(usage.tokens > limit && { excess: usage.tokens - limit }),
+        reported: measured.reported,
+        ...(calibrated.tokens !== measured.tokens && { calibratedUsed: calibrated.tokens }),
+        estimatedSuffix: calibrated.trailing,
+        used: calibrated.tokens,
+        remaining: Math.max(0, limit - calibrated.tokens),
+        ...(calibrated.tokens > limit && { excess: calibrated.tokens - limit }),
         turns: report.turns,
         rounds: report.rounds,
         images: report.images,
         issues: report.issues,
         categories: report.categories,
         sections: report.sections,
-        advice: footprintNotice(report),
+        ...(forecast.samples > 0 && { forecast }),
+        integrity: projectionIntegrity(messages, { model }).summary,
+        advice: [footprintNotice(report), forecastNotice(forecast)].filter(Boolean).join(' '),
       });
     }
   }
