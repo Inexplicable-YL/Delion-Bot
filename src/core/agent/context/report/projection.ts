@@ -169,7 +169,10 @@ export function inspectProjection(
       categories: report.categories,
       sections: report.sections,
       ...(forecast.samples > 0 && { forecast }),
-      integrity: projectionIntegrity(messages, { model }).summary,
+      integrity: projectionIntegrity(messages, {
+        model,
+        maxImagesPerMessage: model.inputLimits?.images?.maxPerMessage,
+      }).summary,
       advice: [footprintNotice(report), forecastNotice(forecast)].filter(Boolean).join(' '),
     };
   };
@@ -183,6 +186,19 @@ export function inspectProjection(
         { ...summary, saved: rows[0]!.tokens - fitted.tokens },
         rows,
       );
+    }
+    case 'integrity': {
+      const integrity = projectionIntegrity(messages, {
+        model,
+        maxImagesPerMessage: model.inputLimits?.images?.maxPerMessage,
+      });
+      const rows = integrity.violations.map((violation) => ({
+        code: violation.code,
+        ...(violation.index !== undefined && { index: violation.index }),
+        ...(violation.toolCallId && { toolCallId: shortLabel(violation.toolCallId, 128) }),
+        ...(violation.count !== undefined && { count: violation.count }),
+      }));
+      return reportPage(query, window, { ...summary, ...integrity.summary }, rows);
     }
     case 'forecast': {
       const forecast = forecastContext(history, {
@@ -292,6 +308,10 @@ export function inspectProjection(
         window,
       });
       const cache = reportedCache(branch);
+      const integrity = projectionIntegrity(messages, {
+        model,
+        maxImagesPerMessage: model.inputLimits?.images?.maxPerMessage,
+      });
       const media = mediaSummary(
         mediaCosts(messages, estimate, undefined, model.inputLimits?.images?.resize, model),
       );
@@ -316,6 +336,7 @@ export function inspectProjection(
         requests: requests.summary,
         compaction: compaction.summary,
         cache: cache.summary,
+        integrity: integrity.summary,
       });
     }
   }

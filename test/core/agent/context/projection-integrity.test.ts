@@ -109,3 +109,41 @@ describe('projection integrity', () => {
     );
   });
 });
+
+it('reports projection integrity rows through the inspection view', async () => {
+  const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
+  const { estimateTokens } = await import('@earendil-works/pi-coding-agent');
+  const { preloadPi } = await import('../../../../src/core/agent/session/store');
+  const { inspectProjection } =
+    await import('../../../../src/core/agent/context/report/projection');
+  await preloadPi();
+  const model = {
+    id: 'one',
+    provider: 'local',
+    contextWindow: 32000,
+    maxTokens: 4096,
+    inputLimits: { images: { maxPerMessage: 1 } },
+  };
+  const history = [
+    user([
+      { type: 'image', data: 'abc', mimeType: 'image/png' },
+      { type: 'image', data: 'def', mimeType: 'image/png' },
+    ]),
+  ];
+  const raw = inspectProjection(
+    { context: 'integrity' },
+    [],
+    history,
+    model,
+    estimateTokens,
+    getCurrentSystemMessage,
+  );
+  const report = JSON.parse(raw.content[0]!.text);
+  expect(report).toMatchObject({
+    context: 'integrity',
+    valid: false,
+    violations: 1,
+    codes: { 'image-limit-exceeded': 1 },
+    items: [{ code: 'image-limit-exceeded', index: 0, count: 2 }],
+  });
+});

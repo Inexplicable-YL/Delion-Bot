@@ -12,7 +12,7 @@ export type ModelIdentity = {
   provider: string;
   api?: string;
   input?: readonly string[];
-  inputLimits?: { images?: { resize?: ImageTokenLimits } };
+  inputLimits?: { images?: { resize?: ImageTokenLimits; maxPerMessage?: number } };
   thinkingPrefixBinding?: boolean;
 };
 

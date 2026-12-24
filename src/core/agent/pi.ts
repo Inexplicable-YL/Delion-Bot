@@ -936,6 +936,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     publishIntegrity(
       projectionIntegrity(fitted.messages, {
         model: currentModel,
+        maxImagesPerMessage: currentModel.inputLimits?.images?.maxPerMessage,
       }),
     );
     const usage = usageCalibration.adjustMeasured(currentModel, projection.measure(fitted, branch));

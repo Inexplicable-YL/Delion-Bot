@@ -5,6 +5,7 @@ export const contextViews = [
   'snapshot',
   'stages',
   'forecast',
+  'integrity',
   'reductions',
   'cache',
   'attempts',
@@ -47,6 +48,8 @@ const guidance: Record<ContextView, string> = {
     'Sequential local estimates. Positive savings reduce the next prompt. Stored history is unchanged.',
   forecast:
     'Reported prompt, output, cache read and context growth per completed request, newest first. Growth compares context within the current compaction segment. Risk reflects remaining requests and turns before the compaction threshold.',
+  integrity:
+    'Structural checks of the current projection. Rows report unpaired or duplicate tool calls, mismatched tool names, signed blocks from another model and messages over image limits.',
   tools:
     'Projected tool outputs, largest first. Use ref to inspect saved text. Issues include incomplete results.',
   declarations:
