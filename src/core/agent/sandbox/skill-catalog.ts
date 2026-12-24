@@ -124,31 +124,46 @@ export function skillCatalogPrompt(
     });
   const heading =
     'Enabled skill names. Search descriptions with read_skill query. Read by exact name.';
-  const notice =
+  const undescribed =
     'Some skills are listed by name only to fit the context budget. Use read_skill with a name to load instructions.';
-  const names = visible.map((skill) => JSON.stringify(skill.name));
-  const rows = names.slice();
-  const described = new Set<number>();
-  let remaining = budget - cost([heading, ...names, notice].join('\n')) - 2;
-  for (const [index, skill] of visible.entries()) {
-    const slots = visible.length - index;
+  const unlisted =
+    'More enabled skills are available. Use read_skill with a query to search all skill names and descriptions.';
+  const rows: string[] = [];
+  const included: Skill[] = [];
+  let remaining = budget - cost(heading) - Math.max(cost(undescribed), cost(unlisted)) - 2;
+  for (const skill of visible) {
+    const name = JSON.stringify(skill.name);
+    const size = cost(name) + 1;
+    if (size > remaining) continue;
+    rows.push(name);
+    included.push(skill);
+    remaining -= size;
+  }
+  const names = rows.slice();
+  const described: number[] = [];
+  for (const [index, skill] of included.entries()) {
+    const slots = included.length - index;
     const allowance = Math.min(remaining - 2, Math.max(16, Math.floor(remaining / slots) - 2));
     if (allowance < 6) break;
     const description = JSON.stringify(shortLabel(skill.description, allowance * 4));
     const size = cost(': ' + description);
     if (size > remaining) continue;
     rows[index] += ': ' + description;
-    described.add(index);
+    described.push(index);
     remaining -= size;
   }
-  const render = () =>
-    [heading, ...rows, ...(described.size < visible.length ? [notice] : [])].join('\n');
-  let prompt = render();
-  while (cost(prompt) > budget && described.size > 0) {
-    const index = visible.findLastIndex((_, position) => described.has(position));
-    described.delete(index);
-    rows[index] = names[index]!;
-    prompt = render();
+  while (rows.length) {
+    const notice =
+      rows.length < visible.length
+        ? [unlisted]
+        : described.length < visible.length
+          ? [undescribed]
+          : [];
+    const prompt = [heading, ...rows, ...notice].join('\n');
+    if (cost(prompt) <= budget) return prompt;
+    const index = described.pop();
+    if (index === undefined) rows.pop();
+    else rows[index] = names[index]!;
   }
-  return prompt;
+  return unlisted;
 }

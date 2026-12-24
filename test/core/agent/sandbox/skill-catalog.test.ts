@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { skillCatalogPrompt } from '../../../../src/core/agent/sandbox/skill-catalog';
+import { projectionCost } from '../../../../src/core/agent/context/text-cost';
 import { loadPi } from '../../../../src/core/agent/pi';
 import { provideTestHostPorts } from '../../host-mock';
 
@@ -14,15 +15,16 @@ const skill = (name: string, description: string) => ({
   disableModelInvocation: false,
 });
 
-it('lists every skill name when descriptions exceed the catalog budget', async () => {
+it('keeps skill names within the catalog budget and points to search for the rest', async () => {
   const pi = await loadPi();
   const skills = Array.from({ length: 60 }, (_, index) =>
     skill('skill-' + index, 'Long guidance '.repeat(120)),
   );
   const prompt = skillCatalogPrompt(skills, pi.formatSkillsForPrompt, 6400);
   expect(prompt).toContain('"skill-0"');
-  expect(prompt).toContain('"skill-59"');
-  expect(prompt).toContain('listed by name only');
+  expect(prompt).not.toContain('"skill-59"');
+  expect(prompt).toContain('read_skill');
+  expect(projectionCost(prompt)).toBeLessThanOrEqual(128);
 });
 
 it('ranks repeated skill loads above a single later load', async () => {
