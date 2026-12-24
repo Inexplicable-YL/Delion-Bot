@@ -7,6 +7,12 @@ import { userTurn } from './journal/operations';
 import { fitTokenExcerpt, projectionCost } from './text-cost';
 import { requestEvidence } from './request-evidence';
 import { resolveCompactionBudgets } from './provider-budget';
+import {
+  formatFileLists,
+  normalizeFileLists,
+  stripFileLists,
+  summaryFileLists,
+} from './summary-fidelity';
 
 const stored = z.object({
   segments: z.array(z.object({ summary: z.string(), request: z.string() })),
@@ -142,18 +148,13 @@ export function rebuildHandoff(
 ) {
   const prior = stored.safeParse(details);
   const priorFiles = storedFiles.safeParse(details);
-  const readFiles = [
-    ...new Set([...(priorFiles.data?.readFiles ?? []), ...(files?.readFiles ?? [])]),
-  ];
-  const modifiedFiles = [
-    ...new Set([...(priorFiles.data?.modifiedFiles ?? []), ...(files?.modifiedFiles ?? [])]),
-  ].sort();
-  const modified = new Set(modifiedFiles);
-  const readOnly = readFiles.filter((path) => !modified.has(path)).sort();
+  const summaryFiles =
+    !prior.success && previousSummary ? summaryFileLists(previousSummary) : undefined;
+  const fallbackSummary = previousSummary ? stripFileLists(previousSummary) : '';
   const earlier = prior.success
     ? prior.data.segments
-    : previousSummary
-      ? [{ summary: previousSummary, request: '' }]
+    : fallbackSummary
+      ? [{ summary: fallbackSummary, request: '' }]
       : [];
   const segments = [...earlier, ...added];
   const count = (value: string) => projectionCost(value, modelId);
@@ -179,12 +180,19 @@ export function rebuildHandoff(
     ),
   ];
   const ledger = fit(requests.join('\n'), Math.floor(budget / 5));
-  const fileLists = [
-    readOnly.length ? `<read-files>\n${readOnly.join('\n')}\n</read-files>` : '',
-    modifiedFiles.length ? `<modified-files>\n${modifiedFiles.join('\n')}\n</modified-files>` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const lists = normalizeFileLists(
+    [
+      ...(summaryFiles?.read.values ?? []),
+      ...(priorFiles.data?.readFiles ?? []),
+      ...(files?.readFiles ?? []),
+    ],
+    [
+      ...(summaryFiles?.modified.values ?? []),
+      ...(priorFiles.data?.modifiedFiles ?? []),
+      ...(files?.modifiedFiles ?? []),
+    ],
+  );
+  const fileLists = formatFileLists(lists.readFiles, lists.modifiedFiles);
   let remaining = Math.max(
     0,
     budget - count(status) - count(ledger) - count(fileLists) - segments.length * 6,
@@ -198,8 +206,7 @@ export function rebuildHandoff(
   }
   return {
     segments,
-    readFiles: readOnly,
-    modifiedFiles,
+    ...lists,
     summary: fit([...summaries, ledger, status, fileLists].filter(Boolean).join('\n\n'), budget),
   };
 }

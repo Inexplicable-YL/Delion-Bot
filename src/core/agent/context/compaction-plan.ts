@@ -11,6 +11,7 @@ import { resolveCompactionBudgets, resolveContextLimits } from './provider-budge
 import { messageTokens, requestProjection } from './context-usage';
 import type { RequestView } from './request-prefix';
 import { summaryRequests } from './summary-request';
+import { normalizeFileLists, summaryFileLists } from './summary-fidelity';
 import { trimSummary } from './trim-summary';
 
 export async function planCompaction(
@@ -67,6 +68,11 @@ export async function planCompaction(
     : summaryRequests(preparation, summaryWindow, customInstructions, target?.model.id ?? model.id);
   const notes = handoffNotes([...earlier, ...messages], budgets.handoffBudget);
   const emergency = () => {
+    const previousFiles = summaryFileLists(previousSummary ?? '');
+    const files = normalizeFileLists(
+      [...fileOps.read, ...previousFiles.read.values],
+      [...fileOps.written, ...fileOps.edited, ...previousFiles.modified.values],
+    );
     const { summary, trim } = trimSummary({
       messages,
       original,
@@ -77,6 +83,7 @@ export async function planCompaction(
       rebuiltActivity: previous?.type === 'compaction',
       overflow: reason === 'overflow',
       window,
+      files,
     });
     return {
       kind: 'trim' as const,
@@ -86,8 +93,7 @@ export async function planCompaction(
         firstKeptEntryId,
         details: {
           trim,
-          modifiedFiles: [...new Set([...fileOps.written, ...fileOps.edited])],
-          readFiles: [...fileOps.read],
+          ...files,
         },
       },
     };

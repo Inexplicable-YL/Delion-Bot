@@ -5,6 +5,7 @@ import { textExcerpt } from './result-budget';
 import { checkpointExcerpt } from './checkpoint-window';
 import { latestRequest, requestExcerpt, type compactedRequest } from './request-evidence';
 import { resolveCompactionBudgets } from './provider-budget';
+import { formatFileLists, stripFileLists } from './summary-fidelity';
 
 const previousTrim = z.object({
   trim: z.object({
@@ -26,6 +27,7 @@ export function trimSummary(input: {
   notes?: string;
   overflow: boolean;
   window: number;
+  files?: { readFiles: readonly string[]; modifiedFiles: readonly string[] };
 }) {
   const stored = previousTrim.safeParse(input.previousDetails);
   const previous = stored.success && !input.original?.reset ? stored.data.trim : undefined;
@@ -63,7 +65,11 @@ export function trimSummary(input: {
       remaining -= cost;
     }
   }
-  const earlier = input.original?.reset ? '' : (previous?.summary ?? input.previousSummary ?? '');
+  const earlier = input.original?.reset
+    ? ''
+    : input.files
+      ? stripFileLists(previous?.summary ?? input.previousSummary ?? '')
+      : (previous?.summary ?? input.previousSummary ?? '');
   const lastReply = reply || (continuing && latestUser < 0 ? previous?.reply : '') || '';
   const activityText = [...activity].reverse().join('\n');
   const header = [
@@ -78,8 +84,17 @@ export function trimSummary(input: {
   };
   const notes =
     input.notes && Buffer.byteLength(input.notes) + 2 <= limit / 6 ? '\n\n' + input.notes : '';
-  const available =
-    limit - Buffer.byteLength(header + Object.values(labels).join('') + activityText + notes);
+  const files = input.files
+    ? formatFileLists(input.files.readFiles, input.files.modifiedFiles)
+    : '';
+  const filesBytes = files ? Math.min(Buffer.byteLength(files), Math.floor(limit / 3)) : 0;
+  const available = Math.max(
+    0,
+    limit -
+      Buffer.byteLength(header + Object.values(labels).join('') + activityText + notes) -
+      filesBytes -
+      (files ? 2 : 0),
+  );
   const requestBytes = parts.reduce(
     (sum, part, index) => sum + Buffer.byteLength(part) + (index ? 2 : 0),
     0,
@@ -100,7 +115,7 @@ export function trimSummary(input: {
     activity: activityText,
     summary: summaryText,
   };
-  const summary =
+  const body =
     header +
     labels.summary +
     trim.summary +
@@ -111,5 +126,8 @@ export function trimSummary(input: {
     notes +
     labels.activity +
     trim.activity;
+  const combined = files ? body + '\n\n' + files : body;
+  const summary =
+    files && Buffer.byteLength(combined) > limit ? checkpointExcerpt(combined, limit) : combined;
   return { summary, trim };
 }

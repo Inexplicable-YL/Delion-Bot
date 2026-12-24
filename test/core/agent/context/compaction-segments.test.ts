@@ -103,3 +103,22 @@ it('accumulates file operations into handoff file lists', () => {
   expect(summaryFilesCheck(result.summary, result).discrepancies).toEqual([]);
   expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
 });
+
+it('rebuilds file lists from a summary fallback without repeating them', () => {
+  const result = rebuildHandoff(
+    'Handoff notes.\n\n<read-files>\nold.ts\n</read-files>\n\n<modified-files>\nm.ts\n</modified-files>',
+    undefined,
+    [{ summary: 'new', request: '' }],
+    'verify current status',
+    8000,
+    'm',
+    { readFiles: ['new.ts'], modifiedFiles: ['m2.ts'] },
+  );
+  expect(result.readFiles).toEqual(['new.ts', 'old.ts']);
+  expect(result.modifiedFiles).toEqual(['m.ts', 'm2.ts']);
+  expect(result.summary).toContain('Handoff notes.');
+  expect(result.summary).toContain('<read-files>\nnew.ts\nold.ts\n</read-files>');
+  expect(result.summary).toContain('<modified-files>\nm.ts\nm2.ts\n</modified-files>');
+  expect(result.summary.match(/<read-files>/g)).toHaveLength(1);
+  expect(result.summary.match(/<modified-files>/g)).toHaveLength(1);
+});

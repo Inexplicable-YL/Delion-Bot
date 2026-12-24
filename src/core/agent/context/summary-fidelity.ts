@@ -260,6 +260,31 @@ function compareList(
   return [{ kind, missing, unexpected }];
 }
 
+export function normalizeFileLists(readFiles: readonly string[], modifiedFiles: readonly string[]) {
+  const modified = [...new Set(modifiedFiles)].sort();
+  const modifiedKeys = new Set(modified.map(pathKey));
+  return {
+    readFiles: [...new Set(readFiles)].filter((path) => !modifiedKeys.has(pathKey(path))).sort(),
+    modifiedFiles: modified,
+  };
+}
+
+export function formatFileLists(readFiles: readonly string[], modifiedFiles: readonly string[]) {
+  const lists = normalizeFileLists(readFiles, modifiedFiles);
+  return [
+    lists.readFiles.length ? `<read-files>\n${lists.readFiles.join('\n')}\n</read-files>` : '',
+    lists.modifiedFiles.length
+      ? `<modified-files>\n${lists.modifiedFiles.join('\n')}\n</modified-files>`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function stripFileLists(summary: string) {
+  return summary.replace(/<(read|modified)-files>[\s\S]*?<\/\1-files>/g, '').trim();
+}
+
 export function summaryFilesCheck(
   summary: string,
   details?: { readFiles?: readonly string[]; modifiedFiles?: readonly string[] },
