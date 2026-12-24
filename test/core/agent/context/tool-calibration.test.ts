@@ -1,7 +1,11 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import { ToolCalibration } from '../../../../src/core/agent/context/tool-calibration';
-import { requestProjection } from '../../../../src/core/agent/context/context-usage';
+import {
+  requestEstimate,
+  requestProjection,
+  requestTokens,
+} from '../../../../src/core/agent/context/context-usage';
 
 const tools = [
   { name: 'search', description: 'Find text', parameters: { type: 'object', properties: {} } },
@@ -51,6 +55,11 @@ it.each(['anthropic-messages', 'google-generative-ai'])(
     expect(
       projection.estimate(system) - projection.estimate({ ...system, toolsAdded: undefined }),
     ).toBe(230);
+    const sent = [system, { role: 'user' as const, content: 'go', timestamp: 2 }];
+    const estimate = requestEstimate(route, () => 10, { calibration });
+    expect(requestTokens(sent, estimate, getCurrentSystemMessage([system]))).toBe(
+      projection.measure({ messages: sent, tokens: 0, rewrittenAt: undefined }, []).tokens,
+    );
     expect(JSON.stringify(count.mock.calls)).not.toContain('private');
   },
 );

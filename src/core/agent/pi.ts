@@ -54,7 +54,7 @@ import {
 } from './prompt/memory';
 import { planCompaction } from './context/compaction-plan';
 import { inspectProjection } from './context/report/projection';
-import { requestProjection, messageTokens } from './context/context-usage';
+import { requestEstimate, requestProjection, requestTokens } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import { backgroundTaskReminderUpdate } from './context/system-reminder';
 import type { SystemReminderInput } from './context/system-reminder';
@@ -204,6 +204,7 @@ const COLLABORATION_STATE = 'nisyro-collaboration-state';
 
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
+  const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
@@ -648,16 +649,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const account = input.meter?.(context, current);
     const active = current ?? session.model;
     if (!active) return account;
-    let localTokens = 0;
-    for (const message of context.messages)
-      localTokens += messageTokens(
-        message as AgentMessage,
-        pi.estimateTokens,
-        active.id,
-        active.inputLimits?.images?.resize,
-        active,
-      );
-    usageCalibration.begin(active, localTokens);
+    const system = getCurrentSystemMessage(
+      context.messages.filter((message) => message.role === 'system'),
+    );
+    const estimate = requestEstimate(active, pi.estimateTokens, view);
+    usageCalibration.begin(
+      active,
+      requestTokens(context.messages, estimate, system),
+      calibration.read(active, system?.toolsAdded ?? []) !== undefined,
+    );
     return (reply) => {
       usageCalibration.record(reply);
       account?.(reply);
@@ -849,7 +849,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     { id: string; budget: number; sections: Record<string, string | null> } | undefined;
   session.agent.transformContext = async (messages, signal) => {
     const currentModel = session.model ?? model;
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     signal?.throwIfAborted();
     const branch = session.sessionManager.getBranch();
     const projection = requestProjection(
@@ -980,7 +979,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     return fitted.messages;
   };
   view.inspect = async (query) => {
-    const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
     return inspectProjection(
       query,
       session.sessionManager.getBranch(),

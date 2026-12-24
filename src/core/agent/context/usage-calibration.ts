@@ -46,6 +46,7 @@ interface RouteState {
   provider: string;
   api?: string;
   model: string;
+  toolsMeasured: boolean;
   samples: CalibrationSample[];
   rejected: number;
 }
@@ -55,6 +56,7 @@ interface PendingRequest {
   provider: string;
   api?: string;
   model: string;
+  toolsMeasured: boolean;
   localTokens: number;
   at: number;
 }
@@ -157,7 +159,7 @@ export class UsageCalibration {
   private readonly states = new Map<string, RouteState>();
   private pending: PendingRequest | undefined;
 
-  begin(model: CalibrationModel, localTokens: number) {
+  begin(model: CalibrationModel, localTokens: number, toolsMeasured = false) {
     if (!Number.isFinite(localTokens) || localTokens < minLocalTokens) {
       this.pending = undefined;
       return;
@@ -165,6 +167,7 @@ export class UsageCalibration {
     const fields = routeFields(model);
     this.pending = {
       ...fields,
+      toolsMeasured,
       localTokens: Math.round(localTokens),
       at: Date.now(),
     };
@@ -194,6 +197,10 @@ export class UsageCalibration {
     const ratio = actual / pending.localTokens;
     if (ratio < 0.25 || ratio > 4) return;
     const state = this.state(pending);
+    if (state.toolsMeasured !== pending.toolsMeasured) {
+      state.toolsMeasured = pending.toolsMeasured;
+      state.samples = [];
+    }
     state.samples.push({ local: pending.localTokens, actual, at: pending.at });
     if (state.samples.length > maxSamples)
       state.samples.splice(0, state.samples.length - maxSamples);
@@ -291,12 +298,7 @@ export class UsageCalibration {
     );
   }
 
-  private state(pending: {
-    route: string;
-    provider: string;
-    api?: string;
-    model: string;
-  }): RouteState {
+  private state(pending: PendingRequest): RouteState {
     let state = this.states.get(pending.route);
     if (!state) {
       state = {
@@ -304,6 +306,7 @@ export class UsageCalibration {
         provider: pending.provider,
         ...(pending.api && { api: pending.api }),
         model: pending.model,
+        toolsMeasured: pending.toolsMeasured,
         samples: [],
         rejected: 0,
       };

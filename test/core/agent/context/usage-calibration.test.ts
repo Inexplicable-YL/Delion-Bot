@@ -158,6 +158,21 @@ it('ignores mismatched replies, failures and small samples', () => {
   expect(calibration.records()[0]?.samples).toBe(1);
 });
 
+it('discards samples taken before tool definitions were measured', () => {
+  const calibration = new UsageCalibration();
+  for (const local of [1000, 2000, 3000]) {
+    calibration.begin(model, local);
+    calibration.record(reply(local + 500));
+  }
+  for (const local of [2500, 3500]) {
+    calibration.begin(model, local, true);
+    calibration.record(reply(local));
+  }
+  expect(calibration.records()[0]).toMatchObject({ samples: 2, biasTokens: 0 });
+  const measured = { tokens: 3000, reported: 0, trailing: 3000 };
+  expect(calibration.adjustMeasured(model, measured)).toEqual(measured);
+});
+
 it('exposes usage normalization for an assistant message', () => {
   expect(messageUsage(reply(100, 50))).toMatchObject({
     promptTokens: 150,

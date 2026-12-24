@@ -182,17 +182,13 @@ export async function estimateRequestUsage(
   return measureRequest(messages, model, estimate, branch, getCurrentSystemMessage, rewrittenAt);
 }
 
-export function requestProjection(
-  history: AgentMessage[],
-  model: ModelIdentity & { contextWindow: number; maxTokens: number },
+export function requestEstimate(
+  model: ModelIdentity,
   base: Estimate,
-  resolveSystem: SystemResolver,
   view?: RequestView,
-  observe?: (stage: string, messages: readonly AgentMessage[], estimate: Estimate) => void,
-) {
-  const inputLimit = compactionWindow(model);
+): Estimate {
   const costs = new WeakMap<AgentMessage, number>();
-  const estimate = (message: AgentMessage) => {
+  return (message) => {
     const known = costs.get(message);
     if (known !== undefined) return known;
     const remote =
@@ -213,6 +209,29 @@ export function requestProjection(
     costs.set(message, cost);
     return cost;
   };
+}
+
+export function requestTokens(
+  messages: readonly AgentMessage[],
+  estimate: Estimate,
+  system: AgentMessage | undefined,
+) {
+  return messages.reduce(
+    (sum, message) => (message.role === 'system' ? sum : sum + estimate(message)),
+    system ? estimate(system) : 0,
+  );
+}
+
+export function requestProjection(
+  history: AgentMessage[],
+  model: ModelIdentity & { contextWindow: number; maxTokens: number },
+  base: Estimate,
+  resolveSystem: SystemResolver,
+  view?: RequestView,
+  observe?: (stage: string, messages: readonly AgentMessage[], estimate: Estimate) => void,
+) {
+  const inputLimit = compactionWindow(model);
+  const estimate = requestEstimate(model, base, view);
   const trace: ProjectionTrace | undefined = observe
     ? (stage, messages) => observe(stage, messages, estimate)
     : undefined;
@@ -229,11 +248,7 @@ export function requestProjection(
   const fit = (messages: AgentMessage[]) => {
     if (preserve) {
       const system = resolveSystem(messages.filter((message) => message.role === 'system'));
-      const tokens = messages.reduce(
-        (sum, message) => (message.role === 'system' ? sum : sum + estimate(message)),
-        system ? estimate(system) : 0,
-      );
-      return { messages, tokens, rewrittenAt };
+      return { messages, tokens: requestTokens(messages, estimate, system), rewrittenAt };
     }
     const fitted = fitHistoryWindow(messages, inputLimit, estimate, resolveSystem, rewrittenAt);
     trace?.('history fit', fitted.messages);
