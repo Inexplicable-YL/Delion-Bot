@@ -1,6 +1,13 @@
 import { channel } from 'node:diagnostics_channel';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { checkSummaryQuality, type SummaryIssue } from './summary-quality';
+import {
+  summaryFidelity,
+  summaryFidelityCounts,
+  summaryFilesCheck,
+  type SummaryFidelityCounts,
+} from './summary-fidelity';
 import { summaryStructure } from './summary-structure';
 import { projectionCost } from './text-cost';
 
@@ -14,6 +21,10 @@ export type CompactionAuditCode =
   | 'empty-summary-section'
   | 'duplicate-summary-heading'
   | 'unclosed-summary-fence'
+  | 'unclosed-file-list'
+  | 'duplicate-file-list'
+  | 'missing-file-list'
+  | 'unexpected-file-list'
   | 'missing-first-kept'
   | 'missing-kept-entry'
   | 'invalid-details'
@@ -40,12 +51,14 @@ export interface CompactionAuditResult {
     tokenReduction?: number;
     reductionPercent?: number;
     segments?: number;
+    fidelity?: SummaryFidelityCounts;
   };
   summary: {
     valid: boolean;
     errors: number;
     warnings: number;
     codes: Record<string, number>;
+    fidelity?: SummaryFidelityCounts;
   };
 }
 
@@ -59,6 +72,7 @@ export interface CompactionAuditInput {
   firstKeptEntryId?: string;
   entryIds?: ReadonlySet<string>;
   reason?: string;
+  sourceMessages?: readonly AgentMessage[];
 }
 
 const detailsSchema = z.object({
@@ -144,10 +158,15 @@ export function auditCompaction(input: CompactionAuditInput): CompactionAuditRes
       issues.push({ code: 'invalid-tokens', severity: 'error', detail: label });
   }
   let segmentCount: number | undefined;
+  let parsedFiles: { readFiles?: string[]; modifiedFiles?: string[] } | undefined;
   if (input.details !== undefined) {
     const parsed = detailsSchema.safeParse(input.details);
     if (!parsed.success) issues.push({ code: 'invalid-details', severity: 'error' });
     else {
+      parsedFiles = {
+        ...(parsed.data.readFiles && { readFiles: parsed.data.readFiles }),
+        ...(parsed.data.modifiedFiles && { modifiedFiles: parsed.data.modifiedFiles }),
+      };
       const modified = fileIssues('modifiedFiles', parsed.data.modifiedFiles, issues);
       const read = fileIssues('readFiles', parsed.data.readFiles, issues);
       if (modified && read)
@@ -173,6 +192,31 @@ export function auditCompaction(input: CompactionAuditInput): CompactionAuditRes
             });
       }
     }
+  }
+  const filesCheck = summaryFilesCheck(input.summary, parsedFiles);
+  if (filesCheck.lists.read.unclosed || filesCheck.lists.modified.unclosed)
+    issues.push({ code: 'unclosed-file-list', severity: 'warning' });
+  const duplicateListPaths =
+    filesCheck.lists.read.duplicates + filesCheck.lists.modified.duplicates;
+  if (duplicateListPaths > 0)
+    issues.push({
+      code: 'duplicate-file-list',
+      severity: 'warning',
+      detail: String(duplicateListPaths),
+    });
+  for (const item of filesCheck.discrepancies) {
+    if (item.missing.length)
+      issues.push({
+        code: 'missing-file-list',
+        severity: 'warning',
+        detail: `${item.kind}: ${item.missing.slice(0, 4).join(', ')}`,
+      });
+    if (item.unexpected.length)
+      issues.push({
+        code: 'unexpected-file-list',
+        severity: 'warning',
+        detail: `${item.kind}: ${item.unexpected.slice(0, 4).join(', ')}`,
+      });
   }
   if (
     finiteNonnegative(input.beforeTokens) &&
@@ -214,6 +258,9 @@ export function auditCompaction(input: CompactionAuditInput): CompactionAuditRes
     finiteNonnegative(input.beforeTokens) && finiteNonnegative(input.afterTokens)
       ? input.beforeTokens! - input.afterTokens!
       : undefined;
+  const fidelity = input.sourceMessages?.length
+    ? summaryFidelityCounts(summaryFidelity(input.sourceMessages, input.summary))
+    : undefined;
   return {
     valid: errors === 0,
     issues,
@@ -226,8 +273,15 @@ export function auditCompaction(input: CompactionAuditInput): CompactionAuditRes
           reductionPercent: Math.round((tokenReduction * 1000) / input.beforeTokens!) / 10,
         }),
       ...(segmentCount !== undefined && { segments: segmentCount }),
+      ...(fidelity && { fidelity }),
     },
-    summary: { valid: errors === 0, errors, warnings, codes },
+    summary: {
+      valid: errors === 0,
+      errors,
+      warnings,
+      codes,
+      ...(fidelity && { fidelity }),
+    },
   };
 }
 

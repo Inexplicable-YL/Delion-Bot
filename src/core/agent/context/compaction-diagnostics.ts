@@ -1,5 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import { randomUUID } from 'node:crypto';
+import type { SummaryFidelityCounts } from './summary-fidelity';
 
 export type CompactionOutcome = 'running' | 'cancelled' | 'summary' | 'trim' | 'failed';
 
@@ -21,6 +22,7 @@ export interface CompactionAuditSummary {
   errors: number;
   warnings: number;
   codes: Readonly<Record<string, number>>;
+  fidelity?: SummaryFidelityCounts;
 }
 
 export interface CompactionAttemptRecord {

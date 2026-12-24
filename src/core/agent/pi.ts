@@ -454,6 +454,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               firstKeptEntryId: string;
             },
             modelId: string,
+            sourceMessages?: readonly AgentMessage[],
           ) => {
             const auditResult = auditCompaction({
               summary: result.summary,
@@ -464,6 +465,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               modelId,
               window: activeModel.contextWindow,
               reason: event.reason,
+              ...(sourceMessages?.length && { sourceMessages }),
             });
             publishCompactionAudit(auditResult, { reason: event.reason });
             return auditResult;
@@ -500,7 +502,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           try {
             const compaction = await segments.compact(plan, event);
             if (compaction) {
-              const auditResult = audit(compaction, plan.target?.model.id ?? activeModel.id);
+              const auditResult = audit(
+                compaction,
+                plan.target?.model.id ?? activeModel.id,
+                plan.messages,
+              );
               compactionDiagnostics.finish(attemptId, {
                 outcome: 'summary',
                 audit: auditResult.summary,
@@ -520,7 +526,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             }
             pendingCheckpoint = '';
             const emergency = plan.emergency().compaction;
-            const auditResult = audit(emergency, activeModel.id);
+            const auditResult = audit(emergency, activeModel.id, plan.messages);
             compactionDiagnostics.finish(attemptId, {
               outcome: 'trim',
               audit: auditResult.summary,
