@@ -13,6 +13,7 @@ import { useNavigationStore } from './navigation/view';
 import { useShortcuts } from './shell/shortcuts';
 import { connectAppearance } from './shell/theme';
 import { installKeyboardFocus } from './shell/keyboard-focus';
+import { installErrorReports } from './shell/error-reports';
 import { installTitleTooltips } from './shell/title-tooltip';
 import { initializeLocale } from './i18n';
 import { t } from '../../core/protocol/i18n';
@@ -20,6 +21,7 @@ import { useWorkspaceStore } from '../../modules/workspace/view';
 import { connectLibraryQueries } from '../../modules/library/view';
 import './styles/globals.css';
 
+installErrorReports();
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });

@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Button } from '../../../ui/Button';
 import { t } from '../../../core/protocol/i18n';
+import { reportRendererError } from './error-reports';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -25,6 +26,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       error,
       info.componentStack,
     );
+    reportRendererError('boundary', error, info.componentStack);
   }
 
   private retry = () => this.setState({ error: null });

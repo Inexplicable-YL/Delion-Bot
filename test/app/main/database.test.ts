@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({ root: '' }));
 import {
   closeDatabase,
   getDatabase,
+  migrationStatus,
   openDatabase,
   SCHEMA_VERSION,
 } from '../../../src/app/main/database';
@@ -47,6 +48,19 @@ afterEach(() => {
 });
 
 describe('current database format', () => {
+  it('reports missing and unknown migrations', () => {
+    freshRoot();
+    const db = openWorkspace();
+    const status = migrationStatus();
+    expect(status).toMatchObject({ applied: status.expected, missing: [], unknown: [] });
+    db.prepare("DELETE FROM schema_migrations WHERE module='remotes'").run();
+    db.prepare("INSERT INTO schema_migrations VALUES ('future', 'added-later', '')").run();
+    expect(migrationStatus()).toMatchObject({
+      missing: expect.arrayContaining([expect.stringMatching(/^remotes\//)]),
+      unknown: ['future/added-later'],
+    });
+  });
+
   it('creates and reopens the current database without losing data', () => {
     freshRoot();
     const db = openWorkspace();
@@ -86,6 +100,7 @@ describe('current database format', () => {
       { module: 'core', name: '20261219-agent-task-cleanup' },
       { module: 'core', name: '20261220-agent-task-outcome' },
       { module: 'core', name: '20261220-model-attempts' },
+      { module: 'core', name: '20261224-local-diagnostics' },
       { module: 'core', name: 'baseline' },
       { module: 'probe', name: '20260101-add-note' },
       { module: 'probe', name: 'baseline' },
@@ -122,7 +137,16 @@ describe('current database format', () => {
     freshRoot();
     const db = openWorkspace();
     db.exec(`DROP TABLE model_attempts;
-      DELETE FROM schema_migrations WHERE module='core' AND name='20261220-model-attempts';
+      DROP TABLE trace_events;
+      DROP TABLE session_integrity;
+      DELETE FROM schema_migrations WHERE module='core'
+        AND name IN ('20261220-model-attempts', '20261224-local-diagnostics');
+      DROP TRIGGER prune_tool_audit;
+      ALTER TABLE tool_audit DROP COLUMN turn_id;
+      ALTER TABLE tool_audit DROP COLUMN attempt_id;
+      DROP TRIGGER prune_permission_decisions;
+      ALTER TABLE permission_decisions DROP COLUMN turn_id;
+      ALTER TABLE permission_decisions DROP COLUMN tool_call_id;
       INSERT INTO sessions (id, file, created_at, updated_at) VALUES ('a','','',''), ('b','','','');`);
     closeDatabase();
     const upgraded = openWorkspace();
@@ -229,7 +253,9 @@ describe('current database format', () => {
     freshRoot();
     const db = openWorkspace();
     const insert = db.prepare(
-      `INSERT INTO permission_decisions VALUES (?, 'session', NULL, 'tool', 'Approve', 'once', 'once', '[]', ?)`,
+      `INSERT INTO permission_decisions
+        (request_id, session_id, project_id, capability, title, decision, scope, grant_fingerprints, decided_at)
+        VALUES (?, 'session', NULL, 'tool', 'Approve', 'once', 'once', '[]', ?)`,
     );
     const expired = '2020-01-01T00:00:00.000Z';
     insert.run('expired', expired);
@@ -241,6 +267,7 @@ describe('current database format', () => {
         SELECT 1 UNION ALL SELECT id + 1 FROM decisions WHERE id < 10001
       )
       INSERT INTO permission_decisions
+        (request_id, session_id, project_id, capability, title, decision, scope, grant_fingerprints, decided_at)
       SELECT id, 'session', NULL, 'tool', 'Approve', 'once', 'once', '[]', ? FROM decisions`,
     ).run(new Date().toISOString());
     expect(db.prepare('SELECT COUNT(*) AS count FROM permission_decisions').get()).toEqual({

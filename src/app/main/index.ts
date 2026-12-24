@@ -17,7 +17,12 @@ import {
 import { join } from 'node:path';
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { closeDatabase, openDatabase } from './database';
+import { closeDatabase, getDatabase, openDatabase } from './database';
+import { startAppDiagnostics } from './diagnostics';
+import { auditWriter } from '../../core/data/diagnostics/audit-writer';
+import { startRetention } from '../../core/data/diagnostics/retention';
+import { startTraceRecorder } from '../../core/data/diagnostics/trace-recorder';
+import { retentionAreas } from '../../core/agent/diagnostics/areas';
 import { checkWorkspaceSender, sendToRenderer } from './window';
 import type { TrayAction } from '../preload/api';
 import {
@@ -30,7 +35,6 @@ import { closeHelper } from '../../core/remote/helper';
 import { preloadPi } from '../../core/agent/session/store';
 import {
   cleanupRecoveredRemoteTasks,
-  pruneTaskHistory,
   recoverInterruptedTasks,
 } from '../../core/agent/tasks/task-history';
 import { live } from '../../core/agent/session/live';
@@ -137,7 +141,9 @@ function bootLocale(): Locale {
 app.commandLine.appendSwitch('lang', bootLocale());
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
+const diagnostics = hasSingleInstanceLock && !smokeTest ? startAppDiagnostics() : undefined;
 let stopModules: (() => void)[] = [];
+let stopStorage: (() => void)[] = [];
 let tray: Tray | undefined;
 let trayMenu: BrowserWindow | undefined;
 let trayMenuInset = 0;
@@ -191,7 +197,11 @@ const initialized = app.whenReady().then(async () => {
   void cleanupRecoveredRemoteTasks().catch((error: unknown) =>
     console.error(i18nT('main.failed_to_cancel_disconnected'), error),
   );
-  pruneTaskHistory();
+  stopStorage = [
+    startTraceRecorder(() => getDatabase()),
+    () => auditWriter.close(),
+    startRetention(() => getDatabase(), retentionAreas),
+  ];
   prependRuntimePath();
   registerPreviewProtocol();
   applyTheme(savedTheme());
@@ -257,6 +267,7 @@ async function createWindow(): Promise<void> {
     mainWindow = undefined;
     closeAllTerminals();
   });
+  window.on('session-end', () => diagnostics?.crashes.end());
   window.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
@@ -594,12 +605,14 @@ initialized
   .then((ready) => (ready ? createWindow() : undefined))
   .catch((error: unknown) => {
     console.error(error);
+    diagnostics?.crashes.record({ kind: 'startup-failure', error });
     if (!smokeTest) {
       dialog.showErrorBox(
         t('main.nisyro_couldn_t_start'),
         error instanceof Error ? error.message : String(error),
       );
     }
+    diagnostics?.stop();
     app.exit(1);
   });
 app.on('window-all-closed', () => {
@@ -621,7 +634,9 @@ app.on('will-quit', () => {
   closeHelper();
   closeAllPortTunnels();
   void closeRemoteOpens();
+  for (const stop of stopStorage) stop();
   closeDatabase();
+  diagnostics?.stop();
 });
 app.on('activate', () => {
   void createWindow()
@@ -630,6 +645,8 @@ app.on('activate', () => {
     })
     .catch((error: unknown) => {
       console.error(error);
+      diagnostics?.crashes.record({ kind: 'startup-failure', error });
+      diagnostics?.stop();
       app.exit(1);
     });
 });

@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { coreSchema, prunePermissionDecisions } from '../../core/data/schema';
+import type { MigrationStatus } from '../../core/data/diagnostics/runtime';
 import { hostPorts, type Schema } from '../../core/ports';
 import type { ModuleDefinition } from '../module';
 import { t } from '../../core/protocol/i18n';
@@ -21,6 +22,14 @@ const baseline = 'baseline';
 
 type Owner = Schema & { owner: string };
 
+function schemaOwners(modules: readonly ModuleDefinition[]): Owner[] {
+  return [
+    { owner: 'app', ...hostSchema },
+    { owner: 'core', ...coreSchema },
+    ...modules.flatMap((module) => (module.schema ? [{ owner: module.id, ...module.schema }] : [])),
+  ];
+}
+
 export function openDatabase(modules: readonly ModuleDefinition[]): Database.Database {
   closeDatabase();
   const dir = hostPorts().paths.userData();
@@ -31,13 +40,7 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
     if (version > SCHEMA_VERSION) throw new Error(t('main.the_database_format_is'));
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = OFF');
-    const owners: Owner[] = [
-      { owner: 'app', ...hostSchema },
-      { owner: 'core', ...coreSchema },
-      ...modules.flatMap((module) =>
-        module.schema ? [{ owner: module.id, ...module.schema }] : [],
-      ),
-    ];
+    const owners = schemaOwners(modules);
 
     db.transaction(() => {
       applySchemas(db, owners);
@@ -57,6 +60,29 @@ export function openDatabase(modules: readonly ModuleDefinition[]): Database.Dat
 export function getDatabase(): Database.Database {
   database ??= openDatabase(openedModules);
   return database;
+}
+
+export function migrationStatus(): MigrationStatus {
+  const rows = getDatabase()
+    .prepare('SELECT module, name, applied_at FROM schema_migrations')
+    .all() as { module: string; name: string; applied_at: string }[];
+  const applied = new Set(rows.map(({ module, name }) => `${module}/${name}`));
+  const expected = new Set(
+    schemaOwners(openedModules).flatMap(({ owner, migrations }) =>
+      [baseline, ...Object.keys(migrations ?? {})].map((name) => `${owner}/${name}`),
+    ),
+  );
+  return {
+    applied: applied.size,
+    expected: expected.size,
+    missing: [...expected].filter((name) => !applied.has(name)),
+    unknown: [...applied].filter((name) => !expected.has(name)),
+    lastAppliedAt:
+      rows
+        .map(({ applied_at }) => applied_at)
+        .sort()
+        .at(-1) ?? null,
+  };
 }
 
 export function closeDatabase(): void {
