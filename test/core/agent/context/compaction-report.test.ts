@@ -147,6 +147,15 @@ it('checks stored summary fidelity against the messages each compaction replaced
   const report = compactionReport({ branch, window: 32000 });
   expect(report.rows[0]).toMatchObject({
     id: 'compact-1',
+    structure: {
+      sections: 1,
+      lines: 2,
+      bullets: 0,
+      checkboxes: 0,
+      fences: 0,
+      emptySections: 0,
+      issues: 0,
+    },
     audit: {
       fidelity: {
         files: 2,
@@ -170,6 +179,18 @@ it('checks stored summary fidelity against the messages each compaction replaced
       mentionedTools: 2,
       issues: 0,
       issuesMentioned: true,
+    },
+    fileMentionPercent: 50,
+    modifiedMentionPercent: 100,
+    toolMentionPercent: 100,
+    summaryStructure: {
+      sections: 1,
+      lines: 2,
+      bullets: 0,
+      checkboxes: 0,
+      fences: 0,
+      emptySections: 0,
+      issues: 0,
     },
   });
   expect(JSON.stringify(report)).not.toMatch(/src\/a\.ts|README\.md|Continue|written/);

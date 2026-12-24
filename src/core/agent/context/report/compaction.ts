@@ -8,6 +8,7 @@ import {
 import { auditCompaction } from '../compaction-audit';
 import { compactionLineage } from '../compaction-lineage';
 import type { SummaryFidelityCounts } from '../summary-fidelity';
+import { summaryStructure } from '../summary-structure';
 import { projectionCost } from '../text-cost';
 
 export interface CompactionReportInput {
@@ -87,6 +88,7 @@ function storedRows(
     const modifiedFiles = Array.isArray(record.modifiedFiles) ? record.modifiedFiles.length : 0;
     const readFiles = Array.isArray(record.readFiles) ? record.readFiles.length : 0;
     const usage = compactionUsage(entry.usage);
+    const structure = summaryStructure(entry.summary);
     rows.push({
       source: 'stored' as const,
       timestamp: Date.parse(entry.timestamp),
@@ -96,6 +98,15 @@ function storedRows(
       firstKeptEntryId: entry.firstKeptEntryId,
       modifiedFiles,
       readFiles,
+      structure: {
+        sections: structure.sections.length,
+        lines: structure.lines,
+        bullets: structure.bullets,
+        checkboxes: structure.checkboxes,
+        fences: structure.fences,
+        emptySections: structure.sections.filter((section) => section.empty).length,
+        issues: structure.issues.length,
+      },
       ...(segments !== undefined && { segments }),
       ...(usage && { usage }),
       ...(lineage.has(entry.id) && { lineage: lineage.get(entry.id) }),
@@ -148,6 +159,16 @@ export function compactionReport(input: CompactionReportInput) {
     issues: 0,
     issuesMentioned: true,
   };
+  const structure = {
+    sections: 0,
+    lines: 0,
+    bullets: 0,
+    checkboxes: 0,
+    fences: 0,
+    emptySections: 0,
+    issues: 0,
+  };
+  let structured = 0;
   for (const row of rows) {
     if ('audit' in row && row.audit) {
       if (row.audit.valid) validAudits++;
@@ -168,6 +189,14 @@ export function compactionReport(input: CompactionReportInput) {
     if (row.source === 'stored') {
       storedTokensBefore += row.tokensBefore;
       storedSummaryTokens += row.summaryTokens;
+      structured++;
+      structure.sections += row.structure.sections;
+      structure.lines += row.structure.lines;
+      structure.bullets += row.structure.bullets;
+      structure.checkboxes += row.structure.checkboxes;
+      structure.fences += row.structure.fences;
+      structure.emptySections += row.structure.emptySections;
+      structure.issues += row.structure.issues;
     }
   }
   const liveSummary = input.diagnostics?.summary() ?? { attempts: 0 };
@@ -180,7 +209,19 @@ export function compactionReport(input: CompactionReportInput) {
       storedCompactions: stored.length,
       ...(stored.length > 0 && { storedTokensBefore, storedSummaryTokens }),
       ...(validAudits + invalidAudits > 0 && { validAudits, invalidAudits }),
-      ...(fidelity.files > 0 && { fidelity }),
+      ...(fidelity.files > 0 && {
+        fidelity,
+        fileMentionPercent: Math.round((fidelity.mentionedFiles * 100) / fidelity.files),
+        ...(fidelity.modifiedFiles > 0 && {
+          modifiedMentionPercent: Math.round(
+            (fidelity.mentionedModifiedFiles * 100) / fidelity.modifiedFiles,
+          ),
+        }),
+        ...(fidelity.tools > 0 && {
+          toolMentionPercent: Math.round((fidelity.mentionedTools * 100) / fidelity.tools),
+        }),
+      }),
+      ...(structured > 0 && { summaryStructure: structure }),
       ...(Object.keys(auditCodes).length > 0 && { auditCodes }),
       ...(stored.length > 0 && { lineage }),
       ...(usage && { usage }),
