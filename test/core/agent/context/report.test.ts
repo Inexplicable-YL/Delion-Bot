@@ -173,6 +173,9 @@ it('combines runtime pressure history with reported prompt growth', async () => 
     peakPrompt: 230,
     latestPrompt: 230,
     averageTurnGrowth: 110,
+    pressureCounts: { normal: 1, watch: 1 },
+    pressureTransitions: 1,
+    pressureEscalations: 1,
   });
   expect(report.items[0]).toMatchObject({
     kind: 'request',

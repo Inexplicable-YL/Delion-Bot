@@ -12,6 +12,14 @@ export function budgetReport(messages: readonly AgentMessage[], limits: Forecast
   const turnPrompts = new Map<number, number>();
   let turn = 0;
   let pressureUpdates = 0;
+  const pressureCounts: Record<string, number> = {};
+  const pressureOrder = ['normal', 'watch', 'tight', 'critical'];
+  let pressureTransitions = 0;
+  let pressureEscalations = 0;
+  let pressureRecoveries = 0;
+  let minRemaining: number | undefined;
+  let adviceUpdates = 0;
+  let previousPressure: string | undefined;
   let latestPressure: string | undefined;
   let latestRemaining: number | undefined;
   let latestWindow: number | undefined;
@@ -30,8 +38,21 @@ export function budgetReport(messages: readonly AgentMessage[], limits: Forecast
       const budget = details?.budget;
       if (!details || !budget) continue;
       pressureUpdates++;
+      pressureCounts[budget.pressure] = (pressureCounts[budget.pressure] ?? 0) + 1;
+      if (previousPressure !== undefined && previousPressure !== budget.pressure) {
+        pressureTransitions++;
+        if (pressureOrder.indexOf(budget.pressure) > pressureOrder.indexOf(previousPressure))
+          pressureEscalations++;
+        else pressureRecoveries++;
+      }
+      previousPressure = budget.pressure;
+      if (budget.advice) adviceUpdates++;
       latestPressure = budget.pressure;
-      if (budget.remaining !== undefined) latestRemaining = budget.remaining;
+      if (budget.remaining !== undefined) {
+        latestRemaining = budget.remaining;
+        minRemaining =
+          minRemaining === undefined ? budget.remaining : Math.min(minRemaining, budget.remaining);
+      }
       latestWindow = budget.window;
       latestInputLimit = budget.inputLimit;
       if (budget.autoCompactAt !== undefined) latestAutoCompactAt = budget.autoCompactAt;
@@ -94,6 +115,14 @@ export function budgetReport(messages: readonly AgentMessage[], limits: Forecast
       pressureUpdates,
       requests,
       turnsMeasured: turnPrompts.size,
+      ...(pressureUpdates > 0 && {
+        pressureCounts,
+        ...(pressureTransitions > 0 && { pressureTransitions }),
+        ...(pressureEscalations > 0 && { pressureEscalations }),
+        ...(pressureRecoveries > 0 && { pressureRecoveries }),
+        ...(minRemaining !== undefined && { minRemaining }),
+        ...(adviceUpdates > 0 && { adviceUpdates }),
+      }),
       ...(latestPressure !== undefined && { pressure: latestPressure }),
       ...(latestRemaining !== undefined && { remaining: latestRemaining }),
       ...(latestWindow !== undefined && { window: latestWindow }),
