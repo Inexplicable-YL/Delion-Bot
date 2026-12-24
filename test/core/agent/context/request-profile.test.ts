@@ -86,6 +86,10 @@ describe('request profile', () => {
       previousMessages: 1,
       currentMessages: 2,
     });
+    expect(appendDiff.sharedPrefixPercent).toBeGreaterThan(0);
+    expect(appendDiff.sharedPrefixBytes).toBeGreaterThan(
+      initial.system.bytes + initial.tools.reduce((sum, tool) => sum + tool.bytes, 0),
+    );
     expect(appendDiff.tools).toMatchObject({ added: [], removed: [], changed: [] });
     expect(appendDiff.system?.changed).toBe(false);
 
@@ -112,6 +116,8 @@ describe('request profile', () => {
       relation: 'diverged',
       area: 'tools',
       tools: { added: ['search'], removed: ['write'], changed: ['read'] },
+      sharedPrefixBytes: 0,
+      sharedPrefixPercent: 0,
     });
 
     const systemChanged = buildRequestProfile(
@@ -130,6 +136,9 @@ describe('request profile', () => {
       area: 'system',
       system: { changed: true, before: 1, after: 1 },
     });
+    expect(systemDiff.sharedPrefixBytes).toBe(
+      appended.tools.reduce((sum, tool) => sum + tool.bytes, 0),
+    );
 
     const replaced = buildRequestProfile(
       route,
@@ -176,6 +185,10 @@ describe('request profile', () => {
       { ...route, id: 'claude-other' },
       body([{ role: 'user', content: 'one' }]),
     )!;
-    expect(compareProfiles(initial, other)).toMatchObject({ relation: 'route_change' });
+    expect(compareProfiles(initial, other)).toMatchObject({
+      relation: 'route_change',
+      sharedPrefixBytes: 0,
+      sharedPrefixPercent: 0,
+    });
   });
 });

@@ -105,6 +105,8 @@ export interface DetailedProfileDiff {
   change?: 'removed' | 'replaced';
   sharedMessages: number;
   sharedBytes: number;
+  sharedPrefixBytes?: number;
+  sharedPrefixPercent?: number;
   previousMessages: number;
   currentMessages: number;
   tools?: ProfileToolDiff;
@@ -438,11 +440,17 @@ export function compareProfiles(
     policyChanged,
     relocated: !policyChanged && positioned,
   };
+  const sharedPrefix = (bytes: number) => {
+    result.sharedPrefixBytes = bytes;
+    result.sharedPrefixPercent =
+      previous.bodyBytes > 0 ? Math.round((bytes * 100) / previous.bodyBytes) : 0;
+  };
   if (policyChanged) result.cache = 'policy_change';
   else if (positioned) result.cache = 'relocated';
   if (previous.route !== current.route) {
     result.relation = 'route_change';
     result.cacheMarkers = cacheMarkers;
+    sharedPrefix(0);
     return result;
   }
   const tools = toolDiff(previous, current);
@@ -452,8 +460,10 @@ export function compareProfiles(
     result.tools = tools;
     result.system = systemDiff(previous, current);
     result.cacheMarkers = cacheMarkers;
+    sharedPrefix(0);
     return result;
   }
+  const toolsBytes = previous.tools.reduce((sum, tool) => sum + tool.bytes, 0);
   const system = systemDiff(previous, current);
   if (previous.system.digest !== current.system.digest) {
     result.relation = 'diverged';
@@ -461,6 +471,7 @@ export function compareProfiles(
     result.tools = tools;
     result.system = system;
     result.cacheMarkers = cacheMarkers;
+    sharedPrefix(toolsBytes);
     return result;
   }
   const messages = messageDiff(previous, current, result);
@@ -474,5 +485,6 @@ export function compareProfiles(
   result.tools = tools;
   result.system = system;
   result.cacheMarkers = cacheMarkers;
+  sharedPrefix(toolsBytes + previous.system.bytes + result.sharedBytes);
   return result;
 }

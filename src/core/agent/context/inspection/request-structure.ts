@@ -73,6 +73,10 @@ function traceRow(entry: RequestTraceEntry) {
     ...(diff.change && { change: diff.change }),
     sharedMessages: diff.sharedMessages,
     sharedBytes: diff.sharedBytes,
+    ...(diff.sharedPrefixBytes !== undefined && {
+      sharedPrefixBytes: diff.sharedPrefixBytes,
+      sharedPrefixPercent: diff.sharedPrefixPercent ?? 0,
+    }),
     previousMessages: diff.previousMessages,
     currentMessages: diff.currentMessages,
     ...(diff.bodyBytesBefore !== undefined && { bodyBytesBefore: diff.bodyBytesBefore }),

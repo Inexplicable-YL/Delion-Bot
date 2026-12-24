@@ -12,8 +12,11 @@ export interface RequestEfficiencySummary {
   routeSwitches: number;
   toolChanges: number;
   systemChanges: number;
+  prefixReusePercent?: number;
+  prefixTransitions?: number;
   cacheReadPercent?: number;
   costTotal?: number;
+  averageRequestMs?: number;
   averageRejectedLatencyMs?: number;
 }
 
@@ -67,6 +70,11 @@ export function requestEfficiency(entries: readonly RequestTraceEntry[]): Reques
   let usageSamples = 0;
   let costTotal = 0;
   let costSamples = 0;
+  let prefixSharedBytes = 0;
+  let prefixBodyBytes = 0;
+  let prefixTransitions = 0;
+  let latencyTotal = 0;
+  let latencySamples = 0;
   let previous: RequestTraceEntry | undefined;
   for (const entry of entries) {
     const toolsChanged = previous !== undefined && toolChanged(entry);
@@ -81,14 +89,27 @@ export function requestEfficiency(entries: readonly RequestTraceEntry[]): Reques
     if (previous) {
       const cause = prefixCause(entry, toolsChanged);
       if (cause) prefixChanges[cause] = (prefixChanges[cause] ?? 0) + 1;
+      if (
+        entry.diff.bodyBytesBefore !== undefined &&
+        entry.diff.bodyBytesBefore > 0 &&
+        entry.diff.sharedPrefixBytes !== undefined
+      ) {
+        prefixTransitions++;
+        prefixBodyBytes += entry.diff.bodyBytesBefore;
+        prefixSharedBytes += entry.diff.sharedPrefixBytes;
+      }
+    }
+    if (entry.elapsedMs !== undefined && Number.isFinite(entry.elapsedMs)) {
+      latencyTotal += entry.elapsedMs;
+      latencySamples++;
+      if (!entry.accepted) {
+        rejectedLatency += entry.elapsedMs;
+        rejectedLatencySamples++;
+      }
     }
     if (!entry.accepted) {
       rejected++;
       rejectedPromptTokens += entry.usage?.promptTokens ?? 0;
-      if (entry.elapsedMs !== undefined && Number.isFinite(entry.elapsedMs)) {
-        rejectedLatency += entry.elapsedMs;
-        rejectedLatencySamples++;
-      }
     }
     if (entry.usage) {
       usageSamples++;
@@ -110,11 +131,16 @@ export function requestEfficiency(entries: readonly RequestTraceEntry[]): Reques
     routeSwitches,
     toolChanges,
     systemChanges,
+    ...(prefixTransitions > 0 && {
+      prefixReusePercent: Math.round((prefixSharedBytes * 100) / prefixBodyBytes),
+      prefixTransitions,
+    }),
     ...(usageSamples > 0 &&
       promptTokens > 0 && {
         cacheReadPercent: Math.round((cacheReadTokens * 100) / promptTokens),
       }),
     ...(costSamples > 0 && { costTotal: Math.round(costTotal * 1e6) / 1e6 }),
+    ...(latencySamples > 0 && { averageRequestMs: Math.round(latencyTotal / latencySamples) }),
     ...(rejectedLatencySamples > 0 && {
       averageRejectedLatencyMs: Math.round(rejectedLatency / rejectedLatencySamples),
     }),
@@ -144,5 +170,13 @@ export function requestEfficiency(entries: readonly RequestTraceEntry[]): Reques
     );
   if (summary.cacheReadPercent !== undefined && summary.cacheReadPercent === 0 && usageSamples >= 2)
     advice.push('Reported requests had no cache reads. Check prefix changes and cache markers.');
+  if (
+    summary.prefixReusePercent !== undefined &&
+    prefixTransitions >= 2 &&
+    summary.prefixReusePercent <= 50
+  )
+    advice.push(
+      `Prefix reuse averaged ${summary.prefixReusePercent}% across ${prefixTransitions} transitions; keep tools, system and early messages stable.`,
+    );
   return { summary, advice };
 }

@@ -140,6 +140,7 @@ it('summarizes cache reads, rejected work, duplicate payloads, and prefix change
     systemChanges: 1,
     cacheReadPercent: 46,
     costTotal: 1.4,
+    averageRequestMs: 80,
     averageRejectedLatencyMs: 80,
   });
   expect(result.advice.join(' ')).toContain('identical request payload was sent');
@@ -172,6 +173,26 @@ it('reports no cache reads when repeated requests never hit the cache', () => {
   ]);
   expect(result.summary.cacheReadPercent).toBe(0);
   expect(result.advice.at(-1)).toContain('no cache reads');
+});
+
+it('reports weighted prefix reuse and request latency', () => {
+  const result = requestEfficiency([
+    entry(1, { relation: 'initial' }),
+    entry(2, {
+      elapsedMs: 20,
+      diff: { bodyBytesBefore: 100, sharedPrefixBytes: 80, sharedPrefixPercent: 80 },
+    }),
+    entry(3, {
+      elapsedMs: 40,
+      diff: { bodyBytesBefore: 120, sharedPrefixBytes: 30, sharedPrefixPercent: 25 },
+    }),
+  ]);
+  expect(result.summary).toMatchObject({
+    prefixReusePercent: 50,
+    prefixTransitions: 2,
+    averageRequestMs: 30,
+  });
+  expect(result.advice.join(' ')).toContain('Prefix reuse averaged 50% across 2 transitions');
 });
 
 it('includes efficiency in the request report summary and omits it when empty', () => {
