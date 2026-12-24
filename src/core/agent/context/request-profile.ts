@@ -211,14 +211,23 @@ interface CacheState {
   count: number;
 }
 
+function withoutCacheControl(raw: unknown): unknown {
+  if (!isRecord(raw)) return raw;
+  const { cache_control: _, ...rest } = raw;
+  for (const key of ['content', 'parts']) {
+    const nested = rest[key];
+    if (!Array.isArray(nested)) continue;
+    const [first] = nested;
+    rest[key] =
+      nested.length === 1 && isRecord(first) && first.type === 'text'
+        ? first.text
+        : nested.map(withoutCacheControl);
+  }
+  return rest;
+}
+
 function blockProfile(raw: unknown): RequestBlockProfile {
-  const meta = fingerprint(
-    typeof raw === 'string'
-      ? raw
-      : isRecord(raw) && Object.hasOwn(raw, 'cache_control')
-        ? Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'cache_control'))
-        : raw,
-  );
+  const meta = fingerprint(withoutCacheControl(raw));
   const kind = blockKind(raw);
   const toolName = blockToolName(raw);
   return {
@@ -253,7 +262,7 @@ function messageProfile(raw: unknown, index: number): RequestMessageProfile {
           ? 'result'
           : blocks[0]!.kind
       : role;
-  const meta = fingerprint(raw);
+  const meta = fingerprint(withoutCacheControl(raw));
   return {
     index,
     role,
@@ -276,7 +285,7 @@ function toolProfile(raw: unknown, index: number): RequestToolProfile {
       : nested && typeof nested.name === 'string'
         ? nested.name
         : `tool-${index}`;
-  const meta = fingerprint(raw);
+  const meta = fingerprint(withoutCacheControl(raw));
   return {
     name,
     bytes: meta.bytes,
@@ -311,8 +320,12 @@ export function buildRequestProfile(
   const body = parsed.data;
   const rawMessages = body.messages ?? body.input ?? body.contents;
   if (!Array.isArray(rawMessages)) return undefined;
-  const rawTools = Array.isArray(body.tools) ? body.tools : [];
-  const rawSystem = body.system ?? body.instructions ?? body.systemInstruction;
+  const config = isRecord(body.config) ? body.config : body;
+  const declared = body.tools ?? config.tools;
+  const rawTools = (Array.isArray(declared) ? declared : []).flatMap((tool) =>
+    isRecord(tool) && Array.isArray(tool.functionDeclarations) ? tool.functionDeclarations : [tool],
+  );
+  const rawSystem = body.system ?? body.instructions ?? config.systemInstruction;
   const cache: CacheState = { policy: [], positions: [], count: 0 };
   collectCacheMarkers(body, 'body', '$', cache);
   const tools = rawTools.map(toolProfile);

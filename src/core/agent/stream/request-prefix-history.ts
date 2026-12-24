@@ -103,15 +103,16 @@ function snapshot(model: Route, body: unknown): Snapshot | undefined {
     body.cachedContent,
   ]).digest;
   const markers = new CacheMarkers();
+  const config = record(body.config) ? body.config : body;
   const tools = fingerprint([
-    markers.section(body.tools, 'tools', 'tools'),
+    markers.section(body.tools ?? config.tools, 'tools', 'tools'),
     body.tool_choice,
-    body.toolConfig,
+    config.toolConfig,
   ]);
   const system = fingerprint([
     markers.section(body.system, 'system', 'system'),
     body.instructions,
-    body.systemInstruction,
+    config.systemInstruction,
   ]);
   return {
     route,

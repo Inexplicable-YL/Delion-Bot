@@ -175,6 +175,43 @@ describe('request profile', () => {
     expect(cacheDiff.cacheMarkers?.relocated || cacheDiff.cacheMarkers?.policyChanged).toBe(true);
   });
 
+  it('treats a cache marker moving to the newest message as an append', () => {
+    const marked = (text: string) => [{ type: 'text', text, cache_control: { type: 'ephemeral' } }];
+    const before = buildRequestProfile(route, body([{ role: 'user', content: marked('one') }]))!;
+    const after = buildRequestProfile(
+      route,
+      body([
+        { role: 'user', content: 'one' },
+        { role: 'assistant', content: [{ type: 'text', text: 'two' }] },
+        { role: 'user', content: marked('three') },
+      ]),
+    )!;
+    expect(compareProfiles(before, after)).toMatchObject({
+      relation: 'append',
+      cache: 'relocated',
+      sharedMessages: 1,
+    });
+  });
+
+  it('reads Gemini tools and system instructions from the request config', () => {
+    const payload = (names: string[], systemInstruction: string) => ({
+      model: 'gemini-test',
+      contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
+      config: {
+        systemInstruction,
+        tools: [{ functionDeclarations: names.map((name) => ({ name })) }],
+      },
+    });
+    const before = buildRequestProfile(route, payload(['read'], 'first'))!;
+    const toolAdded = buildRequestProfile(route, payload(['read', 'write'], 'first'))!;
+    expect(compareProfiles(before, toolAdded)).toMatchObject({
+      area: 'tools',
+      tools: { added: ['write'], before: 1, after: 2 },
+    });
+    const systemChanged = buildRequestProfile(route, payload(['read'], 'second'))!;
+    expect(compareProfiles(before, systemChanged)).toMatchObject({ area: 'system' });
+  });
+
   it('marks route changes and initial profiles', () => {
     const initial = buildRequestProfile(route, body([{ role: 'user', content: 'one' }]))!;
     expect(compareProfiles(undefined, initial)).toMatchObject({
