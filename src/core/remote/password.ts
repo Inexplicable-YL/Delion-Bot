@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { protectSecret } from '../data/diagnostics/redact';
 import { hostPorts } from '../ports';
 import { t } from '../protocol/i18n';
 
@@ -14,6 +15,7 @@ export function hasSessionPassword(id: string): boolean {
 export function readPassword(id: string): string {
   const password = sessionPasswords.get(id) ?? hostPorts().secrets.read(`ssh-${id}`);
   if (!password) throw new Error(t('remotes.password_required'));
+  protectSecret(password);
   return password;
 }
 

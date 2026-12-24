@@ -5,6 +5,7 @@ import type { Contract, EventPayload } from './protocol/contract';
 import { waitForUser } from './agent/tools/timeout';
 import type { RemoteTarget } from './remote/transport';
 import type { SandboxMode } from './agent/sandbox/mode';
+import { protectSecrets } from './data/diagnostics/redact';
 
 export type ClientHandle = object;
 
@@ -213,12 +214,24 @@ type ConnectedHost = Omit<HostPorts, 'desktop'> & { desktop: Omit<Desktop, 'appr
 let ports: { host: ConnectedHost; approve: Desktop['approve'] } | null = null;
 
 export function provideHostPorts(implementation: HostPorts): void {
-  const { desktop } = implementation;
+  const { desktop, secrets } = implementation;
   const { approve, ...desktopActions } = desktop;
   ports = {
     approve: approve?.bind(desktop),
     host: {
       ...implementation,
+      secrets: {
+        ...secrets,
+        write: (namespace, plaintext) => {
+          protectSecrets(plaintext);
+          return secrets.write(namespace, plaintext);
+        },
+        read: (namespace) => {
+          const plaintext = secrets.read(namespace);
+          if (plaintext) protectSecrets(plaintext);
+          return plaintext;
+        },
+      },
       desktop: {
         ...desktopActions,
         pickFiles: (owner, kind) => waitForUser(() => desktop.pickFiles(owner, kind)),

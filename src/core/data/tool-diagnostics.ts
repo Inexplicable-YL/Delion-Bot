@@ -42,6 +42,39 @@ interface AuditRow {
   error_code: string | null;
 }
 
+export const anonymousToolName = (name: string) => (builtin.has(name) ? name : 'other');
+
+export function toolSummary(db: Pick<SqlDatabase, 'prepare'>, since: number) {
+  const rows = db
+    .prepare(
+      `SELECT tool_name AS tool, permission, error_code AS error, COUNT(*) AS count,
+         SUM(duration_ms) AS totalMs, MAX(duration_ms) AS longestMs
+       FROM tool_audit WHERE started_at >= ? GROUP BY tool_name, permission, error_code`,
+    )
+    .all(since) as {
+    tool: string;
+    permission: string;
+    error: string | null;
+    count: number;
+    totalMs: number;
+    longestMs: number;
+  }[];
+  const groups = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const tool = anonymousToolName(row.tool);
+    const key = JSON.stringify([tool, row.permission, row.error]);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { ...row, tool });
+      continue;
+    }
+    group.count += row.count;
+    group.totalMs += row.totalMs;
+    group.longestMs = Math.max(group.longestMs, row.longestMs);
+  }
+  return [...groups.values()].sort((left, right) => right.count - left.count);
+}
+
 export function toolDiagnostics(db: Pick<SqlDatabase, 'prepare'>, session: string) {
   const rows = db
     .prepare(
@@ -68,7 +101,7 @@ export function toolDiagnostics(db: Pick<SqlDatabase, 'prepare'>, session: strin
     return ids.get(key)!;
   };
   const calls = rows.map((row) => {
-    const tool = builtin.has(row.tool_name) ? row.tool_name : 'other';
+    const tool = anonymousToolName(row.tool_name);
     const { duration_ms, child_count, permission, error_code } = row;
     if (tool === 'run_code') {
       programs++;
