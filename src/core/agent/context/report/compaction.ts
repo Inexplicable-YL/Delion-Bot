@@ -1,6 +1,7 @@
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { CompactionDiagnostics } from '../compaction-diagnostics';
 import { auditCompaction } from '../compaction-audit';
+import { compactionLineage } from '../compaction-lineage';
 import { projectionCost } from '../text-cost';
 
 export interface CompactionReportInput {
@@ -16,6 +17,7 @@ function storedRows(
   window: number | undefined,
 ) {
   const entryIds = new Set(branch.map((entry) => entry.id).filter(Boolean));
+  const lineage = new Map(compactionLineage(branch).rows.map((row) => [row.id, row]));
   const rows = [];
   for (const entry of branch) {
     if (entry.type !== 'compaction') continue;
@@ -44,6 +46,7 @@ function storedRows(
       modifiedFiles,
       readFiles,
       ...(segments !== undefined && { segments }),
+      ...(lineage.has(entry.id) && { lineage: lineage.get(entry.id) }),
       audit: audit.summary,
       ...(audit.issues.length && {
         issues: audit.issues.slice(0, 12),
@@ -76,6 +79,7 @@ export function compactionReport(input: CompactionReportInput) {
     ...storedRows(input.branch, input.modelId, input.window),
   ].sort((left, right) => right.timestamp - left.timestamp);
   const stored = rows.filter((row) => row.source === 'stored');
+  const lineage = compactionLineage(input.branch).summary;
   const auditCodes: Record<string, number> = {};
   let validAudits = 0;
   let invalidAudits = 0;
@@ -101,6 +105,7 @@ export function compactionReport(input: CompactionReportInput) {
       ...(stored.length > 0 && { storedTokensBefore, storedSummaryTokens }),
       ...(validAudits + invalidAudits > 0 && { validAudits, invalidAudits }),
       ...(Object.keys(auditCodes).length > 0 && { auditCodes }),
+      ...(stored.length > 0 && { lineage }),
       ...(liveSummary.attempts > 0 && { live: liveSummary }),
     },
   };
