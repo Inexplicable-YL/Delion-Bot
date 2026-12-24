@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(import.meta.dirname, '../..');
 
 const alias =
   'background|foreground|card(?:-foreground)?|popover(?:-foreground)?|primary(?:-foreground)?|secondary(?:-foreground)?|muted(?:-foreground)?|accent-foreground|destructive(?:-foreground)?|border|input|ring|sidebar(?:-foreground|-primary(?:-foreground)?|-accent(?:-foreground)?|-border|-ring)?';

@@ -82,7 +82,7 @@ jobs:
             helper:
               - '.github/workflows/helper.yml'
               - 'helper/**'
-              - 'scripts/build-helper.ts'
+              - 'scripts/build/build-helper.ts'
               - 'vendor/nisyro-helper/**'
             runtime:
               - 'helper/**'
@@ -101,7 +101,7 @@ jobs:
             macos:
               - 'vendor/bin/darwin-*/**'
             archives:
-              - 'scripts/verify-macos-package.ts'
+              - 'scripts/release/verify-macos-package.ts'
 
   quality:
     needs: changes

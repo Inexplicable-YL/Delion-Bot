@@ -30,9 +30,6 @@ export default defineConfig({
       },
     },
     {
-      // 文件图标资产：上游 icons/ 里一半以上是目录图标等文件树用不到的 SVG，按
-      // manifest 的 fileExtensions/fileNames 引用集只拷用到的部分。MIT 要求随分发
-      // 保留许可文本。
       name: 'file-icons-assets',
       apply: 'build',
       async closeBundle() {
@@ -51,8 +48,8 @@ export default defineConfig({
         const outDir = resolve('out/renderer/file-icons');
         await mkdir(outDir, { recursive: true });
         for (const svg of referenced)
-          await cp(join(themeDir, 'icons', svg), join(outDir, svg)).catch((error) => {
-            throw new Error(`manifest 引用的图标「${svg}」在 icons/ 里不存在: ${error}`);
+          await cp(join(themeDir, 'icons', svg), join(outDir, svg)).catch((error: unknown) => {
+            throw new Error(`manifest 引用的图标「${svg}」在 icons/ 里不存在: ${String(error)}`);
           });
         const provenance =
           '# 文件图标来源\n\n' +
@@ -71,7 +68,6 @@ export default defineConfig({
       name: 'development-csp',
       apply: 'serve',
       transformIndexHtml(html) {
-        // React Refresh injects an inline preamble in development only.
         return html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
       },
     },

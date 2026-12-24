@@ -130,7 +130,7 @@ export function scanSource(root: string) {
 }
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {
-  const root = resolve(import.meta.dirname, '..');
+  const root = resolve(import.meta.dirname, '../..');
   const findings = scanSource(root);
   verifyInventory(root, baseline, findings, process.argv[2] === '--prune');
   console.log(`Source inventory: ${findings.length} recorded findings.`);

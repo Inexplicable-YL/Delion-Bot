@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const cwd = fileURLToPath(new URL('../helper/', import.meta.url));
+const cwd = fileURLToPath(new URL('../../helper/', import.meta.url));
 const format = spawnSync('gofmt', ['-l', '.'], {
   cwd,
   encoding: 'utf8',

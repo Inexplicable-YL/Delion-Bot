@@ -6,9 +6,9 @@ import {
   countInventory,
   sourceAllowanceIncreases,
   verifyInventory,
-} from '../../scripts/baseline-inventory';
-import { brokenMarkdownLinks } from '../../scripts/check-docs';
-import { sourceFindings } from '../../scripts/verify-source-baseline';
+} from '../../scripts/check/baseline-inventory';
+import { brokenMarkdownLinks } from '../../scripts/check/check-docs';
+import { sourceFindings } from '../../scripts/check/verify-source-baseline';
 
 it('源码基线识别语法变动，允许格式编辑，并要求删除失效条目', () => {
   const root = mkdtempSync(join(tmpdir(), 'nisyro-inventory-'));

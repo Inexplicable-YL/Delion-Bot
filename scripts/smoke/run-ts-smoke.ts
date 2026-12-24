@@ -20,6 +20,10 @@ const smokes: Record<string, SmokeConfig> = {
     timeout: 180000,
     minify: false,
   },
+  'desktop-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
+  'pdf-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 120000 },
+  'terminal-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
+  'agent-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 180000 },
 };
 
 const name = process.argv[2] ?? '';
@@ -38,7 +42,7 @@ await build({
     emptyOutDir: false,
     ...(smoke.minify === false ? { minify: false } : {}),
     lib: {
-      entry: `scripts/${name}.ts`,
+      entry: `scripts/smoke/${name}.ts`,
       formats: ['cjs'],
       fileName: () => `${name}.cjs`,
     },
@@ -48,9 +52,13 @@ await build({
   },
 });
 const require = createRequire(import.meta.url);
-const result = spawnSync(require('electron') as string, [`.tools/${name}.cjs`], {
-  stdio: 'inherit',
-  timeout: smoke.timeout,
-});
+const result = spawnSync(
+  require('electron') as string,
+  [`.tools/${name}.cjs`, ...process.argv.slice(3)],
+  {
+    stdio: 'inherit',
+    timeout: smoke.timeout,
+  },
+);
 if (result.error) console.error(result.error.message);
 process.exit(result.status ?? 1);

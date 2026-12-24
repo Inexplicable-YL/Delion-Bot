@@ -1,5 +1,5 @@
 import { delimiter, resolve } from 'node:path';
-import type { UserConfig } from 'vitest/config';
+import type { ViteUserConfig } from 'vitest/config';
 
 export const baseExclude = [
   '**/node_modules/**',
@@ -13,7 +13,6 @@ export const baseExclude = [
 
 export const sharedTest = {
   include: ['test/**/*.test.{ts,tsx}'],
-  // 限制并发，避免慢用例在满载时超过默认 5s 超时。
   maxWorkers: 4,
   setupFiles: ['test/core/host-mock.ts'],
   coverage: {
@@ -23,14 +22,13 @@ export const sharedTest = {
     include: ['src/**/*.{ts,tsx}'],
     reportOnFailure: true,
   },
-  // 单元测试不启动 Electron，也需能找到应用随包分发的搜索工具。
   env: {
     PATH: [
       resolve('vendor/bin', process.platform === 'darwin' ? `darwin-${process.arch}` : ''),
       process.env.PATH ?? '',
     ].join(delimiter),
   },
-} satisfies UserConfig['test'];
+} satisfies ViteUserConfig['test'];
 
 export const sharedResolve = { alias: { '@': resolve('src/app/renderer') } };
 

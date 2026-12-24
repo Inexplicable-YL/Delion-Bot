@@ -1,7 +1,7 @@
 import { basename, posix, resolve } from 'node:path';
 import { repositoryFiles } from './repository-files.ts';
 
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(import.meta.dirname, '../..');
 const tsxExceptions = new Set(['index.tsx', 'main.tsx']);
 const kebab = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const pascal = /^[A-Z][A-Za-z0-9]*$/;
@@ -17,8 +17,8 @@ for (const file of files.filter((file) => file.startsWith('src/')))
     sourceDirectories.add(directory);
 const violations: string[] = [];
 for (const file of files) {
-  if (file.endsWith('.mjs') && !file.startsWith('vendor/'))
-    violations.push(`${file}：仓库脚本请使用 .ts`);
+  if (/\.(?:mjs|cjs|cts)$/.test(file))
+    violations.push(`${file}：仓库源码禁止 .mjs/.cjs/.cts，请使用 .ts`);
   if (!/^(src|test|scripts)\//.test(file)) continue;
   const name = basename(file);
   if (!name.endsWith('.ts') && !name.endsWith('.tsx')) continue;

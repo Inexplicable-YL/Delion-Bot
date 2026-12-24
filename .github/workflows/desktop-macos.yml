@@ -82,11 +82,11 @@ jobs:
           PY
       - name: Smoke test Electron and runtime
         run: |
-          node scripts/ci-smoke.ts "Electron and native dependencies" pnpm smoke
-          node scripts/ci-smoke.ts "Agent runtime" pnpm smoke:runtime
-          node scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
-          node scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
-          node scripts/ci-smoke.ts "Terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs
+          node scripts/smoke/ci-smoke.ts "Electron and native dependencies" pnpm smoke
+          node scripts/smoke/ci-smoke.ts "Agent runtime" pnpm smoke:runtime
+          node scripts/smoke/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
+          node scripts/smoke/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
+          node scripts/smoke/ci-smoke.ts "Terminal behavior" pnpm smoke:terminal
       - name: Fetch remote rg
         run: pnpm fetch:remote-rg
       - name: Package application directory
@@ -97,15 +97,15 @@ jobs:
         run: pnpm exec electron-builder --mac --arm64 --publish never -c.electronDist=node_modules/electron/dist
       - name: Verify package resources
         if: ${{ !inputs.archives }}
-        run: node scripts/verify-macos-package.ts "$PACKAGED_APP" --dir
+        run: node scripts/release/verify-macos-package.ts "$PACKAGED_APP" --dir
       - name: Verify package resources and archives
         if: inputs.archives
-        run: node scripts/verify-macos-package.ts "$PACKAGED_APP"
+        run: node scripts/release/verify-macos-package.ts "$PACKAGED_APP"
       - name: Smoke test packaged app and native dependencies
         run: |
-          node scripts/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Nisyro" --smoke-test
-          node scripts/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
-          node scripts/ci-smoke.ts "Packaged terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
+          node scripts/smoke/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Nisyro" --smoke-test
+          node scripts/smoke/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
+          node scripts/smoke/ci-smoke.ts "Packaged terminal behavior" pnpm smoke:terminal "$PACKAGED_APP/Contents/Resources/app.asar"
       - uses: actions/upload-artifact@v7
         if: inputs.archives
         with:

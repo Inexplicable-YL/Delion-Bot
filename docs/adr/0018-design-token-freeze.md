@@ -13,7 +13,7 @@ v3 把样式收拢到 `src/ui/tokens.css` 时，token 名带着来源痕迹：`b
 - 名字描述用途，不描述色相或来源。表面与文字、强调色、状态、阴影、圆角、层级、时长、缓动、字体、动画各有自己的名字。缺少合适名字时新增一个，不借用别的用途的 token。
 - 界面代码只经 token 取用样式。禁止 shadcn 别名、Tailwind 原生色板、任意值，以及 token 之外的圆角、时长、层级与字号。
 - `globals.css` 里给第三方组件适配的 shadcn 色名与 `radius-*` 不属于 Nisyro token，界面代码不得使用。
-- `pnpm lint` 运行 `scripts/lint-styles.ts`：检查上述禁用项，并用 Tailwind 编译器找出写了却不生成 CSS 的类名。
+- `pnpm lint` 运行 `scripts/check/lint-styles.ts`：检查上述禁用项，并用 Tailwind 编译器找出写了却不生成 CSS 的类名。
 - token 的具体名单以 `tokens.css` 为准，本记录不复制名单。
 
 ## 后果

@@ -7,7 +7,6 @@ import { defineConfig } from 'vite';
 function prepareMacosIcons(outputDirectory: string) {
   if (process.platform !== 'darwin') return;
   mkdirSync(outputDirectory, { recursive: true });
-  // 与系统图标的可见底板对齐：1024 画布中主体占 824，四周各留 100 透明像素。
   for (const name of ['white', 'black']) {
     const filename = `Nisyro_${name}_bg.png`;
     const destination = resolve(outputDirectory, filename);
@@ -60,9 +59,6 @@ export default defineConfig({
       external: [
         'electron',
         'electron-updater',
-        // Pi 运行时依赖：保持外部 require，
-        // 打包时随 node_modules 收进 asar。正则同时覆盖子路径导入
-        // （如 pi-ai/api/openai-completions）；rolldown 的字符串 external 不匹配子路径。
         /^@earendil-works\//,
         'openai',
         'typebox',

@@ -137,7 +137,7 @@ function treeViolations(files: readonly string[], agents: string): string[] {
 }
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {
-  const root = resolve(import.meta.dirname, '..');
+  const root = resolve(import.meta.dirname, '../..');
   const files = repositoryFiles(root);
   const authored = files.filter((file) => /^(?:[^/]+\.md|(?:docs|\.github)\/.+\.md)$/.test(file));
   const read = (file: string) => readFileSync(join(root, file), 'utf8');

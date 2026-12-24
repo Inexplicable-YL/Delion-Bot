@@ -240,7 +240,7 @@ node-pty + xterm.js。本地终端跟随用户自己的 shell：Windows 优先 P
 - core 不直接 import Electron：路径、钥匙串、通知、窗口广播、图片编解码、系统对话框、网络、数据库连接与项目查询都经 `src/core/ports.ts` 的 `HostPorts`，Electron 实现在 `src/app/main/host-electron.ts`，启动时 `provideHostPorts` 注入，测试由 vitest setupFile 默认注入。模块访问数据库、存储目录和主窗口同样经 `HostPorts`；模块的 `main/` 可以直接用 Electron。决策见 ADR [0011](adr/0011-module-contracts.md)。
 - Agent 内核在 `src/core`（`agent`、`capabilities`、`data`、`remote`），由 `tsconfig.core.json` 单独做类型检查，引用 core 之外的源码会报错；它的 IPC 注册在 `src/app/main/agent-ipc.ts`。core 用到、但不属于移动端协议的视图类型放在 `core/protocol` 的独立文件里（`llm`、`capabilities`、`remote`、`changes`），不进 JSON Schema，也不带版本。
 - TypeScript 测试放在根目录的 `test/` 下，目录结构与 `src/` 对应。依赖本机工具（git、tar、helper）或特权的用例加 `.system.test.ts` 后缀，由 `pnpm test:system` 单独执行；其余用例必须能在没有这些条件的机器上跑。core 的测试可以引用 main 的实现做集成夹具。Go 测试留在 `helper/` 的对应包内。
-- `scripts/` 全部为 TypeScript（Node 原生执行，仓库不再有 `.mjs`），纳入 `pnpm typecheck`。
+- `scripts/` 按用途分包：`build/` 构建与运行时准备，`check/` 校验与基线，`smoke/` 冒烟，`release/` 发布产物验证，`tools/` 本地诊断与工具，`baselines/` 基线数据。脚本均为 TypeScript，由 Node 原生执行或经 Vite 打包后交给 Electron，统一纳入 `pnpm typecheck`；仓库源码禁止 `.mjs`、`.cjs`、`.cts`。
 
 边界约定：界面代码不导入主进程代码、不访问凭据和数据库；不引入 Manager/Service/Factory 等抽象层级，出现真实重复前不做提取；打包白名单只含 `out/**/*`、`package.json` 与品牌图——文档、凭据与 `.tools/` 都不进安装包。
 
@@ -278,7 +278,7 @@ Agent 协议（`core/protocol/agent.ts`）是另一种契约：桌面界面和�
 CI 从上述文件读取固定版本，本地推荐与 CI 一致；`engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。仓库本机把工具装在被 Git 忽略的 `.tools/` 中，当前会话启用：
 
 ```powershell
-. ./scripts/use-local-tools.ps1
+. ./scripts/tools/use-local-tools.ps1
 ```
 
 `.tools/go` 里有工具链时，脚本同时把它的 `bin` 前插 `PATH`；Go 既不在 `.tools/go` 也不在 `PATH` 上时会告警。
@@ -297,32 +297,34 @@ Apple Silicon 则把校验后的官方 Node 解压到 `.tools/`，保留原目�
 
 改了 `helper/` 下的 Go 代码后执行 `pnpm build:helper --all` 重建两个架构并一并提交——只重建 amd64 会让仓库里的 arm64 停在旧版。
 
-更新随包工具时，按 [OpenSSH](../vendor/openssh/README.md) 和 [rg/fd](../vendor/bin/README.md) 的说明操作，并在打包目录验证。MinGit 版本和校验值见 `scripts/prepare-runtime.ts`；远端 rg 由 `scripts/fetch-remote-rg.ts` 在打包前下载。
+更新随包工具时，按 [OpenSSH](../vendor/openssh/README.md) 和 [rg/fd](../vendor/bin/README.md) 的说明操作，并在打包目录验证。MinGit 版本和校验值见 `scripts/build/prepare-runtime.ts`；远端 rg 由 `scripts/build/fetch-remote-rg.ts` 在打包前下载。
 
 ## 11. 常用命令
 
-| 命令                                | 用途                                                               |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                       |
-| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test） |
-| `pnpm build`                        | 类型检查 + 三个入口生产构建                                        |
-| `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                 |
-| `pnpm lint`                         | 类型感知 Oxlint、依赖边界、样式 token、数据表归属与内嵌网页检查    |
-| `pnpm check:deps`                   | 模块边界、依赖环与 lint 配置的执行测试                             |
-| `pnpm check`                        | 格式、lint（含 Go）、命名、架构、构建与测试                        |
-| `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                |
-| `pnpm test:unit`                    | 只跑不依赖本机工具与特权的用例，CI 的快速门禁                      |
-| `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程        |
-| `pnpm test:coverage`                | 单元测试和覆盖率下限，Windows CI 使用                              |
-| `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离      |
-| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 nisyro help 桥与平台工具定位      |
-| `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                          |
-| `pnpm smoke:workspace`              | 工作区与模型配置回归（macOS CI 运行）                              |
-| `pnpm smoke:pdf`                    | PDF.js 阅读器                                                      |
-| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `NISYRO_REMOTE_HOST`，可选 `NISYRO_REMOTE_KEY`  |
-| `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                     |
-| `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）          |
-| `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                              |
+| 命令                                | 用途                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm dev`                          | 开发服务器 + 窗口，监听主进程 / preload 变更                                                |
+| `pnpm typecheck`                    | 六组 tsconfig（core / main / preload / renderer / scripts / test）                          |
+| `pnpm build`                        | 类型检查 + 三个入口生产构建                                                                 |
+| `pnpm build:bundle`                 | 仅三个入口生产构建，供已单独检查类型的 CI 任务使用                                          |
+| `pnpm lint`                         | 类型感知 Oxlint、依赖边界、样式 token、数据表归属与内嵌网页检查                             |
+| `pnpm check:deps`                   | 模块边界、依赖环与 lint 配置的执行测试                                                      |
+| `pnpm check`                        | 格式、lint（含 Go）、命名、架构、构建与测试                                                 |
+| `pnpm test`                         | Vitest 单元测试（不含真机远程套件）                                                         |
+| `pnpm test:unit`                    | 只跑不依赖本机工具与特权的用例，CI 的快速门禁                                               |
+| `pnpm test:system`                  | 只跑 `*.system.test.ts`：真实 git / tar / helper / 受限进程                                 |
+| `pnpm test:coverage`                | 单元测试和覆盖率下限，Windows CI 使用                                                       |
+| `pnpm smoke`                        | Electron 冒烟：SQLite、React 渲染、Pi runtime 与 preload 隔离                               |
+| `pnpm smoke:runtime`                | 离线执行 Pi Bash/grep/find、真实 nisyro help 桥与平台工具定位                               |
+| `pnpm smoke:desktop`                | 原生菜单、关闭/恢复、取消退出后终端仍存活                                                   |
+| `pnpm smoke:workspace`              | 工作区与模型配置回归（macOS CI 运行）                                                       |
+| `pnpm smoke:pdf`                    | PDF.js 阅读器                                                                               |
+| `pnpm smoke:terminal`               | 终端输入、剪贴板、多会话与恢复                                                              |
+| `pnpm smoke:agent`                  | 真模型 Agent 冒烟：需 `NISYRO_SMOKE_BASE_URL`、`NISYRO_SMOKE_API_KEY`、`NISYRO_SMOKE_MODEL` |
+| `pnpm smoke:remote`                 | 真窗口远程冒烟：需 `NISYRO_REMOTE_HOST`，可选 `NISYRO_REMOTE_KEY`                           |
+| `pnpm build:helper`                 | 重建远端 helper 静态二进制（`--all` 含 arm64）                                              |
+| `pnpm fetch:remote-rg`              | 下载上传给远端的 Linux rg 到 `.build/remote-rg`（不入库）                                   |
+| `pnpm package:dir` / `package:dist` | 未安装的可执行目录 / 当前平台安装产物                                                       |
 
 `pnpm smoke` 之外的冒烟脚本、打包后目录的 `--smoke-test`、终端与 agent 冒烟的具体跑法，直接看 `package.json` 的 `scripts`——那里是权威。冒烟使用独立测试目录与脱敏数据，除显式标注联网的（`agent-smoke`）外不发送真实请求。
 
@@ -342,7 +344,7 @@ pnpm build
 pnpm test
 ```
 
-- 要快速检查指定文件，例如 `scripts/dev.ts`，用 `pnpm exec oxlint -c .oxlintrc.quick.json --deny-warnings scripts/dev.ts`。运行 `pnpm lint` 获取类型感知诊断。
+- 要快速检查指定文件，例如 `scripts/build/dev.ts`，用 `pnpm exec oxlint -c .oxlintrc.quick.json --deny-warnings scripts/build/dev.ts`。运行 `pnpm lint` 获取类型感知诊断。
 - 改动远端（`src/core/remote/`、`src/modules/remotes/`、`helper/`）时另用 `pnpm test:remote` 对真机跑一遍（先 `pnpm fetch:remote-rg`），那批用例默认套件与 CI 都会跳过。
 - 涉及构建、原生依赖或打包时另验证 `pnpm smoke` 与打包目录启动。
 - 用户能感知的变化写进 [CHANGELOG.md](../CHANGELOG.md)；面向使用者的功能概览更新 [README.md](../README.md)；架构、取舍与平台状态变化更新本文。
@@ -417,7 +419,7 @@ CI 在 PR 创建、提交更新、重新打开和推送到 `main` 时运行。
 pnpm build && pnpm smoke && pnpm smoke:runtime
 pnpm smoke:desktop && pnpm smoke:workspace
 CSC_IDENTITY_AUTO_DISCOVERY=false pnpm package:dist --mac --arm64 -c.electronDist=node_modules/electron/dist
-node scripts/verify-macos-package.ts "dist/mac-arm64/Nisyro.app"
+node scripts/release/verify-macos-package.ts "dist/mac-arm64/Nisyro.app"
 "dist/mac-arm64/Nisyro.app/Contents/MacOS/Nisyro" --smoke-test
 ```
 

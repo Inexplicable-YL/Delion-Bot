@@ -14,7 +14,7 @@ export const coverageBaselineSchema = z
   .strict();
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {
-  const root = resolve(import.meta.dirname, '..');
+  const root = resolve(import.meta.dirname, '../..');
   const path = join(root, coverageBaselinePath);
   const baseline = coverageBaselineSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
   const metric = z.object({ pct: percentage });

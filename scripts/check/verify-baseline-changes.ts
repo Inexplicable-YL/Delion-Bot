@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { inventorySchema, sourceAllowanceIncreases } from './baseline-inventory.ts';
 import { coverageBaselinePath, coverageBaselineSchema } from './verify-coverage.ts';
 
-const root = resolve(import.meta.dirname, '..');
+const root = resolve(import.meta.dirname, '../..');
 const base = process.argv[2] ?? '';
 if (!/^[0-9a-f]{40}$/.test(base)) throw new Error('Expected a Git base commit SHA.');
 

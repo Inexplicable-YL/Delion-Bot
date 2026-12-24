@@ -1,5 +1,5 @@
-# Dot-source this script: . ./scripts/use-local-tools.ps1
-$nisyroRoot = Split-Path -Parent $PSScriptRoot
+# Dot-source this script: . ./scripts/tools/use-local-tools.ps1
+$nisyroRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $nisyroNodeVersion = (Get-Content -LiteralPath (Join-Path $nisyroRoot '.node-version') -Raw).Trim()
 $nisyroPackageManager = (Get-Content -LiteralPath (Join-Path $nisyroRoot 'package.json') -Raw | ConvertFrom-Json).packageManager
 $nisyroNodeDir = Join-Path $nisyroRoot ".tools/node-v$nisyroNodeVersion-win-x64"
