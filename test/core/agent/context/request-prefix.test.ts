@@ -62,6 +62,10 @@ it('clears stale project scope and reissues snapshots when a summary cuts their 
   expect(projectSnapshot(history, '')).toBeDefined();
   history.push({ role: 'branchSummary', summary: 'state', fromId: 'origin', timestamp: 2 });
   expect(projectSnapshot(history, 'directory')).toEqual(project);
+  expect(projectSnapshot(history, '')).toMatchObject({
+    type: 'nisyro-project-instructions',
+    content: 'No scoped project directory instructions remain active.',
+  });
   expect(permission(history, 'active', 'schema').slice(-2)).toMatchObject([
     { content: 'active' },
     { content: 'schema' },

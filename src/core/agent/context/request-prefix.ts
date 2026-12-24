@@ -4,6 +4,7 @@ import { backgroundTaskReminderSnapshot } from './system-reminder';
 
 const permissionType = 'nisyro-permissions';
 const projectType = 'nisyro-project-instructions';
+const projectInactive = 'No scoped project directory instructions remain active.';
 const scriptType = 'nisyro-ptc-scripts';
 
 export interface RequestView {
@@ -83,12 +84,18 @@ export function projectSnapshot(messages: readonly AgentMessage[], project: stri
   const index = messages.findLastIndex(
     (message) => message.role === 'custom' && message.customType === projectType,
   );
-  const previous = index >= start ? messages[index] : undefined;
-  if (!previous && !project) return;
+  const latest = messages[index];
+  const previous = index >= start ? latest : undefined;
   const content = project
     ? 'Use the latest instructions for each project directory.\n\n' + project
-    : 'No scoped project directory instructions remain active.';
+    : projectInactive;
   if (previous?.role === 'custom' && previous.content === content) return;
+  if (
+    !previous &&
+    !project &&
+    (!latest || (latest.role === 'custom' && latest.content === projectInactive))
+  )
+    return;
   return { type: projectType, content };
 }
 
