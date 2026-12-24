@@ -32,8 +32,12 @@ const reminderCategories: Readonly<Record<string, string>> = {
   'nisyro-ptc-scripts': 'catalog',
   'nisyro-checkpoint': 'checkpoint',
   'nisyro-hook-context': 'hook',
+  'nisyro-hook-follow-up': 'hook',
   'nisyro-goal-round': 'goal',
   'nisyro-task': 'notice',
+  'nisyro-question-timeout': 'notice',
+  'nisyro-output-budget-retry': 'recovery',
+  'nisyro-empty-reply-retry': 'recovery',
   'nisyro-history': 'history',
 };
 
@@ -117,12 +121,16 @@ export function reminderReport(messages: readonly AgentMessage[], estimate: Esti
   }
   const categories: Record<string, number> = {};
   let tokens = 0;
+  let bytes = 0;
+  let visible = 0;
   let hidden = 0;
   let runtimeUpdates = 0;
   for (const row of rows) {
     categories[row.category] = (categories[row.category] ?? 0) + 1;
     tokens += row.tokens;
-    if (!row.visible) hidden++;
+    bytes += row.bytes;
+    if (row.visible) visible++;
+    else hidden++;
     if (row.category === 'runtime') runtimeUpdates++;
   }
   const active = reminderLedgerSummary(messages);
@@ -131,12 +139,15 @@ export function reminderReport(messages: readonly AgentMessage[], estimate: Esti
     summary: {
       reminderCount: rows.length,
       runtimeUpdates,
+      visible,
       hidden,
       reminderTokens: tokens,
+      reminderBytes: bytes,
       categories,
       activeTypes: active.activeTypes,
       activeReminders: active.activeReminders,
       activeDuplicates: active.duplicates,
+      activeBytes: active.bytes,
     },
   };
 }

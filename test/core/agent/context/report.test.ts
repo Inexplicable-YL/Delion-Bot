@@ -135,6 +135,36 @@ it('lists hidden runtime and task reminders newest first with metadata only', as
   expect(page.items).toHaveLength(1);
 });
 
+it('reports hidden recovery, hook, and timeout reminders with ledger totals', async () => {
+  await preloadPi();
+  const custom = (customType: string, content: string, timestamp: number) =>
+    ({ role: 'custom', customType, content, display: false, timestamp }) as AgentMessage;
+  const history = [
+    user('hello', 1),
+    custom('nisyro-output-budget-retry', 'private retry prompt', 2),
+    custom('nisyro-hook-follow-up', 'private follow up', 3),
+    custom('nisyro-question-timeout', 'private auto answer', 4),
+  ];
+  const report = inspect('reminders', history);
+  expect(report).toMatchObject({
+    reminderCount: 3,
+    visible: 0,
+    hidden: 3,
+    categories: { recovery: 1, hook: 1, notice: 1 },
+    activeTypes: 3,
+    activeReminders: 3,
+    activeDuplicates: 0,
+  });
+  expect(report.reminderBytes).toBeGreaterThan(0);
+  expect(report.activeBytes).toBe(report.reminderBytes);
+  expect(report.items[0]).toMatchObject({
+    type: 'nisyro-question-timeout',
+    category: 'notice',
+    provider: 'notice',
+  });
+  expect(JSON.stringify(report)).not.toMatch(/private retry|private follow|private auto/);
+});
+
 it('combines runtime pressure history with reported prompt growth', async () => {
   await preloadPi();
   const first = runtimeContextUpdate(
