@@ -15,7 +15,10 @@ export function calibrationReport(calibration?: UsageCalibration, tools?: ToolCa
   const readyTools = toolRows.filter((row) => row.state === 'ready');
   const toolCalibrationTokens = readyTools.reduce((sum, row) => sum + (row.tokens ?? 0), 0);
   return {
-    rows: usageRows.map((row) => ({ kind: 'usage' as const, ...row })),
+    rows: usageRows.map((record) => {
+      const { route: _, ...row } = record;
+      return { kind: 'usage' as const, ...row };
+    }),
     toolRows: toolRows.map((row) => ({ kind: 'tool' as const, ...row })),
     summary: {
       calibrationRoutes: usageRows.length,
