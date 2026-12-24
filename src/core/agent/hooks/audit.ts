@@ -10,6 +10,7 @@ import {
 import type { Handler, HookDecision, HookInput } from './events';
 import type { MatchEvidence } from './matching';
 import { readHookSetting, writeHookSetting } from './settings';
+import { countDiagnostic, logEvent, reportWriteFailure } from '../../data/diagnostics/health';
 
 const historyKey = 'agent-hook-history';
 const maxEntries = 512;
@@ -57,11 +58,31 @@ export function completeTrace(trace: HookTrace, decision: HookDecision) {
   if (!trace.cause) trace.stage = 'complete';
 }
 
-export function auditEntries() {
+function storedEntries(raw: string): { entries: AuditEntry[]; corrupt: number } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { entries: [], corrupt: 1 };
+  }
+  if (!Array.isArray(parsed)) return { entries: [], corrupt: 1 };
+  const entries = parsed.flatMap((item) => {
+    const entry = auditEntry.safeParse(item);
+    return entry.success ? [entry.data] : [];
+  });
+  return { entries, corrupt: parsed.length - entries.length };
+}
+
+export function auditEntries(): AuditEntry[] {
   const raw = readHookSetting(historyKey);
   if (!raw) return [];
-  const parsed: unknown = JSON.parse(raw);
-  return auditEntry.array().parse(parsed);
+  const { entries, corrupt } = storedEntries(raw);
+  if (corrupt) {
+    countDiagnostic('corrupt', 'hook_history', corrupt);
+    logEvent('warn', 'storage', 'corrupt-records', { data: { area: 'hook_history', corrupt } });
+    saveAudit(entries);
+  }
+  return entries;
 }
 
 export function recordRuns(runs: AuditEntry[]) {
@@ -78,7 +99,12 @@ export function saveAudit(runs: AuditEntry[]) {
     history.push(run);
     bytes += size;
   }
-  writeHookSetting(historyKey, history);
+  countDiagnostic('truncated', 'hook_history', runs.length - history.length);
+  try {
+    writeHookSetting(historyKey, history);
+  } catch (error) {
+    reportWriteFailure('hook_history', error);
+  }
 }
 
 export function hookHistory() {

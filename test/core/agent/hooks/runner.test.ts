@@ -448,6 +448,22 @@ it('simulates a compatible rewrite without dispatching a command, notices or an 
   expect(hookHistory()).toEqual([]);
 });
 
+it('keeps valid hook history when stored records are damaged', async () => {
+  configure({ action: 'context', value: 'kept' });
+  await session.emit('PreToolUse', { tool_name: 'bash' });
+  const stored = db.prepare("SELECT value FROM workspace_settings WHERE key='agent-hook-history'");
+  const write = (value: string) =>
+    db.prepare("UPDATE workspace_settings SET value=? WHERE key='agent-hook-history'").run(value);
+  const { value } = stored.get() as { value: string };
+  write(JSON.stringify([{ damaged: true }, ...(JSON.parse(value) as unknown[])]));
+  expect(hookHistory()).toHaveLength(1);
+  expect(JSON.parse((stored.get() as { value: string }).value)).toEqual(JSON.parse(value));
+  write('[{"id":');
+  expect(hookHistory()).toEqual([]);
+  await session.emit('PreToolUse', { tool_name: 'bash' });
+  expect(hookHistory()).toHaveLength(1);
+});
+
 it('retains audit phases and correlations without storing raw command payloads', async () => {
   configure(
     { args: answer({ suppressOutput: true, systemMessage: 'hidden' }) },

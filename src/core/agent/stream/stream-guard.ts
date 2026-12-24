@@ -18,6 +18,7 @@ import { ReplyLoopGuard, replyLoopMessage } from './reply-loop-guard';
 import { StreamWatchdog } from './stream-watchdog';
 import { mediaRetry, requestMedia } from './request-media';
 import type { RequestTrace } from '../context/request-trace';
+import type { TraceScope } from '../../data/diagnostics/trace';
 
 function repeatingReply(tail: string) {
   if (tail.length < 512) return false;
@@ -58,7 +59,7 @@ export function guardStream(
   resize: typeof resizeImage,
   listenForSteering?: (interrupt: (context?: SteeringContext) => void) => () => void,
   isCompacting?: () => boolean,
-  auditSessionId?: string,
+  scope?: TraceScope,
   meter?: RequestMeter,
   trace?: RequestTrace,
 ): Agent['streamFunction'] {
@@ -169,7 +170,7 @@ export function guardStream(
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
       for (;;) {
-        metrics = observeStream(fallback, auditSessionId, summary);
+        metrics = observeStream(fallback, scope, summary);
         if (!metrics) history.reset();
         const prefix = metrics && !summary ? history.attempt(model) : undefined;
         if (metrics) metrics.prefix = prefix;

@@ -1,6 +1,8 @@
 import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import { hostPorts } from '../../ports';
+import { countDiagnostic } from '../../data/diagnostics/health';
+import { errorCode } from '../../data/diagnostics/redact';
 import { helperSession } from '../../remote/helper';
 import type { RemoteTarget } from '../../remote/transport';
 import type { TaskNoticeDetails } from '../../protocol/agent';
@@ -261,6 +263,7 @@ export function pendingTaskNotices(sessionId: string): TaskNotice[] {
         ? [{ text: parsed.text, details: parsed.details }]
         : [];
     } catch {
+      countDiagnostic('corrupt', 'agent_tasks');
       return [];
     }
   });
@@ -402,13 +405,13 @@ export async function cleanupRecoveredRemoteTasks(
 
 const TASK_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function pruneTaskHistory(now = Date.now()): number {
+export function pruneTaskHistory(now = Date.now(), retentionMs = TASK_RETENTION_MS): number {
   const expired = database()
     .prepare(
       `SELECT session_id, task_id, log_path FROM agent_tasks
        WHERE status != 'running' AND finished_at IS NOT NULL AND finished_at < ?`,
     )
-    .all(now - TASK_RETENTION_MS) as {
+    .all(now - retentionMs) as {
     session_id: string;
     task_id: string;
     log_path: string | null;
@@ -425,6 +428,7 @@ export function pruneTaskHistory(now = Date.now()): number {
           removeTaskOutput(row.log_path);
         } catch (error) {
           console.error(i18nT('core.failed_to_clear_expired'), error);
+          countDiagnostic('write-failure', 'task_output', 1, errorCode(error));
         }
       }
     }
@@ -441,6 +445,7 @@ export function deleteSessionTaskFiles(sessionId: string): void {
       removeTaskOutput(row.log_path);
     } catch (error) {
       console.error(i18nT('core.failed_to_delete_session'), error);
+      countDiagnostic('write-failure', 'task_output', 1, errorCode(error));
     }
   }
 }

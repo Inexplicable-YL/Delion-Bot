@@ -199,7 +199,7 @@ export function recallOutputTool(view?: RequestView): ToolDefinition {
           type: 'string',
           enum: contextViews,
           description:
-            'Inspect token costs, section and reminder breakdowns, budget history, cost and calibration records, recent request prefix diffs, cache usage, model attempts or tool audit records. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool.',
+            'Inspect token costs, section and reminder breakdowns, budget history, cost and calibration records, recent request prefix diffs, cache usage, model attempts, tool audit records or the stored trace timeline. Page with offset and limit. Filter messages, tools, reductions, declarations or media by tool.',
         },
         compareTo: {
           type: 'string',

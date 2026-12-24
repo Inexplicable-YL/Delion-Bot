@@ -3,6 +3,7 @@ import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-age
 import { z } from 'zod';
 import type { WorkspaceChat } from '../../protocol/agent';
 import { hookEvents, type HookRun } from '../../protocol/hook-preferences';
+import { readRepairNotices, type RepairNotice } from '../session/integrity/notice';
 
 const entryType = 'nisyro-hook-notice';
 const schema = z.object({
@@ -16,6 +17,7 @@ const schema = z.object({
 });
 
 export type HookNotice = z.output<typeof schema>;
+export type SessionNotice = HookNotice | RepairNotice;
 type ChatMessage = WorkspaceChat['messages'][number];
 
 export function makeNotice(run: HookRun, text: string): HookNotice {
@@ -37,7 +39,7 @@ export function storeNotice(
   manager.appendCustomEntry(entryType, notice);
 }
 
-export function readNotices(branch: readonly SessionEntry[], sessionId?: string) {
+export function readNotices(branch: readonly SessionEntry[], sessionId?: string): SessionNotice[] {
   const records = new Map<string, HookNotice>();
   for (const entry of branch) {
     if (entry.type !== 'custom' || entry.customType !== entryType) continue;
@@ -46,7 +48,7 @@ export function readNotices(branch: readonly SessionEntry[], sessionId?: string)
     if (sessionId && parsed.data.sessionId !== sessionId) continue;
     records.set(parsed.data.id, parsed.data);
   }
-  return [...records.values()];
+  return [...records.values(), ...readRepairNotices(branch)];
 }
 
 export function activeNotices(branch: readonly SessionEntry[], sessionId: string) {
@@ -54,18 +56,20 @@ export function activeNotices(branch: readonly SessionEntry[], sessionId: string
   return readNotices(boundary < 0 ? branch : branch.slice(boundary + 1), sessionId);
 }
 
-function noticeRow(notice: HookNotice): ChatMessage {
+function noticeRow(notice: SessionNotice): ChatMessage {
   return {
     role: 'assistant',
     content: notice.text,
     parts: [],
     startedAt: notice.at,
     finishedAt: notice.at,
-    extension: { customType: 'Hook · ' + notice.event + ' · ' + notice.name },
+    extension: {
+      customType: 'label' in notice ? notice.label : 'Hook · ' + notice.event + ' · ' + notice.name,
+    },
   };
 }
 
-export function withNotices(messages: ChatMessage[], notices: readonly HookNotice[]) {
+export function withNotices(messages: ChatMessage[], notices: readonly SessionNotice[]) {
   if (!notices.length) return messages;
   const turns = new Map<string, { first: number; last: number }>();
   for (const [index, message] of messages.entries()) {
@@ -76,11 +80,12 @@ export function withNotices(messages: ChatMessage[], notices: readonly HookNotic
   }
   const insertions = new Map<number, ChatMessage[]>();
   for (const notice of notices) {
-    const range = notice.turnId ? turns.get(notice.turnId) : undefined;
+    const hook = 'event' in notice ? notice : undefined;
+    const range = hook?.turnId ? turns.get(hook.turnId) : undefined;
     const before =
-      notice.event === 'SessionStart' ||
-      notice.event === 'UserPromptSubmit' ||
-      notice.event === 'SubagentStart';
+      hook?.event === 'SessionStart' ||
+      hook?.event === 'UserPromptSubmit' ||
+      hook?.event === 'SubagentStart';
     let index: number;
     if (range) index = before ? range.first : range.last + 1;
     else {

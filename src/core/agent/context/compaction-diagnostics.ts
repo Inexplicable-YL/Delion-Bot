@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { NormalizedUsageCost } from './usage-normalize';
 import { normalizeUsage } from './usage-normalize';
 import type { SummaryFidelityCounts } from './summary-fidelity';
+import type { TraceScope } from '../../data/diagnostics/trace';
 
 export type CompactionOutcome = 'running' | 'cancelled' | 'summary' | 'trim' | 'failed';
 
@@ -45,6 +46,7 @@ export interface CompactionAttemptRecord {
   finishedAt?: number;
   durationMs?: number;
   sessionId?: string;
+  turnId?: string;
   reason: string;
   phase?: string;
   outcome: CompactionOutcome;
@@ -64,7 +66,6 @@ export interface CompactionAttemptRecord {
 }
 
 export interface CompactionAttemptStart {
-  sessionId?: string;
   reason: string;
   phase?: string;
   model?: string;
@@ -175,6 +176,8 @@ function publish(event: { type: string; attempt: CompactionAttemptRecord }) {
 export class CompactionDiagnostics {
   private readonly items: CompactionAttemptRecord[] = [];
 
+  constructor(private readonly scope?: TraceScope) {}
+
   begin(input: CompactionAttemptStart) {
     const id = randomUUID();
     const attempt: CompactionAttemptRecord = {
@@ -182,7 +185,7 @@ export class CompactionDiagnostics {
       startedAt: Date.now(),
       outcome: 'running',
       reason: input.reason,
-      ...(input.sessionId && { sessionId: input.sessionId }),
+      ...this.scope?.correlation(),
       ...(input.phase && { phase: input.phase }),
       ...(input.model && { model: input.model }),
       ...(input.targetModel && { targetModel: input.targetModel }),
@@ -191,6 +194,7 @@ export class CompactionDiagnostics {
     };
     this.items.push(attempt);
     if (this.items.length > maxAttempts) this.items.splice(0, this.items.length - maxAttempts);
+    if (this.scope) this.scope.compactionId = id;
     publish({ type: 'begin', attempt });
     return id;
   }
@@ -334,6 +338,7 @@ export class CompactionDiagnostics {
     if (index < 0) return undefined;
     const next = update(this.items[index]!);
     this.items[index] = next;
+    if (this.scope?.compactionId === id) this.scope.compactionId = undefined;
     return next;
   }
 }

@@ -1,4 +1,3 @@
-import { t as i18nT } from '../../../core/protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   grantTarget,
@@ -8,6 +7,9 @@ import {
 } from '../../../core/agent/permissions/grants';
 export { permissionGrants, revokePermissionGrant } from '../../../core/agent/permissions/grants';
 import { row } from '../../../core/agent/session/store';
+import { currentToolCall } from '../../../core/agent/tools/tool-audit';
+import { auditWriter } from '../../../core/data/diagnostics/audit-writer';
+import { reportWriteFailure } from '../../../core/data/diagnostics/health';
 import {
   emit,
   hostPorts,
@@ -72,26 +74,37 @@ export function requestChatPermission(
   const target = grant && grantTarget(session);
   const id = randomUUID();
   const db = hostPorts().database();
-  const record = (decision: PermissionDecision | 'cancelled', keys = grant?.keys ?? []) =>
-    db
-      .prepare(
-        `INSERT INTO permission_decisions
-        (request_id, session_id, project_id, capability, title, decision, scope, grant_fingerprints, decided_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        sessionId,
-        projectId,
-        capability,
-        request.title,
-        decision,
-        decision === 'session' ? 'session' : (target?.scope ?? 'once'),
-        JSON.stringify(keys.map((key) => createHash('sha256').update(key).digest('hex'))),
-        new Date().toISOString(),
-      );
+  const call = currentToolCall();
+  const correlation = { sessionId, ...(call?.turnId && { turnId: call.turnId }) };
+  const insertDecision = `INSERT INTO permission_decisions
+    (request_id, session_id, project_id, capability, title, decision, scope, grant_fingerprints,
+      decided_at, turn_id, tool_call_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  const decisionRow = (decision: PermissionDecision | 'cancelled', keys = grant?.keys ?? []) => [
+    id,
+    sessionId,
+    projectId,
+    capability,
+    request.title,
+    decision,
+    decision === 'session' ? 'session' : (target?.scope ?? 'once'),
+    JSON.stringify(keys.map((key) => createHash('sha256').update(key).digest('hex'))),
+    new Date().toISOString(),
+    call?.turnId ?? null,
+    call?.toolCallId ?? null,
+  ];
+  const recordApproved = (decision: PermissionDecision, keys?: string[]) =>
+    db.prepare(insertDecision).run(...decisionRow(decision, keys));
+  const recordRefused = (decision: 'deny' | 'cancelled') =>
+    auditWriter.write({
+      area: 'permission_decisions',
+      database: () => hostPorts().database(),
+      correlation,
+      sql: insertDecision,
+      params: decisionRow(decision),
+    });
   if (signal.aborted) {
-    record('cancelled');
+    recordRefused('cancelled');
     return Promise.resolve({ approved: false, reason: 'cancelled' });
   }
   if (grant && hasGrant(session, grant)) return Promise.resolve({ approved: true });
@@ -132,20 +145,21 @@ export function requestChatPermission(
             }
           : { approved: true };
       try {
-        if (outcome !== 'grant') {
+        if (outcome === 'deny' || outcome === 'cancelled') recordRefused(outcome);
+        else if (outcome !== 'grant') {
           const savedKeys = saved?.map(([key]) => key);
           if (saved && destination?.scope === 'project') {
             db.transaction(() => {
-              record(outcome, savedKeys);
+              recordApproved(outcome, savedKeys);
               saveGrant(destination, saved);
             })();
           } else {
-            record(outcome, savedKeys);
+            recordApproved(outcome, savedKeys);
             if (saved && destination) saveGrant(destination, saved);
           }
         }
       } catch (error) {
-        console.error(i18nT('chat.logging_permission_decision_failed'), error);
+        reportWriteFailure('permission_decisions', error, correlation);
         if (approval.approved) approval = { approved: false, reason: 'unavailable' };
       }
       resolve(approval);
