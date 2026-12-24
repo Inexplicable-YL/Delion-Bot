@@ -4,8 +4,15 @@ export {
   unwrapSystemReminder,
   wrapSystemReminderBlocks,
 } from './blocks';
+export {
+  budgetNotice,
+  pressureLevel,
+  type BudgetNoticeInput,
+  type ContextPressure,
+} from './budget';
 export { normalizeTasks, systemReminderProviders } from './providers';
 export { SystemReminderRegistry } from './registry';
+export type { SystemReminderRender, SystemReminderRenderedProvider } from './registry';
 export { systemReminderService, SystemReminderService } from './service';
 export { backgroundTaskReminderSnapshot, backgroundTaskReminderUpdate } from './task-updates';
 export type {

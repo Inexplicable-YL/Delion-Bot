@@ -53,6 +53,27 @@ interface ToolLoad {
   largest?: { ref: string; tokens: number };
 }
 
+function systemSectionTokens(
+  system: Extract<AgentMessage, { role: 'system' }>,
+  estimate: (message: AgentMessage) => number,
+) {
+  if (!system.sections) return [];
+  return Object.entries(system.sections)
+    .filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0,
+    )
+    .map(([name, value]) => ({
+      name,
+      tokens: estimate({
+        role: 'system',
+        content: '',
+        sections: { [name]: value },
+        timestamp: system.timestamp,
+      }),
+    }))
+    .sort((left, right) => right.tokens - left.tokens || left.name.localeCompare(right.name));
+}
+
 export function contextFootprint(
   messages: readonly AgentMessage[],
   estimate: (message: AgentMessage) => number,
@@ -61,6 +82,7 @@ export function contextFootprint(
   const system = resolveSystem(messages.filter((message) => message.role === 'system'));
   const categories = new Map<Category, number>();
   const tools = new Map<string, ToolLoad>();
+  let sections: ReturnType<typeof systemSectionTokens> = [];
   let tokens = 0;
   let images = 0;
   let issues = 0;
@@ -69,6 +91,7 @@ export function contextFootprint(
   if (system) {
     tokens = estimate(system);
     categories.set('instructions', tokens);
+    sections = systemSectionTokens(system, estimate);
   }
   for (const message of messages) {
     if (message.role === 'system') continue;
@@ -105,6 +128,7 @@ export function contextFootprint(
     categories: [...categories]
       .map(([name, tokens]) => ({ name, tokens }))
       .sort((a, b) => b.tokens - a.tokens),
+    sections,
     tools: [...tools]
       .map(([name, item]) => ({ name, ...item }))
       .sort((a, b) => b.tokens - a.tokens),
@@ -149,6 +173,15 @@ export function footprintNotice(report: Footprint) {
         .join(', ') +
       '.',
   ];
+  const section = report.sections[0];
+  if (section && section.tokens >= report.tokens * 0.2)
+    lines.push(
+      'System section ' +
+        section.name +
+        ' uses about ' +
+        Math.round((section.tokens * 100) / report.tokens) +
+        '% of the context. Keep it concise or load details on demand.',
+    );
   const tool = report.tools[0];
   if (tool && tool.tokens >= report.tokens * 0.12) {
     const name = tool.name.startsWith('mcp_') ? 'connector' : tool.name;

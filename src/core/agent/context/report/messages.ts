@@ -1,5 +1,10 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { imageDimensions, imageTokens, type ImageTokenLimits } from '../image-tokens';
+import {
+  imageDimensions,
+  imageTokens,
+  type ImagePricingModel,
+  type ImageTokenLimits,
+} from '../image-tokens';
 import { hasResultHistory, resultRef } from '../result-ref';
 import { resultIssues } from '../result-issues';
 import { isMissingToolResult } from '../../session/repair';
@@ -110,6 +115,7 @@ export function mediaCosts(
   estimate: Estimate,
   tool?: string,
   imageLimits?: ImageTokenLimits,
+  model?: ImagePricingModel,
 ) {
   const rows = [];
   let turn = 0;
@@ -122,7 +128,7 @@ export function mediaCosts(
     for (const [index, block] of message.content.entries()) {
       if (block.type !== 'image') continue;
       const dimensions = imageDimensions(block.data);
-      const tokens = imageTokens(block, imageLimits);
+      const tokens = imageTokens(block, imageLimits, model);
       rows.push({
         position,
         block: index,

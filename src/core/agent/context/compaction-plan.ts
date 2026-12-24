@@ -25,7 +25,7 @@ export async function planCompaction(
   if (
     reason === 'threshold' &&
     !hasCompactionProgress(branchEntries, window, (message) =>
-      messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize),
+      messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize, model),
     )
   )
     return { kind: 'cancel' as const };
@@ -44,7 +44,7 @@ export async function planCompaction(
         return { kind: 'cancel' as const };
     }
     fitRetainedTurns(preparation, projection, (message) =>
-      messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize),
+      messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize, model),
     );
   }
   const { fileOps, tokensBefore, firstKeptEntryId, previousSummary } = preparation;

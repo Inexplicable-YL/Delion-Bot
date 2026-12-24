@@ -131,7 +131,7 @@ export function inspectProjection(
         query,
         window,
         summary,
-        mediaCosts(messages, estimate, tool, model.inputLimits?.images?.resize),
+        mediaCosts(messages, estimate, tool, model.inputLimits?.images?.resize, model),
       );
     case 'declarations': {
       const rows = declarations(messages, estimate, resolveSystem, tool);
@@ -168,6 +168,7 @@ export function inspectProjection(
         images: report.images,
         issues: report.issues,
         categories: report.categories,
+        sections: report.sections,
         advice: footprintNotice(report),
       });
     }

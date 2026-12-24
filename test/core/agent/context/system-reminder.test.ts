@@ -1,10 +1,12 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { channel } from 'node:diagnostics_channel';
 import { expect, it } from 'vitest';
 import {
   SystemReminderRegistry,
   backgroundTaskReminderSnapshot,
   backgroundTaskReminderUpdate,
   isCompleteSystemReminderBlock,
+  pressureLevel,
   systemReminderService,
   unwrapSystemReminder,
   wrapSystemReminderBlocks,
@@ -169,4 +171,53 @@ it('ignores malformed persisted task details', () => {
 
   expect(backgroundTaskReminderSnapshot(malformed)).toBeUndefined();
   expect(backgroundTaskReminderUpdate([malformed], [])).toBeUndefined();
+});
+
+it('reports rendered and skipped providers with bounded bytes', () => {
+  const registry = new SystemReminderRegistry([
+    { name: 'empty', build: () => '  ' },
+    { name: 'critical', priority: 'critical', build: () => 'important' },
+    { name: 'normal', build: () => 'reminder' },
+  ]);
+  const result = registry.renderDetailed({ sections: {} });
+  expect(result.content).toContain('important');
+  expect(result.rendered.map(({ provider, priority }) => ({ provider, priority }))).toEqual([
+    { provider: 'critical', priority: 'critical' },
+    { provider: 'normal', priority: 'normal' },
+  ]);
+  expect(result.skipped).toEqual(['empty']);
+  expect(result.bytes).toBe(Buffer.byteLength(result.content));
+});
+
+it('publishes reminder diagnostics only while observed', () => {
+  const seen: unknown[] = [];
+  const listener = (event: unknown) => seen.push(event);
+  const diagnostics = channel('nisyro.agent.system-reminder');
+  diagnostics.subscribe(listener);
+  try {
+    const input = { sections: { goal: 'finish' } };
+    const result = systemReminderService.buildDetailed(input);
+    expect(seen).toEqual([
+      {
+        rendered: result.rendered,
+        skipped: result.skipped,
+        bytes: result.bytes,
+      },
+    ]);
+    expect(result.rendered.map(({ provider }) => provider)).toEqual(['active-goal']);
+  } finally {
+    diagnostics.unsubscribe(listener);
+  }
+});
+
+it('raises pressure across bands with hysteresis and recovers by threshold', () => {
+  expect(pressureLevel(10, 100)).toBe('normal');
+  expect(pressureLevel(70, 100)).toBe('watch');
+  expect(pressureLevel(69, 100, 'watch')).toBe('watch');
+  expect(pressureLevel(64, 100, 'watch')).toBe('normal');
+  expect(pressureLevel(80, 100, 'tight')).toBe('tight');
+  expect(pressureLevel(79, 100, 'tight')).toBe('watch');
+  expect(pressureLevel(90, 100, 'critical')).toBe('critical');
+  expect(pressureLevel(89, 100, 'critical')).toBe('tight');
+  expect(pressureLevel(1, 0)).toBe('critical');
 });

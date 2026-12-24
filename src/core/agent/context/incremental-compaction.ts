@@ -14,6 +14,7 @@ import {
   rebuildHandoff,
 } from './compaction-segments';
 import { summaryRequests } from './summary-request';
+import { checkSummaryQuality } from './summary-quality';
 import { userTurn } from './journal/operations';
 
 type Plan = Extract<Awaited<ReturnType<typeof planCompaction>>, { kind: 'summary' }>;
@@ -49,7 +50,13 @@ export function incrementalCompaction(
     const pi = requirePiSync();
     const groups = (messages: AgentMessage[]) =>
       historySegments(messages, resolveCompactionBudgets(window).segmentGroupTokens, (message) =>
-        messageTokens(message, pi.estimateTokens, model.id, model.inputLimits?.images?.resize),
+        messageTokens(
+          message,
+          pi.estimateTokens,
+          model.id,
+          model.inputLimits?.images?.resize,
+          model,
+        ),
       );
     const generate = async (messages: AgentMessage[], signal: AbortSignal) => {
       signal.throwIfAborted();
@@ -61,7 +68,7 @@ export function incrementalCompaction(
       );
       if (!request?.messagesToSummarize.length)
         throw new Error('Summarization failed: segment exceeds context budget');
-      return pi.generateSummaryWithUsage(
+      const generated = await pi.generateSummaryWithUsage(
         request.messagesToSummarize,
         model,
         undefined,
@@ -75,6 +82,9 @@ export function incrementalCompaction(
         undefined,
         session.settingsManager.getRetrySettings(),
       );
+      const quality = checkSummaryQuality(generated.text);
+      if (!quality.usable) throw new Error('Summarization failed: ' + quality.issues.join(', '));
+      return { ...generated, text: quality.normalized };
     };
     return { route, groups, generate };
   }
@@ -101,6 +111,7 @@ export function incrementalCompaction(
           pi.estimateTokens,
           session.model.id,
           session.model.inputLimits?.images?.resize,
+          session.model,
         ),
       );
       if (message.role !== 'user') continue;

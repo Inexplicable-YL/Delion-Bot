@@ -2,6 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { textTokens } from './text-cost';
 import { segmentStart } from './request-prefix';
 import { escapeQuotedTags, systemReminderService } from './system-reminder';
+import { budgetNotice, pressureLevel, type ContextPressure } from './system-reminder/budget';
 
 const RUNTIME_CONTEXT = 'nisyro-context';
 
@@ -14,7 +15,7 @@ interface RuntimeContextDetails {
   budget?: {
     window: number;
     inputLimit: number;
-    pressure: Pressure;
+    pressure: ContextPressure;
     advice?: string;
     autoCompactAt?: number;
     remaining?: number;
@@ -43,40 +44,6 @@ function changedContextSections(previous: RuntimeContextSections, current: Runti
 function renderContextSections(sections: Record<string, string | null>) {
   const reminder = systemReminderService.build({ sections });
   return `<nisyro-context>\n${escapeQuotedTags(reminder, ['nisyro-context'])}\n</nisyro-context>`;
-}
-
-type Pressure = 'normal' | 'watch' | 'tight' | 'critical';
-
-function pressureLevel(used: number, limit: number, previous?: Pressure): Pressure {
-  const ratio = used / limit;
-  if (ratio >= 0.95 || (previous === 'critical' && ratio >= 0.9)) return 'critical';
-  if (ratio >= 0.85 || ((previous === 'critical' || previous === 'tight') && ratio >= 0.8))
-    return 'tight';
-  if (ratio >= 0.7 || (previous && previous !== 'normal' && ratio >= 0.65)) return 'watch';
-  return 'normal';
-}
-
-const guidance: Record<Pressure, string> = {
-  normal: 'Keep tool reads and output proportionate to the context window.',
-  watch: 'Prefer targeted searches and short excerpts. Avoid repeating large tool outputs.',
-  tight:
-    'Limit new reads to the evidence needed for the current step. Preserve key decisions, file paths and remaining checks for continuation.',
-  critical:
-    'Compaction may be imminent. Record unfinished work and verification status concisely. Avoid bulk output and do not repeat completed actions.',
-};
-
-function budgetNotice({
-  window,
-  pressure,
-  advice,
-  autoCompactAt,
-  remaining,
-}: NonNullable<RuntimeContextDetails['budget']>) {
-  const boundary =
-    autoCompactAt === undefined
-      ? 'the response reserve'
-      : 'automatic compaction at ' + autoCompactAt + ' tokens';
-  return `At this update, approximately ${remaining} input tokens remain before ${boundary} in a ${window}-token window. ${guidance[pressure]}${advice ? ' ' + advice : ''}`;
 }
 
 export function runtimeSnapshot(message: AgentMessage, sections: Set<string>) {

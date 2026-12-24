@@ -74,6 +74,8 @@ export class StreamDiagnostics {
       resizedImageCount: this.media?.resized ?? 0,
       invalidImageCount: this.media?.invalid ?? 0,
       deferredImageCount: this.media?.deferred ?? 0,
+      failedImageResizeCount: this.media?.failed ?? 0,
+      overBudgetImageCount: this.media?.overBudget ?? 0,
       eventCount: this.events,
       outputCharacters: this.outputCharacters,
       durationMs: elapsed(now),

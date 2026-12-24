@@ -1,5 +1,18 @@
 import { wrapSystemReminderBlocks } from './blocks';
-import type { SystemReminderInput, SystemReminderProvider } from './types';
+import type { SystemReminderInput, SystemReminderPriority, SystemReminderProvider } from './types';
+
+export interface SystemReminderRenderedProvider {
+  provider: string;
+  priority: SystemReminderPriority;
+  bytes: number;
+}
+
+export interface SystemReminderRender {
+  content: string;
+  rendered: SystemReminderRenderedProvider[];
+  skipped: string[];
+  bytes: number;
+}
 
 export class SystemReminderRegistry {
   constructor(readonly providers: readonly SystemReminderProvider[] = []) {
@@ -19,14 +32,26 @@ export class SystemReminderRegistry {
     return this.append({ name, priority: 'critical', build });
   }
 
-  render(input: SystemReminderInput) {
+  renderDetailed(input: SystemReminderInput): SystemReminderRender {
     const blocks: string[] = [];
+    const rendered: SystemReminderRenderedProvider[] = [];
+    const skipped: string[] = [];
     for (const priority of ['critical', 'normal'] as const)
       for (const provider of this.providers) {
         if ((provider.priority ?? 'normal') !== priority) continue;
         const content = provider.build(input)?.trim();
-        if (content) blocks.push(content);
+        if (!content) {
+          skipped.push(provider.name);
+          continue;
+        }
+        blocks.push(content);
+        rendered.push({ provider: provider.name, priority, bytes: Buffer.byteLength(content) });
       }
-    return wrapSystemReminderBlocks(blocks);
+    const content = wrapSystemReminderBlocks(blocks);
+    return { content, rendered, skipped, bytes: Buffer.byteLength(content) };
+  }
+
+  render(input: SystemReminderInput) {
+    return this.renderDetailed(input).content;
   }
 }

@@ -4,10 +4,19 @@ const maxHeaderCharacters = 128 * 1024;
 const patchSize = 28;
 const maxEdge = 2576;
 const maxTokens = 4784;
+const minimaxMFactor = 28;
+const minimaxMMinShortSide = 112;
+const minimaxMLongSide = 2016;
 
 export interface ImageTokenLimits {
   maxWidth?: number;
   maxHeight?: number;
+}
+
+export interface ImagePricingModel {
+  id?: string;
+  name?: string;
+  provider?: string;
 }
 
 function jpegDimensions(bytes: Buffer) {
@@ -105,8 +114,35 @@ function resizedDimensions(width: number, height: number, limits?: ImageTokenLim
   return { width: Math.max(1, targetWidth), height: Math.max(1, targetHeight) };
 }
 
-export function imageTokens(image: ImageContent, limits?: ImageTokenLimits) {
+function isMinimaxM(model: ImagePricingModel | undefined) {
+  const pattern = /^minimax-m(?:\b|[\d.-])/i;
+  return pattern.test(model?.id?.trim() ?? '') || pattern.test(model?.name?.trim() ?? '');
+}
+
+function minimaxMTokens(width: number, height: number) {
+  const longer = Math.max(width, height);
+  const shorter = Math.min(width, height);
+  const scale =
+    longer > minimaxMLongSide
+      ? minimaxMLongSide / longer
+      : shorter < minimaxMMinShortSide
+        ? minimaxMMinShortSide / shorter
+        : 1;
+  const patches = (edge: number) => Math.ceil((edge * scale) / minimaxMFactor - 1e-9);
+  return patches(width) * patches(height);
+}
+
+export function imageTokens(
+  image: ImageContent,
+  limits?: ImageTokenLimits,
+  model?: ImagePricingModel,
+) {
   const size = imageDimensions(image.data);
+  if (isMinimaxM(model)) {
+    if (!size || !size.width || !size.height)
+      return minimaxMTokens(minimaxMLongSide, minimaxMLongSide);
+    return minimaxMTokens(size.width, size.height);
+  }
   if (!size || !size.width || !size.height) return;
   const resized = resizedDimensions(size.width, size.height, limits);
   const scale = Math.min(1, maxEdge / Math.max(resized.width, resized.height));

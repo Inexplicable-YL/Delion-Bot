@@ -990,6 +990,7 @@ async function compactAboveSessionThreshold(entry: Live, threshold: number) {
         requirePiSync().estimateTokens,
         session.model?.id,
         session.model?.inputLimits?.images?.resize,
+        session.model,
       ),
     )
   )
@@ -1301,6 +1302,7 @@ async function runTurn(
               requirePiSync().estimateTokens,
               model.id,
               model.inputLimits?.images?.resize,
+              model,
             ),
           )
         )

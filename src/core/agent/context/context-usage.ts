@@ -12,23 +12,25 @@ import {
 } from './request-prefix';
 import { piLoaded, requirePiSync } from '../session/store';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
-import { imageTokens, type ImageTokenLimits } from './image-tokens';
+import { imageTokens, type ImagePricingModel, type ImageTokenLimits } from './image-tokens';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { hostPorts } from '../../ports';
 import { extraTokenUnits } from './text-cost';
+import { countTokens } from './token-estimator';
 
 export function messageTokens(
   message: AgentMessage,
   estimate: Estimate,
   modelId?: string,
   imageLimits?: ImageTokenLimits,
+  model?: ImagePricingModel,
 ) {
   if (message.role === 'bashExecution' && message.excludeFromContext) return 0;
   const counter = hostPorts().tokenizer.counter(modelId);
   let tokens = 0;
   let extra = 0;
   const add = (text: string) => {
-    if (counter) tokens += counter.count(text);
+    if (counter) tokens += countTokens(counter, text);
     else extra += extraTokenUnits(text);
   };
   switch (message.role) {
@@ -41,7 +43,7 @@ export function messageTokens(
         for (const block of message.content) {
           if (block.type === 'text') add(block.text);
           else if (block.type === 'image') {
-            const size = imageTokens(block, imageLimits);
+            const size = imageTokens(block, imageLimits, model);
             if (counter && size !== undefined) tokens += size;
             else {
               const baseline = estimate({
@@ -125,7 +127,7 @@ function measureRequest(
   resolveSystem: SystemResolver,
   rewrittenAt?: AgentMessage,
   cost: Estimate = (message) =>
-    messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize),
+    messageTokens(message, estimate, model.id, model.inputLimits?.images?.resize, model),
 ) {
   let trailing = 0;
   let canUseReported = true;
@@ -205,8 +207,9 @@ export function requestProjection(
             base,
             model.id,
             model.inputLimits?.images?.resize,
+            model,
           )
-        : messageTokens(message, base, model.id, model.inputLimits?.images?.resize);
+        : messageTokens(message, base, model.id, model.inputLimits?.images?.resize, model);
     costs.set(message, cost);
     return cost;
   };

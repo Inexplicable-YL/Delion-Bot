@@ -133,6 +133,7 @@ export function recordGoalRequest(entry: Live, context: TranscriptContext) {
             estimate,
             reply.model,
             entry.session.model?.inputLimits?.images?.resize,
+            { id: reply.model },
           ),
         0,
       );
