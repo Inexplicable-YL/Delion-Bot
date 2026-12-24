@@ -15,6 +15,7 @@ import {
 } from './compaction-segments';
 import { summaryRequests } from './summary-request';
 import { checkSummaryQuality } from './summary-quality';
+import { repairSummary } from './summary-structure';
 import { userTurn } from './journal/operations';
 
 type Plan = Extract<Awaited<ReturnType<typeof planCompaction>>, { kind: 'summary' }>;
@@ -82,7 +83,8 @@ export function incrementalCompaction(
         undefined,
         session.settingsManager.getRetrySettings(),
       );
-      const quality = checkSummaryQuality(generated.text);
+      const repaired = repairSummary(generated.text);
+      const quality = checkSummaryQuality(repaired.text);
       if (!quality.usable) throw new Error('Summarization failed: ' + quality.issues.join(', '));
       return { ...generated, text: quality.normalized };
     };

@@ -1,6 +1,7 @@
 import { channel } from 'node:diagnostics_channel';
 import { z } from 'zod';
 import { checkSummaryQuality, type SummaryIssue } from './summary-quality';
+import { summaryStructure } from './summary-structure';
 import { projectionCost } from './text-cost';
 
 export type CompactionAuditCode =
@@ -10,6 +11,9 @@ export type CompactionAuditCode =
   | 'empty-summary'
   | 'summary-quality'
   | 'summary-exceeds-window'
+  | 'empty-summary-section'
+  | 'duplicate-summary-heading'
+  | 'unclosed-summary-fence'
   | 'missing-first-kept'
   | 'missing-kept-entry'
   | 'invalid-details'
@@ -32,6 +36,7 @@ export interface CompactionAuditResult {
   issues: readonly CompactionAuditIssue[];
   metrics?: {
     summaryTokens: number;
+    summarySections: number;
     tokenReduction?: number;
     reductionPercent?: number;
     segments?: number;
@@ -106,6 +111,23 @@ export function auditCompaction(input: CompactionAuditInput): CompactionAuditRes
   else
     for (const issue of quality.issues)
       issues.push({ code: summaryIssueCode(issue), severity: 'warning', detail: issue });
+  const structure = summaryStructure(input.summary);
+  if (quality.normalized)
+    for (const issue of structure.issues) {
+      if (issue.code === 'empty-section')
+        issues.push({
+          code: 'empty-summary-section',
+          severity: 'warning',
+          detail: issue.heading,
+        });
+      else if (issue.code === 'duplicate-heading')
+        issues.push({
+          code: 'duplicate-summary-heading',
+          severity: 'warning',
+          detail: issue.heading,
+        });
+      else issues.push({ code: 'unclosed-summary-fence', severity: 'warning' });
+    }
   if (!input.firstKeptEntryId?.trim())
     issues.push({ code: 'missing-first-kept', severity: 'error' });
   else if (input.entryIds && !input.entryIds.has(input.firstKeptEntryId))
@@ -197,6 +219,7 @@ export function auditCompaction(input: CompactionAuditInput): CompactionAuditRes
     issues,
     metrics: {
       summaryTokens,
+      summarySections: structure.sections.length,
       ...(tokenReduction !== undefined && { tokenReduction }),
       ...(tokenReduction !== undefined &&
         input.beforeTokens! > 0 && {
