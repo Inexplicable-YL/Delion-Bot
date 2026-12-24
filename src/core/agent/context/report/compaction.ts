@@ -1,3 +1,4 @@
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import {
   compactionUsage,
@@ -6,6 +7,7 @@ import {
 } from '../compaction-diagnostics';
 import { auditCompaction } from '../compaction-audit';
 import { compactionLineage } from '../compaction-lineage';
+import type { SummaryFidelityCounts } from '../summary-fidelity';
 import { projectionCost } from '../text-cost';
 
 export interface CompactionReportInput {
@@ -15,16 +17,59 @@ export interface CompactionReportInput {
   window?: number;
 }
 
+function entryMessage(entry: SessionEntry): AgentMessage | undefined {
+  if (entry.type === 'message') {
+    const message = entry.message;
+    if (!message) return;
+    return message.role === 'system' && message.content == null
+      ? { ...message, content: '' }
+      : message;
+  }
+  if (entry.type !== 'custom_message') return;
+  return {
+    role: 'custom',
+    customType: entry.customType,
+    content: entry.content ?? [],
+    display: entry.display,
+    ...(entry.details !== undefined && { details: entry.details }),
+    timestamp: Date.parse(entry.timestamp),
+  };
+}
+
+function compactedMessages(
+  branch: readonly SessionEntry[],
+  index: number,
+  positions: ReadonlyMap<string, number>,
+  previousKept: number,
+): AgentMessage[] | undefined {
+  const entry = branch[index];
+  if (entry?.type !== 'compaction') return;
+  const kept = positions.get(entry.firstKeptEntryId);
+  if (kept === undefined) return;
+  const messages: AgentMessage[] = [];
+  for (let cursor = previousKept; cursor < kept; cursor++) {
+    const message = entryMessage(branch[cursor]!);
+    if (message) messages.push(message);
+  }
+  return messages;
+}
+
 function storedRows(
   branch: readonly SessionEntry[],
   modelId: string | undefined,
   window: number | undefined,
 ) {
   const entryIds = new Set(branch.map((entry) => entry.id).filter(Boolean));
+  const positions = new Map<string, number>();
+  for (const [index, entry] of branch.entries()) if (entry.id) positions.set(entry.id, index);
   const lineage = new Map(compactionLineage(branch).rows.map((row) => [row.id, row]));
   const rows = [];
-  for (const entry of branch) {
+  let previousKept = 0;
+  for (const [index, entry] of branch.entries()) {
     if (entry.type !== 'compaction') continue;
+    const sourceMessages = compactedMessages(branch, index, positions, previousKept);
+    const kept = positions.get(entry.firstKeptEntryId);
+    if (kept !== undefined) previousKept = kept;
     const audit = auditCompaction({
       summary: entry.summary,
       details: 'details' in entry ? entry.details : undefined,
@@ -33,6 +78,7 @@ function storedRows(
       entryIds,
       modelId,
       ...(window !== undefined && { window }),
+      ...(sourceMessages?.length && { sourceMessages }),
     });
     const details = 'details' in entry ? entry.details : undefined;
     const record =
@@ -92,12 +138,32 @@ export function compactionReport(input: CompactionReportInput) {
   let invalidAudits = 0;
   let storedTokensBefore = 0;
   let storedSummaryTokens = 0;
+  const fidelity: SummaryFidelityCounts = {
+    files: 0,
+    mentionedFiles: 0,
+    modifiedFiles: 0,
+    mentionedModifiedFiles: 0,
+    tools: 0,
+    mentionedTools: 0,
+    issues: 0,
+    issuesMentioned: true,
+  };
   for (const row of rows) {
     if ('audit' in row && row.audit) {
       if (row.audit.valid) validAudits++;
       else invalidAudits++;
       for (const [code, count] of Object.entries(row.audit.codes))
         auditCodes[code] = (auditCodes[code] ?? 0) + count;
+      if (row.audit.fidelity) {
+        fidelity.files += row.audit.fidelity.files;
+        fidelity.mentionedFiles += row.audit.fidelity.mentionedFiles;
+        fidelity.modifiedFiles += row.audit.fidelity.modifiedFiles;
+        fidelity.mentionedModifiedFiles += row.audit.fidelity.mentionedModifiedFiles;
+        fidelity.tools += row.audit.fidelity.tools;
+        fidelity.mentionedTools += row.audit.fidelity.mentionedTools;
+        fidelity.issues += row.audit.fidelity.issues;
+        fidelity.issuesMentioned &&= row.audit.fidelity.issuesMentioned;
+      }
     }
     if (row.source === 'stored') {
       storedTokensBefore += row.tokensBefore;
@@ -114,6 +180,7 @@ export function compactionReport(input: CompactionReportInput) {
       storedCompactions: stored.length,
       ...(stored.length > 0 && { storedTokensBefore, storedSummaryTokens }),
       ...(validAudits + invalidAudits > 0 && { validAudits, invalidAudits }),
+      ...(fidelity.files > 0 && { fidelity }),
       ...(Object.keys(auditCodes).length > 0 && { auditCodes }),
       ...(stored.length > 0 && { lineage }),
       ...(usage && { usage }),

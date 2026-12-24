@@ -101,3 +101,76 @@ describe('compaction report', () => {
     expect(JSON.stringify(report)).not.toMatch(/private summary|private segment|private request/);
   });
 });
+
+it('checks stored summary fidelity against the messages each compaction replaced', () => {
+  const toolCall = (id: string, name: string, path: string) => ({
+    type: 'toolCall' as const,
+    id,
+    name,
+    arguments: { path },
+  });
+  const message = (id: string, body: Record<string, unknown>) =>
+    ({ type: 'message', id, timestamp: '2026-01-01T00:00:00.000Z', message: body }) as never;
+  const branch = [
+    message('entry-1', {
+      role: 'assistant',
+      content: [
+        toolCall('call-write', 'write', 'src/a.ts'),
+        toolCall('call-read', 'read', 'README.md'),
+      ],
+      timestamp: 1,
+    }),
+    message('entry-2', {
+      role: 'toolResult',
+      toolCallId: 'call-write',
+      toolName: 'write',
+      content: [{ type: 'text', text: 'written' }],
+      timestamp: 2,
+    }),
+    message('entry-3', {
+      role: 'toolResult',
+      toolCallId: 'call-read',
+      toolName: 'read',
+      content: [{ type: 'text', text: 'read' }],
+      timestamp: 3,
+    }),
+    {
+      type: 'compaction',
+      id: 'compact-1',
+      timestamp: '2026-01-01T00:00:04.000Z',
+      summary: '## Summary\nUpdated src/a.ts with write; read remains available.',
+      tokensBefore: 2000,
+      firstKeptEntryId: 'entry-4',
+    },
+    message('entry-4', { role: 'user', content: 'Continue', timestamp: 5 }),
+  ] as unknown as SessionEntry[];
+  const report = compactionReport({ branch, window: 32000 });
+  expect(report.rows[0]).toMatchObject({
+    id: 'compact-1',
+    audit: {
+      fidelity: {
+        files: 2,
+        mentionedFiles: 1,
+        modifiedFiles: 1,
+        mentionedModifiedFiles: 1,
+        tools: 2,
+        mentionedTools: 2,
+        issues: 0,
+        issuesMentioned: true,
+      },
+    },
+  });
+  expect(report.summary).toMatchObject({
+    fidelity: {
+      files: 2,
+      mentionedFiles: 1,
+      modifiedFiles: 1,
+      mentionedModifiedFiles: 1,
+      tools: 2,
+      mentionedTools: 2,
+      issues: 0,
+      issuesMentioned: true,
+    },
+  });
+  expect(JSON.stringify(report)).not.toMatch(/src\/a\.ts|README\.md|Continue|written/);
+});
