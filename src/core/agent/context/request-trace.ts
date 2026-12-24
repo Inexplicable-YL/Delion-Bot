@@ -1,5 +1,5 @@
 import type { NormalizedUsageCost } from './usage-normalize';
-import type { ResponseSummary } from './request-response';
+import { compareResponses, type ResponseDiff, type ResponseSummary } from './request-response';
 import type { DetailedProfileDiff, ProfileRoute, RequestProfile } from './request-profile';
 
 export interface RequestTraceModel {
@@ -31,6 +31,7 @@ export interface RequestTraceEntry {
   diff: DetailedProfileDiff;
   usage?: RequestTraceUsage;
   response?: ResponseSummary;
+  responseDiff?: ResponseDiff;
 }
 
 const maxEntries = 32;
@@ -41,6 +42,7 @@ export class RequestTrace {
 
   record(input: {
     timestamp?: number;
+    elapsedMs?: number;
     accepted: boolean;
     model: ProfileRoute;
     profile: RequestProfile;
@@ -48,9 +50,15 @@ export class RequestTrace {
     usage?: RequestTraceUsage;
     response?: ResponseSummary;
   }) {
+    const previousResponse = this.items.at(-1)?.response;
+    const responseDiff =
+      input.response && previousResponse
+        ? compareResponses(previousResponse, input.response)
+        : undefined;
     const entry: RequestTraceEntry = {
       index: ++this.sequence,
       timestamp: input.timestamp ?? Date.now(),
+      ...(input.elapsedMs !== undefined && { elapsedMs: input.elapsedMs }),
       accepted: input.accepted,
       model: {
         provider: input.model.provider,
@@ -62,6 +70,7 @@ export class RequestTrace {
       diff: input.diff,
       ...(input.usage && { usage: input.usage }),
       ...(input.response && { response: input.response }),
+      ...(responseDiff && { responseDiff }),
     };
     this.items.push(entry);
     if (this.items.length > maxEntries) this.items.splice(0, this.items.length - maxEntries);

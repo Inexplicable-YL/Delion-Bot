@@ -1,5 +1,6 @@
 import type { RequestTrace, RequestTraceEntry } from '../request-trace';
 import type { RequestProfile } from '../request-profile';
+import { requestTrends } from './request-trends';
 
 function shortList(values: readonly string[], limit = 8) {
   return values
@@ -57,6 +58,7 @@ function traceRow(entry: RequestTraceEntry) {
   return {
     index: entry.index,
     timestamp: entry.timestamp,
+    ...(entry.elapsedMs !== undefined && { elapsedMs: entry.elapsedMs }),
     accepted: entry.accepted,
     provider: entry.model.provider,
     api: entry.model.api,
@@ -111,6 +113,7 @@ function traceRow(entry: RequestTraceEntry) {
       }),
     profile: profileSummary(profile),
     ...(entry.response && { response: responseRow(entry) }),
+    ...(entry.responseDiff && { responseDiff: entry.responseDiff }),
     ...(usage && {
       usage: {
         promptTokens: usage.promptTokens,
@@ -168,10 +171,17 @@ export function requestReport(trace?: RequestTrace) {
     if (entry.usage.invalid) invalidUsage++;
   }
   const lastAccepted = entries.findLast((entry) => entry.accepted);
+  const trends = requestTrends(entries);
   return {
     rows,
     summary: {
       traceEntries: entries.length,
+      ...(entries.length > 0 && {
+        trends: {
+          ...trends.summary,
+          ...(trends.repeatedTools.length > 0 && { repeatedTools: trends.repeatedTools }),
+        },
+      }),
       accepted,
       rejected,
       ...(entries.length > 0 && {

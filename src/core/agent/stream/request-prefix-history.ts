@@ -190,6 +190,7 @@ export class RequestPrefixHistory {
           const normalized = usage ? normalizeUsage(usage) : undefined;
           trace.record({
             timestamp: startedAt,
+            elapsedMs: Date.now() - startedAt,
             accepted,
             model: {
               provider: model.provider,

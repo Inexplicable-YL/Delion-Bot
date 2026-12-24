@@ -144,4 +144,87 @@ describe('request trace', () => {
       /private first|secret assistant|system prompt|private response|private\/file/,
     );
   });
+
+  it('measures latency, repeated payloads, and response changes across requests', () => {
+    const trace = new RequestTrace();
+    const profile = {
+      route: 'route',
+      provider: 'anthropic',
+      api: 'anthropic-messages',
+      model: 'claude-test',
+      tools: [],
+      toolsDigest: 'tools',
+      toolsCacheMarkers: 0,
+      system: { blocks: [], digest: 'system', bytes: 0, cacheMarkers: 0 },
+      messages: [],
+      cachePolicy: 'policy',
+      cachePositions: 'positions',
+      cacheMarkers: 0,
+      bodyBytes: 100,
+    };
+    const diff = {
+      relation: 'initial' as const,
+      sharedMessages: 0,
+      sharedBytes: 0,
+      previousMessages: 1,
+      currentMessages: 1,
+      bodyBytesAfter: 100,
+    };
+    const response = (text: string, id: string) =>
+      summarizeResponse({
+        role: 'assistant',
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        model: 'claude-test',
+        timestamp: 0,
+        stopReason: 'toolUse',
+        content: [
+          { type: 'text', text },
+          { type: 'toolCall', id, name: 'read', arguments: { path: 'same' } },
+        ],
+        usage: {
+          input: 10,
+          output: 5,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 15,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+      } as never);
+    trace.record({
+      elapsedMs: 100,
+      accepted: true,
+      model,
+      profile,
+      diff,
+      response: response('first reply', 'call-1'),
+    });
+    trace.record({
+      elapsedMs: 200,
+      accepted: true,
+      model,
+      profile: { ...profile, bodyBytes: 150 },
+      diff,
+      response: response('second reply', 'call-2'),
+    });
+    const report = requestReport(trace);
+    expect(trace.entries()[1]!.responseDiff).toMatchObject({
+      changed: true,
+      textChanged: true,
+    });
+    expect(report.summary.trends).toMatchObject({
+      latencySamples: 2,
+      averageLatencyMs: 150,
+      maxLatencyMs: 200,
+      firstBodyBytes: 100,
+      latestBodyBytes: 150,
+      bodyGrowthBytes: 50,
+      bodyGrowthPercent: 50,
+      identicalPayloads: 1,
+      responseChanges: 1,
+      responseTools: 2,
+      repeatedTools: [{ name: 'read', count: 2 }],
+    });
+    expect(report.rows[0]).toMatchObject({ elapsedMs: 200, responseDiff: { changed: true } });
+  });
 });
