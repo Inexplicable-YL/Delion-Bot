@@ -15,6 +15,7 @@ export const contextViews = [
   'cost',
   'calibration',
   'requests',
+  'compaction',
   'messages',
   'turns',
   'media',
@@ -55,6 +56,8 @@ const guidance: Record<ContextView, string> = {
     'Local estimate bias against reported provider prompt usage, per provider and model. Adjustments apply only after enough samples.',
   requests:
     'Recent provider requests in this live session, newest first. Compares structural prefixes, tool names, system block changes and message metadata without message text.',
+  compaction:
+    'Stored compaction checkpoints and live compaction attempts, newest first. Audits summary quality, token totals, retained entries, file lists and segments without including summary text.',
   messages:
     'Largest estimated messages. Positions are zero-based in the current projection. Use ref to retrieve saved text.',
   turns:

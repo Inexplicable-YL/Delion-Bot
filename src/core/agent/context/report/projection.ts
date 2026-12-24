@@ -9,6 +9,7 @@ import { reminderReport } from './reminders';
 import { sectionReport } from './sections';
 import { calibrationReport } from './usage';
 import { requestReport } from '../inspection/request-structure';
+import { compactionReport } from './compaction';
 import { costReport } from '../cost-accounting';
 import { forecastContext, forecastNotice } from '../footprint-forecast';
 import { projectionIntegrity } from '../projection-integrity';
@@ -202,6 +203,15 @@ export function inspectProjection(
     }
     case 'requests': {
       const report = requestReport(view?.requestTrace);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'compaction': {
+      const report = compactionReport({
+        branch,
+        diagnostics: view?.compactionDiagnostics,
+        modelId: model.id,
+        window,
+      });
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
     case 'tools': {

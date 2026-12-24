@@ -18,6 +18,7 @@ export interface RequestView {
   calibration?: import('./tool-calibration').ToolCalibration;
   usageCalibration?: import('./usage-calibration').UsageCalibration;
   requestTrace?: import('./request-trace').RequestTrace;
+  compactionDiagnostics?: import('./compaction-diagnostics').CompactionDiagnostics;
   autoCompactAt?: number;
   precompute?: () => void;
   stopPrecompute?: () => void;

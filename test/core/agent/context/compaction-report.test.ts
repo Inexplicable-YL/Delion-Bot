@@ -1,0 +1,74 @@
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import { describe, expect, it } from 'vitest';
+import { CompactionDiagnostics } from '../../../../src/core/agent/context/compaction-diagnostics';
+import { compactionReport } from '../../../../src/core/agent/context/report/compaction';
+
+const branch = [
+  { type: 'message', id: 'entry-1', timestamp: '2026-01-01T00:00:00.000Z' },
+  { type: 'message', id: 'entry-2', timestamp: '2026-01-01T00:00:01.000Z' },
+  {
+    type: 'compaction',
+    id: 'compact-1',
+    timestamp: '2026-01-01T00:00:02.000Z',
+    summary: 'private summary text that was compacted',
+    tokensBefore: 2000,
+    firstKeptEntryId: 'entry-2',
+    details: {
+      modifiedFiles: ['src/a.ts'],
+      readFiles: ['README.md'],
+      segments: [{ summary: 'private segment', request: 'private request' }],
+    },
+  },
+  {
+    type: 'compaction',
+    id: 'compact-2',
+    timestamp: '2026-01-01T00:00:03.000Z',
+    summary: '',
+    tokensBefore: 3000,
+    firstKeptEntryId: 'entry-2',
+    details: { readFiles: ['src/a.ts', 'src/a.ts'] },
+  },
+] as unknown as SessionEntry[];
+
+describe('compaction report', () => {
+  it('lists stored compactions with structural audit summaries', () => {
+    const diagnostics = new CompactionDiagnostics();
+    const attempt = diagnostics.begin({
+      reason: 'threshold',
+      model: 'one',
+      beforeTokens: 4000,
+    });
+    diagnostics.finish(attempt, { outcome: 'summary', afterTokens: 900 });
+    const report = compactionReport({
+      branch,
+      diagnostics,
+      modelId: 'one',
+      window: 32000,
+    });
+    expect(report.summary).toMatchObject({
+      storedCompactions: 2,
+      storedTokensBefore: 5000,
+      validAudits: 1,
+      invalidAudits: 1,
+    });
+    expect(report.rows.map((row) => row.source)).toEqual(['attempt', 'stored', 'stored']);
+    expect(report.rows.find((row) => row.id === 'compact-1')).toMatchObject({
+      firstKeptEntryId: 'entry-2',
+      modifiedFiles: 1,
+      readFiles: 1,
+      segments: 1,
+      audit: { valid: true, errors: 0, warnings: 0 },
+    });
+    expect(report.rows.find((row) => row.id === 'compact-2')).toMatchObject({
+      audit: {
+        valid: false,
+        codes: { 'empty-summary': 1, 'duplicate-file': 1 },
+      },
+    });
+    expect(report.rows.find((row) => row.source === 'attempt')).toMatchObject({
+      outcome: 'summary',
+      savedTokens: 3100,
+    });
+    expect(JSON.stringify(report)).not.toMatch(/private summary|private segment|private request/);
+  });
+});
