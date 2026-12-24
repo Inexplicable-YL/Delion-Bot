@@ -151,15 +151,18 @@ export function incrementalCompaction(
       usage.push(result.usage);
     }
     if (!records.length) return;
-    const { summary, segments } = rebuildHandoff(
+    const { summary, segments, readFiles, modifiedFiles } = rebuildHandoff(
       plan.previousSummary,
       plan.previousDetails,
       records,
       plan.evidence,
       plan.window,
       session.model!.id,
+      {
+        readFiles: [...fileOps.read],
+        modifiedFiles: [...fileOps.written, ...fileOps.edited],
+      },
     );
-    const modifiedFiles = [...new Set([...fileOps.written, ...fileOps.edited])];
     return {
       summary,
       firstKeptEntryId,
@@ -168,7 +171,7 @@ export function incrementalCompaction(
       details: {
         segments,
         modifiedFiles,
-        readFiles: [...fileOps.read].filter((path) => !modifiedFiles.includes(path)),
+        readFiles,
       },
     };
   }

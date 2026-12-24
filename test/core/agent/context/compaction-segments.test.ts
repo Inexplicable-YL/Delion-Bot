@@ -8,6 +8,7 @@ import {
   combinedUsage,
 } from '../../../../src/core/agent/context/compaction-segments';
 import { projectionCost } from '../../../../src/core/agent/context/text-cost';
+import { summaryFilesCheck } from '../../../../src/core/agent/context/summary-fidelity';
 
 const user = (content: string): AgentMessage => ({ role: 'user', content, timestamp: 1 });
 const usage: Usage = {
@@ -78,5 +79,27 @@ it('backs off a failed segment and keeps earlier constraints across bounded rebu
     );
   expect(result.summary).toContain('keep local');
   expect(result.summary).toContain('verify current status');
+  expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
+});
+
+it('accumulates file operations into handoff file lists', () => {
+  const result = rebuildHandoff(
+    'old summary',
+    {
+      segments: [{ summary: 'old', request: '' }],
+      readFiles: ['legacy.ts', 'shared.ts'],
+      modifiedFiles: ['shared.ts'],
+    },
+    [{ summary: 'new', request: '' }],
+    'verify current status',
+    8000,
+    'm',
+    { readFiles: ['src/a.ts', 'shared.ts'], modifiedFiles: ['src/c.ts'] },
+  );
+  expect(result.readFiles).toEqual(['legacy.ts', 'src/a.ts']);
+  expect(result.modifiedFiles).toEqual(['shared.ts', 'src/c.ts']);
+  expect(result.summary).toContain('<read-files>\nlegacy.ts\nsrc/a.ts\n</read-files>');
+  expect(result.summary).toContain('<modified-files>\nshared.ts\nsrc/c.ts\n</modified-files>');
+  expect(summaryFilesCheck(result.summary, result).discrepancies).toEqual([]);
   expect(projectionCost(result.summary, 'm')).toBeLessThanOrEqual(2000);
 });

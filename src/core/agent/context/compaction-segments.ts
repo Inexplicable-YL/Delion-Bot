@@ -11,6 +11,10 @@ import { resolveCompactionBudgets } from './provider-budget';
 const stored = z.object({
   segments: z.array(z.object({ summary: z.string(), request: z.string() })),
 });
+const storedFiles = z.object({
+  readFiles: z.array(z.string()).optional(),
+  modifiedFiles: z.array(z.string()).optional(),
+});
 type Segment = z.infer<typeof stored>['segments'][number];
 type Generated = { text: string; usage: Usage };
 type Generate = (messages: AgentMessage[], signal: AbortSignal) => Promise<Generated>;
@@ -134,8 +138,18 @@ export function rebuildHandoff(
   evidence: string,
   window: number,
   modelId: string,
+  files?: { readFiles: readonly string[]; modifiedFiles: readonly string[] },
 ) {
   const prior = stored.safeParse(details);
+  const priorFiles = storedFiles.safeParse(details);
+  const readFiles = [
+    ...new Set([...(priorFiles.data?.readFiles ?? []), ...(files?.readFiles ?? [])]),
+  ];
+  const modifiedFiles = [
+    ...new Set([...(priorFiles.data?.modifiedFiles ?? []), ...(files?.modifiedFiles ?? [])]),
+  ].sort();
+  const modified = new Set(modifiedFiles);
+  const readOnly = readFiles.filter((path) => !modified.has(path)).sort();
   const earlier = prior.success
     ? prior.data.segments
     : previousSummary
@@ -165,7 +179,16 @@ export function rebuildHandoff(
     ),
   ];
   const ledger = fit(requests.join('\n'), Math.floor(budget / 5));
-  let remaining = Math.max(0, budget - count(status) - count(ledger) - segments.length * 6);
+  const fileLists = [
+    readOnly.length ? `<read-files>\n${readOnly.join('\n')}\n</read-files>` : '',
+    modifiedFiles.length ? `<modified-files>\n${modifiedFiles.join('\n')}\n</modified-files>` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  let remaining = Math.max(
+    0,
+    budget - count(status) - count(ledger) - count(fileLists) - segments.length * 6,
+  );
   const summaries: string[] = [];
   for (const [index, part] of segments.entries()) {
     const share = Math.floor(remaining / (segments.length - index));
@@ -175,7 +198,9 @@ export function rebuildHandoff(
   }
   return {
     segments,
-    summary: fit([...summaries, ledger, status].filter(Boolean).join('\n\n'), budget),
+    readFiles: readOnly,
+    modifiedFiles,
+    summary: fit([...summaries, ledger, status, fileLists].filter(Boolean).join('\n\n'), budget),
   };
 }
 
