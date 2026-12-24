@@ -282,6 +282,7 @@ export function inspectProjection(
         diagnostics: view?.compactionDiagnostics,
         modelId: model.id,
         window,
+        estimate,
       });
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
@@ -312,6 +313,7 @@ export function inspectProjection(
         diagnostics: view?.compactionDiagnostics,
         modelId: model.id,
         window,
+        estimate,
       });
       const cache = reportedCache(branch);
       const integrity = projectionIntegrity(messages, {

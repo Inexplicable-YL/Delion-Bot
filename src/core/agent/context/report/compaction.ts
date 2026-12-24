@@ -16,6 +16,7 @@ export interface CompactionReportInput {
   diagnostics?: CompactionDiagnostics;
   modelId?: string;
   window?: number;
+  estimate?: (message: AgentMessage) => number;
 }
 
 function entryMessage(entry: SessionEntry): AgentMessage | undefined {
@@ -59,6 +60,7 @@ function storedRows(
   branch: readonly SessionEntry[],
   modelId: string | undefined,
   window: number | undefined,
+  estimate: CompactionReportInput['estimate'],
 ) {
   const entryIds = new Set(branch.map((entry) => entry.id).filter(Boolean));
   const positions = new Map<string, number>();
@@ -89,11 +91,23 @@ function storedRows(
     const readFiles = Array.isArray(record.readFiles) ? record.readFiles.length : 0;
     const usage = compactionUsage(entry.usage);
     const structure = summaryStructure(entry.summary);
+    const summaryTokens = projectionCost(entry.summary, modelId);
+    let keptTokens: number | undefined;
+    if (estimate && kept !== undefined) {
+      keptTokens = 0;
+      for (let cursor = kept; cursor < index; cursor++) {
+        const message = entryMessage(branch[cursor]!);
+        if (message) keptTokens += estimate(message);
+      }
+    }
+    const estimatedAfterTokens = keptTokens !== undefined ? summaryTokens + keptTokens : undefined;
+    const savedTokens =
+      estimatedAfterTokens !== undefined ? entry.tokensBefore - estimatedAfterTokens : undefined;
     rows.push({
       source: 'stored' as const,
       timestamp: Date.parse(entry.timestamp),
       id: entry.id,
-      summaryTokens: projectionCost(entry.summary, modelId),
+      summaryTokens,
       tokensBefore: entry.tokensBefore,
       firstKeptEntryId: entry.firstKeptEntryId,
       modifiedFiles,
@@ -107,6 +121,14 @@ function storedRows(
         emptySections: structure.sections.filter((section) => section.empty).length,
         issues: structure.issues.length,
       },
+      ...(keptTokens !== undefined && {
+        keptTokens,
+        estimatedAfterTokens,
+        savedTokens,
+        ...(entry.tokensBefore > 0 && {
+          reductionPercent: Math.round((savedTokens! * 1000) / entry.tokensBefore) / 10,
+        }),
+      }),
       ...(segments !== undefined && { segments }),
       ...(usage && { usage }),
       ...(lineage.has(entry.id) && { lineage: lineage.get(entry.id) }),
@@ -140,7 +162,7 @@ export function compactionReport(input: CompactionReportInput) {
       ...(entry.failureCode && { failureCode: entry.failureCode }),
       ...(entry.audit && { audit: entry.audit }),
     })),
-    ...storedRows(input.branch, input.modelId, input.window),
+    ...storedRows(input.branch, input.modelId, input.window, input.estimate),
   ].sort((left, right) => right.timestamp - left.timestamp);
   const stored = rows.filter((row) => row.source === 'stored');
   const lineage = compactionLineage(input.branch).summary;
@@ -149,6 +171,12 @@ export function compactionReport(input: CompactionReportInput) {
   let invalidAudits = 0;
   let storedTokensBefore = 0;
   let storedSummaryTokens = 0;
+  let storedKeptTokens = 0;
+  let storedAfterSamples = 0;
+  let storedEstimatedAfterTokens = 0;
+  let storedSavedTokens = 0;
+  let storedReductionSamples = 0;
+  let storedReductionTotal = 0;
   const fidelity: SummaryFidelityCounts = {
     files: 0,
     mentionedFiles: 0,
@@ -189,6 +217,16 @@ export function compactionReport(input: CompactionReportInput) {
     if (row.source === 'stored') {
       storedTokensBefore += row.tokensBefore;
       storedSummaryTokens += row.summaryTokens;
+      if (row.keptTokens !== undefined) {
+        storedKeptTokens += row.keptTokens;
+        storedAfterSamples++;
+        storedEstimatedAfterTokens += row.estimatedAfterTokens!;
+        storedSavedTokens += row.savedTokens!;
+        if (row.reductionPercent !== undefined) {
+          storedReductionSamples++;
+          storedReductionTotal += row.reductionPercent;
+        }
+      }
       structured++;
       structure.sections += row.structure.sections;
       structure.lines += row.structure.lines;
@@ -208,6 +246,15 @@ export function compactionReport(input: CompactionReportInput) {
     summary: {
       storedCompactions: stored.length,
       ...(stored.length > 0 && { storedTokensBefore, storedSummaryTokens }),
+      ...(storedAfterSamples > 0 && {
+        storedKeptTokens,
+        storedEstimatedAfterTokens,
+        storedSavedTokens,
+        ...(storedReductionSamples > 0 && {
+          averageStoredReductionPercent:
+            Math.round((storedReductionTotal / storedReductionSamples) * 10) / 10,
+        }),
+      }),
       ...(validAudits + invalidAudits > 0 && { validAudits, invalidAudits }),
       ...(fidelity.files > 0 && {
         fidelity,

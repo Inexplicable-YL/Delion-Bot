@@ -134,19 +134,26 @@ it('checks stored summary fidelity against the messages each compaction replaced
       content: [{ type: 'text', text: 'read' }],
       timestamp: 3,
     }),
+    message('entry-4', { role: 'user', content: 'Continue', timestamp: 4 }),
     {
       type: 'compaction',
       id: 'compact-1',
-      timestamp: '2026-01-01T00:00:04.000Z',
+      timestamp: '2026-01-01T00:00:05.000Z',
       summary: '## Summary\nUpdated src/a.ts with write; read remains available.',
       tokensBefore: 2000,
       firstKeptEntryId: 'entry-4',
     },
-    message('entry-4', { role: 'user', content: 'Continue', timestamp: 5 }),
   ] as unknown as SessionEntry[];
-  const report = compactionReport({ branch, window: 32000 });
-  expect(report.rows[0]).toMatchObject({
+  const report = compactionReport({
+    branch,
+    window: 32000,
+    estimate: (message) => (message.role === 'user' ? 50 : 25),
+  });
+  const row = report.rows[0]!;
+  expect(row).toMatchObject({
     id: 'compact-1',
+    keptTokens: 50,
+    estimatedAfterTokens: row.summaryTokens + 50,
     structure: {
       sections: 1,
       lines: 2,
@@ -169,7 +176,13 @@ it('checks stored summary fidelity against the messages each compaction replaced
       },
     },
   });
+  expect(row.savedTokens).toBe(2000 - row.summaryTokens - 50);
+  expect(row.reductionPercent).toBe(Math.round((row.savedTokens * 1000) / 2000) / 10);
   expect(report.summary).toMatchObject({
+    storedKeptTokens: 50,
+    storedEstimatedAfterTokens: row.estimatedAfterTokens,
+    storedSavedTokens: row.savedTokens,
+    averageStoredReductionPercent: row.reductionPercent,
     fidelity: {
       files: 2,
       mentionedFiles: 1,
