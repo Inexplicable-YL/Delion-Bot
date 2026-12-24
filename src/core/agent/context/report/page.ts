@@ -63,7 +63,7 @@ const guidance: Record<ContextView, string> = {
     'Hidden context, reminder and update messages from session history, newest first. Use messages for projected costs.',
   budget:
     'Runtime pressure updates, reported request prompt sizes and growth forecast, newest first. Prompt totals include cached input.',
-  cost: 'Reported request token costs, newest first. Rows use provider-billed cost when available, otherwise catalog rates for the current model. Cache savings compare cache reads with uncached input pricing.',
+  cost: 'Reported request token costs across the session branch, including summaries, newest first. Rows use provider-billed cost when available, otherwise catalog rates for the current model. Cache savings compare cache reads with uncached input pricing.',
   calibration:
     'Local estimate bias against reported provider prompt usage and cached tool definition counts, per provider and model. Adjustments apply only after enough samples.',
   requests:

@@ -259,7 +259,7 @@ export function inspectProjection(
     }
     case 'cost': {
       const rates = modelCostRates(model);
-      const report = costReport(history, {
+      const report = costReport(branch, {
         ...(rates && { model: rates }),
         window,
       });
@@ -305,7 +305,7 @@ export function inspectProjection(
         currentTokens: fitted.tokens,
       });
       const rates = modelCostRates(model);
-      const cost = costReport(history, { ...(rates && { model: rates }), window });
+      const cost = costReport(branch, { ...(rates && { model: rates }), window });
       const calibration = calibrationReport(view?.usageCalibration, view?.calibration);
       const requests = requestReport(view?.requestTrace);
       const compaction = compactionReport({

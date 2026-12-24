@@ -1,12 +1,12 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
+import { getCurrentSystemMessage, type Usage } from '@earendil-works/pi-ai';
 import { expect, it, vi } from 'vitest';
 import { costReport } from '../../../../src/core/agent/context/cost-accounting';
 import { inspectProjection } from '../../../../src/core/agent/context/report/projection';
 import { ToolCalibration } from '../../../../src/core/agent/context/tool-calibration';
 import { UsageCalibration } from '../../../../src/core/agent/context/usage-calibration';
 import { preloadPi } from '../../../../src/core/agent/session/store';
-import { estimateTokens } from '@earendil-works/pi-coding-agent';
+import { estimateTokens, type SessionEntry } from '@earendil-works/pi-coding-agent';
 
 const model = {
   id: 'one',
@@ -49,6 +49,16 @@ function assistant(
   } as AgentMessage;
 }
 
+function branch(messages: AgentMessage[]) {
+  return messages.map((message, index) => ({
+    type: 'message',
+    id: String(index),
+    parentId: index ? String(index - 1) : null,
+    timestamp: new Date(message.timestamp).toISOString(),
+    message,
+  })) as SessionEntry[];
+}
+
 it('aggregates reported and catalog-priced request costs with cache savings', () => {
   const messages = [
     { role: 'user', content: 'first', timestamp: 1 } as AgentMessage,
@@ -73,7 +83,7 @@ it('aggregates reported and catalog-priced request costs with cache savings', ()
       2_000_000,
     ),
   ];
-  const report = costReport(messages, { model });
+  const report = costReport(branch(messages), { model });
   expect(report.rows).toHaveLength(2);
   expect(report.rows[0]).toMatchObject({
     timestamp: 3,
@@ -109,10 +119,30 @@ it('aggregates reported and catalog-priced request costs with cache savings', ()
   ]);
 });
 
+it('keeps earlier requests and the summary itself in the cost after compaction', () => {
+  const cost = { input: 0.1, output: 0.1, cacheRead: 0, cacheWrite: 0, total: 0.2 };
+  const entries = branch([assistant(1, 1000, cost), assistant(3, 1000, cost)]);
+  const { usage } = assistant(2, 500, { ...cost, total: 0.3 }) as { usage: Usage };
+  const compaction: SessionEntry = {
+    type: 'compaction',
+    id: 'c',
+    parentId: '0',
+    timestamp: new Date(2).toISOString(),
+    summary: 'earlier work',
+    firstKeptEntryId: '1',
+    tokensBefore: 1000,
+    usage,
+  };
+  const report = costReport([entries[0]!, compaction, entries[1]!], { model });
+  expect(report.summary.cost?.total).toBe(0.7);
+  expect(report.rows.map((row) => row.kind)).toEqual([undefined, 'compaction', undefined]);
+});
+
 it('exposes cost and calibration context views without leaking message text', async () => {
   await preloadPi();
   const calibration = new UsageCalibration();
-  calibration.begin(model, 100);
+  const endpoint = { ...model, baseUrl: 'https://gateway.invalid/v1' };
+  calibration.begin(endpoint, 100);
   calibration.record({
     ...assistant(2, 120, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }),
     usage: {
@@ -124,7 +154,7 @@ it('exposes cost and calibration context views without leaking message text', as
       cost: { input: 0.00036, output: 0.00015, cacheRead: 0, cacheWrite: 0, total: 0.00051 },
     },
   } as never);
-  calibration.begin(model, 140);
+  calibration.begin(endpoint, 140);
   calibration.record({
     ...assistant(4, 180, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }),
     usage: {
@@ -157,9 +187,15 @@ it('exposes cost and calibration context views without leaking message text', as
   ];
   const inspect = (context: 'cost' | 'calibration') =>
     JSON.parse(
-      inspectProjection({ context }, [], messages, model, estimateTokens, getCurrentSystemMessage, {
-        usageCalibration: calibration,
-      }).content[0]!.text,
+      inspectProjection(
+        { context },
+        branch(messages),
+        messages,
+        model,
+        estimateTokens,
+        getCurrentSystemMessage,
+        { usageCalibration: calibration },
+      ).content[0]!.text,
     );
   const cost = inspect('cost');
   expect(cost).toMatchObject({
@@ -180,6 +216,7 @@ it('exposes cost and calibration context views without leaking message text', as
     biasTokens: 30,
     biasPercent: 25,
   });
+  expect(JSON.stringify(calibrationView)).not.toContain('gateway.invalid');
 });
 
 it('reports cached tool definition calibration rows in the calibration view', async () => {

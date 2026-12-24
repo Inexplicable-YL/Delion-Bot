@@ -1,5 +1,5 @@
-import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Model } from '@earendil-works/pi-ai';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { normalizeUsage } from './usage-normalize';
 
 export interface ModelCostRates {
@@ -56,11 +56,12 @@ function estimateCost(
 }
 
 export function costReport(
-  messages: readonly AgentMessage[],
+  branch: readonly SessionEntry[],
   options: { model?: ModelCostRates | Model<string>; window?: number } = {},
 ) {
   const rows: {
     position: number;
+    kind?: 'compaction' | 'branch_summary';
     turn: number;
     timestamp: number;
     provider?: string;
@@ -104,28 +105,31 @@ export function costReport(
       cacheSavings: number;
     }
   >();
-  for (const [position, message] of messages.entries()) {
-    if (message.role === 'user') {
+  for (const [position, entry] of branch.entries()) {
+    const message = entry.type === 'message' ? entry.message : undefined;
+    if (message?.role === 'user') {
       turn++;
       continue;
     }
-    if (message.role === 'compactionSummary' || message.role === 'branchSummary') continue;
-    if (message.role !== 'assistant') continue;
-    const usage = normalizeUsage(message.usage);
+    const reply = message?.role === 'assistant' ? message : undefined;
+    const summary =
+      entry.type === 'compaction' || entry.type === 'branch_summary' ? entry : undefined;
+    const usage = normalizeUsage((reply ?? summary)?.usage);
     if (!usage || usage.promptTokens <= 0) continue;
     requests++;
     totalInput += usage.input;
     totalOutput += usage.output;
     totalCacheRead += usage.cacheRead;
     totalCacheWrite += usage.cacheWrite;
-    const cost = estimateCost(usage, options.model, message);
+    const cost = estimateCost(usage, reply && options.model, reply ?? {});
     const modelCost = options.model?.cost;
     let savings: number | undefined;
     if (
+      reply &&
       modelCost &&
       options.model &&
-      (!options.model.provider || options.model.provider === message.provider) &&
-      (!options.model.id || options.model.id === message.model)
+      (!options.model.provider || options.model.provider === reply.provider) &&
+      (!options.model.id || options.model.id === reply.model)
     )
       savings = (usage.cacheRead * (modelCost.input - modelCost.cacheRead)) / 1_000_000;
     if (savings !== undefined) cacheSavings += savings;
@@ -136,27 +140,28 @@ export function costReport(
         peakCost = cost.total;
         peakTurn = turn;
       }
-      const key = `${message.provider ?? ''}\0${message.model ?? ''}`;
-      const entry = byModel.get(key) ?? {
-        provider: message.provider,
-        model: message.model ?? 'unknown',
+      const key = `${reply?.provider ?? ''}\0${reply?.model ?? ''}`;
+      const totals = byModel.get(key) ?? {
+        provider: reply?.provider,
+        model: reply?.model ?? 'unknown',
         requests: 0,
         tokens: 0,
         cost: 0,
         cacheSavings: 0,
       };
-      entry.requests++;
-      entry.tokens += usage.promptTokens + usage.output;
-      entry.cost += cost.total;
-      entry.cacheSavings += savings ?? 0;
-      byModel.set(key, entry);
+      totals.requests++;
+      totals.tokens += usage.promptTokens + usage.output;
+      totals.cost += cost.total;
+      totals.cacheSavings += savings ?? 0;
+      byModel.set(key, totals);
     } else unpricedRequests++;
     rows.push({
       position,
+      ...(summary && { kind: summary.type }),
       turn,
-      timestamp: message.timestamp,
-      provider: message.provider,
-      model: message.model,
+      timestamp: reply?.timestamp ?? Date.parse(entry.timestamp),
+      provider: reply?.provider,
+      model: reply?.model,
       prompt: usage.promptTokens,
       input: usage.input,
       output: usage.output,

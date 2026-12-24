@@ -56,7 +56,7 @@ it('builds a combined context snapshot without exposing contents', async () => {
     sections: { sectionCount: 1, topSections: [{ name: 'goal', source: 'runtime' }] },
     reminders: { reminderCount: 1, activeTypes: 1 },
     budget: { pressureUpdates: 1, requests: 1 },
-    cost: { requests: 1 },
+    cost: { requests: 0 },
     calibration: { calibrationRoutes: 0, calibrationSamples: 0 },
     requests: { traceEntries: 0 },
     compaction: { storedCompactions: 0 },
