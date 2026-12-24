@@ -13,15 +13,7 @@ import { inspectCommand, type CommandEvidence } from './command-condition';
 
 type Condition = { matcher: string; condition: string };
 type MatchReason =
-  | 'target'
-  | 'condition'
-  | 'exact'
-  | 'alternate'
-  | 'command'
-  | 'path'
-  | 'uncertain'
-  | 'failure'
-  | 'background';
+  'target' | 'condition' | 'exact' | 'alternate' | 'command' | 'path' | 'failure' | 'background';
 export interface MatchEvidence {
   matched: boolean;
   approvable: boolean;
@@ -99,12 +91,12 @@ export function evaluateCondition(
   const subject = hookSubject(input, target);
   const command = commandEvidence(input, target, condition);
   if (command) {
-    if (command.matched || command.ambiguous) {
+    if (command.matched) {
       return {
         matched: true,
         approvable: command.entire,
         target: selected,
-        reason: command.matched ? 'command' : 'uncertain',
+        reason: 'command',
         command,
       };
     }

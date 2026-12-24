@@ -338,6 +338,45 @@ it('keeps automatic permission scoped to an eligible single command in a POSIX s
   ).toBeUndefined();
 });
 
+it('requires a matching command before running a push hook on ambiguous shell input', () => {
+  const check = (command: string, shell: 'cmd' | 'bash' | 'powershell') =>
+    evaluateCondition(
+      { matcher: 'command', condition: 'git push*' },
+      { tool_name: 'command', tool_input: { command }, shell },
+      'command',
+      process.cwd(),
+    );
+  expect(check('rg --glob "!*.test.ts" needle', 'cmd').matched).toBe(false);
+  expect(check('rg --glob "!*.test.ts" needle', 'bash').matched).toBe(false);
+  expect(check('echo "$HOME" >> log', 'bash').matched).toBe(false);
+  expect(check('Write-Output $env:PATH', 'powershell').matched).toBe(false);
+  expect(check('git status && git push origin %BRANCH%', 'cmd')).toMatchObject({
+    matched: true,
+    approvable: false,
+  });
+  expect(check('echo "$(git push origin $BRANCH)"', 'bash')).toMatchObject({
+    matched: true,
+    approvable: false,
+  });
+});
+
+it('only asks for a push command that actually matches', async () => {
+  configure({ matcher: 'command', condition: 'git push*', action: 'ask', value: 'Confirm push' });
+  const command = (value: string) => ({
+    tool_name: 'command',
+    tool_input: { command: value },
+    shell: 'cmd' as const,
+  });
+  expect(await session.emit('PreToolUse', command('rg --glob "!*.test.ts" needle'))).toEqual({});
+  expect(await session.emit('PreToolUse', command('echo %PATH% >> log'))).toEqual({});
+  expect(await session.emit('PreToolUse', command('git push origin'))).toMatchObject({
+    ask: 'Confirm push',
+  });
+  expect(await session.emit('PreToolUse', command('git push origin %BRANCH%'))).toMatchObject({
+    ask: 'Confirm push',
+  });
+});
+
 it('matches tool aliases, command prefixes and embedded commands without widening unrelated targets', () => {
   const pattern = { matcher: 'Bash,Read', condition: 'git push:*' };
   function check(command: string, tool = 'command') {

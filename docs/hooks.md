@@ -19,7 +19,7 @@ Choose **Global**, **General chats** (no project), or a specific local **Project
 | `TurnFailed`, `TurnCancelled`                | Handle failure and cancellation separately.                                            |
 | `SessionEnd`                                 | Best-effort cleanup on disposal, archive, clear, shutdown or 30 minutes of inactivity. |
 
-Targets accept alternatives (`Bash|Edit`), wildcards (`*`, `?`) and restricted regular expressions. A condition narrows the match to a command, path or event input. Compound command matching can identify a subcommand for review. Treat patterns as filters, not a sandbox.
+Targets accept alternatives (`Bash|Edit`), wildcards (`*`, `?`) and restricted regular expressions. A condition narrows the match to a command, path or event input. Compound command matching can identify a subcommand for review. Command conditions run only when a parsed command matches; parser uncertainty alone does not trigger the rule. Treat patterns as filters, not a sandbox.
 
 ## Commands
 

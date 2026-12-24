@@ -6,6 +6,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { approvalErrorCode, hostPorts } from '../../ports';
 import { helperSession } from '../../remote/helper';
 import { sessionShell, type SessionRow } from '../session/store';
+import { resolveCommandShell } from './command-shell';
 import { executeCommand, localBash, type TaskOutcome, type TaskParent } from '../tasks/tasks';
 import { clampTimeout } from '../tools/timeout';
 import { sandboxFailure, sandboxAdvice } from './diagnostics';
@@ -288,12 +289,14 @@ export function sandboxCommandTool(
           ? hostPorts().paths.bash()
           : '';
       const bash = bashPath && existsSync(bashPath) ? bashPath : undefined;
-      const interpreter =
-        remote || bash || process.platform !== 'win32'
-          ? 'bash'
-          : shell === 'powershell'
-            ? 'powershell'
-            : 'cmd';
+      const interpreter = remote
+        ? 'bash'
+        : resolveCommandShell(
+            shell,
+            process.platform === 'win32',
+            effective === 'danger-full-access',
+            Boolean(bash),
+          );
       const executionShell =
         shell === 'sh' && !remote && process.platform !== 'win32' ? 'sh' : interpreter;
       const permission = commandPermission(
