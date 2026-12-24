@@ -2,6 +2,7 @@ import { encodedSize } from '../text-navigation';
 
 export const contextViews = [
   'overview',
+  'snapshot',
   'stages',
   'reductions',
   'cache',
@@ -31,6 +32,8 @@ export interface ContextQuery {
 const guidance: Record<ContextView, string> = {
   overview:
     'Estimates before this result. Reported usage includes the response through the last compatible measurement. Shares use local estimates.',
+  snapshot:
+    'Combined context health summary for this request: estimated usage, forecast, integrity, sections, reminders, budget, cache, cost, calibration, requests, and compaction. Contents are omitted.',
   cache:
     'Successful requests with reported usage, newest first. Read counts are provider observations. Deltas restart across model changes, missing measurements or checkpoints.',
   attempts:
