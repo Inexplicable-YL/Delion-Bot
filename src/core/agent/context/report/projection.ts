@@ -7,6 +7,7 @@ import { reportedCache } from './cache';
 import { budgetReport } from './budget';
 import { reminderReport } from './reminders';
 import { sectionReport } from './sections';
+import { runtimeReport } from './runtime';
 import { calibrationReport } from './usage';
 import { requestReport } from '../inspection/request-structure';
 import { compactionReport } from './compaction';
@@ -239,6 +240,10 @@ export function inspectProjection(
       const report = sectionReport(messages, estimate, resolveSystem);
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
+    case 'runtime': {
+      const report = runtimeReport(messages, estimate);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
     case 'reminders': {
       const report = reminderReport(history, estimate);
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
@@ -290,6 +295,7 @@ export function inspectProjection(
       return reportPage(query, window, overviewSummary());
     case 'snapshot': {
       const sections = sectionReport(messages, estimate, resolveSystem);
+      const runtime = runtimeReport(messages, estimate);
       const reminders = reminderReport(history, estimate);
       const budget = budgetReport(history, {
         window,
@@ -326,6 +332,7 @@ export function inspectProjection(
             tokens,
           })),
         },
+        runtime: runtime.summary,
         reminders: reminders.summary,
         budget: budget.summary,
         cost: {

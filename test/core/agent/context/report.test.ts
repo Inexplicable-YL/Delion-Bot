@@ -189,3 +189,65 @@ it('combines runtime pressure history with reported prompt growth', async () => 
   ).toBe(true);
   expect(JSON.stringify(report)).not.toContain('second');
 });
+
+it('reports runtime section churn and pressure transitions without exposing content', async () => {
+  await preloadPi();
+  const first = runtimeContextUpdate(
+    [],
+    { goal: 'private goal text' },
+    { tokens: 1000, window: 32000, inputLimit: 24000 },
+  )!;
+  const second = runtimeContextUpdate(
+    [first],
+    { goal: 'private goal text', question_policy: 'private policy text' },
+    { tokens: 18000, window: 32000, inputLimit: 24000 },
+  )!;
+  const third = runtimeContextUpdate(
+    [first, second],
+    { goal: 'private goal text' },
+    { tokens: 22000, window: 32000, inputLimit: 24000 },
+  )!;
+  const history = [first, user('first', 1), second, user('second', 2), third] as AgentMessage[];
+  const raw = inspectProjection(
+    { context: 'runtime' },
+    [],
+    history,
+    model,
+    estimateTokens,
+    getCurrentSystemMessage,
+  );
+  const report = JSON.parse(raw.content[0]!.text);
+  expect(report).toMatchObject({
+    context: 'runtime',
+    updates: 3,
+    fullUpdates: 1,
+    deltaUpdates: 2,
+    pressureTransitions: 2,
+    pressureCounts: { normal: 1, watch: 1, tight: 1 },
+    latestPressure: 'tight',
+    latestFull: false,
+  });
+  expect(report.sectionChanges).toMatchObject({
+    goal: 1,
+    question_policy: 2,
+  });
+  expect(report.items[0]).toMatchObject({
+    full: false,
+    removed: ['question_policy'],
+    pressure: 'tight',
+  });
+  expect(report.items[1]).toMatchObject({
+    full: false,
+    updated: ['question_policy'],
+    pressure: 'watch',
+  });
+  expect(report.items[2]).toMatchObject({
+    full: true,
+    updated: ['goal'],
+    pressure: 'normal',
+  });
+  expect(
+    report.items.every((row: { tokens: number; bytes: number }) => row.tokens > 0 && row.bytes > 0),
+  ).toBe(true);
+  expect(JSON.stringify(report)).not.toMatch(/private goal|private policy/);
+});

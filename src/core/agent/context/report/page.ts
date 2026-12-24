@@ -13,6 +13,7 @@ export const contextViews = [
   'tools',
   'declarations',
   'sections',
+  'runtime',
   'reminders',
   'budget',
   'cost',
@@ -56,6 +57,8 @@ const guidance: Record<ContextView, string> = {
     'Approximate cost of current tool definitions, largest first. Separate from calls and results.',
   sections:
     'Current system prompt and runtime context sections, largest first. Costs are local estimates and contents are omitted.',
+  runtime:
+    'Runtime context updates in history, newest first. Rows list changed section names, bytes, tokens and pressure without exposing section contents.',
   reminders:
     'Hidden context, reminder and update messages from session history, newest first. Use messages for projected costs.',
   budget:
