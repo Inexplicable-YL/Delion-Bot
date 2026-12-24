@@ -11,6 +11,7 @@ const skill = (name: string, description: string) => ({
   filePath: '/skill/' + name + '/SKILL.md',
   baseDir: '/skill/' + name,
   sourceInfo: { source: 'user', scope: 'user', path: '/skill/' + name } as never,
+  disableModelInvocation: false,
 });
 
 it('lists every skill name when descriptions exceed the catalog budget', async () => {

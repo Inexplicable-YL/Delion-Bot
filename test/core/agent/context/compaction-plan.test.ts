@@ -13,7 +13,7 @@ it('normalizes emergency handoff file lists with previous summary files', async 
       role: 'assistant',
       content: [{ type: 'toolCall', id, name, arguments: { path } }],
       timestamp: 1,
-    }) as AgentMessage;
+    }) as unknown as AgentMessage;
   const result = (id: string, name: string): AgentMessage =>
     ({
       role: 'toolResult',

@@ -159,6 +159,7 @@ it('checks stored summary fidelity against the messages each compaction replaced
     estimate: (message) => (message.role === 'user' ? 50 : 25),
   });
   const row = report.rows[0]!;
+  if (row.source !== 'stored') throw Error('missing stored compaction row');
   expect(row).toMatchObject({
     id: 'compact-1',
     keptTokens: 50,
@@ -187,7 +188,7 @@ it('checks stored summary fidelity against the messages each compaction replaced
     },
   });
   expect(row.savedTokens).toBe(2000 - row.summaryTokens - 50);
-  expect(row.reductionPercent).toBe(Math.round((row.savedTokens * 1000) / 2000) / 10);
+  expect(row.reductionPercent).toBe(Math.round((row.savedTokens! * 1000) / 2000) / 10);
   expect(report.summary).toMatchObject({
     storedKeptTokens: 50,
     storedEstimatedAfterTokens: row.estimatedAfterTokens,
