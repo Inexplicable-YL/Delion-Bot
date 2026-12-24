@@ -14,7 +14,10 @@ export interface ForecastStep {
   timestamp: number;
   prompt: number;
   context: number;
+  output: number;
+  cacheRead: number;
   cacheReadPercent: number;
+  delta?: number;
 }
 
 export type ForecastRisk = 'unknown' | 'low' | 'watch' | 'medium' | 'high' | 'exceeded';
@@ -38,11 +41,13 @@ function median(values: readonly number[]) {
 function segmentSteps(messages: readonly AgentMessage[]) {
   const steps: ForecastStep[] = [];
   let turn = 0;
+  let previousContext: number | undefined;
   for (let position = 0; position < messages.length; position++) {
     const message = messages[position]!;
     if (message.role === 'compactionSummary' || message.role === 'branchSummary') {
       steps.length = 0;
       turn = 0;
+      previousContext = undefined;
       continue;
     }
     if (message.role === 'user') {
@@ -60,8 +65,12 @@ function segmentSteps(messages: readonly AgentMessage[]) {
       timestamp: message.timestamp,
       prompt: usage.promptTokens,
       context: usage.contextTokens,
+      output: usage.output,
+      cacheRead: usage.cacheRead,
       cacheReadPercent,
+      ...(previousContext !== undefined && { delta: usage.contextTokens - previousContext }),
     });
+    previousContext = usage.contextTokens;
   }
   return steps;
 }
@@ -140,14 +149,16 @@ export function forecastContext(messages: readonly AgentMessage[], limits: Forec
     else if (roundsRemaining !== undefined) risk = 'low';
   }
   const promptTotal = steps.reduce((sum, step) => sum + step.prompt, 0);
-  const cacheReadTotal = steps.reduce(
-    (sum, step) => sum + Math.round((step.prompt * step.cacheReadPercent) / 100),
-    0,
-  );
+  const cacheReadTotal = steps.reduce((sum, step) => sum + step.cacheRead, 0);
+  const outputTotal = steps.reduce((sum, step) => sum + step.output, 0);
+  const outputTokensPerRound = steps.length ? round(outputTotal / steps.length) : undefined;
+  const roundGrowthMin = roundDeltas.length ? round(Math.min(...roundDeltas)) : undefined;
+  const roundGrowthMax = roundDeltas.length ? round(Math.max(...roundDeltas)) : undefined;
   return {
     summary: {
       samples: steps.length,
       measuredTurns,
+      ...(roundDeltas.length > 0 && { deltaSamples: roundDeltas.length }),
       ...(threshold !== undefined && { threshold }),
       ...(currentTokens !== undefined && { currentTokens }),
       ...(remaining !== undefined && { remaining }),
@@ -155,6 +166,9 @@ export function forecastContext(messages: readonly AgentMessage[], limits: Forec
       ...(averageRoundGrowth !== undefined && { averageRoundGrowth: round(averageRoundGrowth) }),
       ...(medianRoundGrowth !== undefined && { medianRoundGrowth: round(medianRoundGrowth) }),
       ...(averageTurnGrowth !== undefined && { averageTurnGrowth: round(averageTurnGrowth) }),
+      ...(roundGrowthMin !== undefined && { roundGrowthMin }),
+      ...(roundGrowthMax !== undefined && { roundGrowthMax }),
+      ...(outputTokensPerRound !== undefined && { outputTokensPerRound }),
       ...(roundsPerTurn !== undefined && { roundsPerTurn }),
       ...(roundsRemaining !== undefined && { roundsRemaining }),
       ...(turnsRemaining !== undefined && { turnsRemaining }),

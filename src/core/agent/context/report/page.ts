@@ -4,6 +4,7 @@ export const contextViews = [
   'overview',
   'snapshot',
   'stages',
+  'forecast',
   'reductions',
   'cache',
   'attempts',
@@ -44,6 +45,8 @@ const guidance: Record<ContextView, string> = {
     'Estimated calls and outputs before and after projection. Excludes replacement notes, reasoning and declarations. Use stages for the full prompt.',
   stages:
     'Sequential local estimates. Positive savings reduce the next prompt. Stored history is unchanged.',
+  forecast:
+    'Reported prompt, output, cache read and context growth per completed request, newest first. Growth compares context within the current compaction segment. Risk reflects remaining requests and turns before the compaction threshold.',
   tools:
     'Projected tool outputs, largest first. Use ref to inspect saved text. Issues include incomplete results.',
   declarations:

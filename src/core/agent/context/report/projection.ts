@@ -184,6 +184,20 @@ export function inspectProjection(
         rows,
       );
     }
+    case 'forecast': {
+      const forecast = forecastContext(history, {
+        window,
+        inputLimit,
+        autoCompactAt: view?.autoCompactAt,
+        currentTokens: fitted.tokens,
+      });
+      return reportPage(
+        query,
+        window,
+        { ...summary, forecast: forecast.summary },
+        forecast.steps.slice().reverse(),
+      );
+    }
     case 'reductions': {
       const report = toolReductions(original, messages, estimate, tool);
       return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
