@@ -89,6 +89,8 @@ beforeEach(() => {
   );
   mkdirSync(join(userData, 'pi', 'sessions'), { recursive: true });
   writeFileSync(join(userData, 'pi', 'sessions', 'a.jsonl'), 'keep');
+  mkdirSync(join(userData, 'diagnostics', 'log'), { recursive: true });
+  writeFileSync(join(userData, 'diagnostics', 'log', 'nisyro.jsonl'), 'local only');
   mkdirSync(join(state.documents, 'Nisyro'), { recursive: true });
   writeFileSync(join(state.documents, 'Nisyro', 'note.txt'), 'keep');
   state.home = join(base, 'home');
@@ -131,6 +133,7 @@ it('跳过可再生缓存、保留用户数据，并给数据库取一致快照'
     existsSync(join(data, 'Partitions', 'sample-partition', 'Local Storage', 'leveldb', 'w.ldb')),
   ).toBe(true);
   expect(existsSync(join(data, 'pi', 'sessions', 'a.jsonl'))).toBe(true);
+  expect(existsSync(join(data, 'diagnostics'))).toBe(false);
   expect(existsSync(join(result.path, '工作目录', 'note.txt'))).toBe(true);
   expect(existsSync(join(result.path, '技能', 'mine', 'SKILL.md'))).toBe(true);
 
