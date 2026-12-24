@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
+import { backgroundTaskCadence } from './cadence';
 import { normalizeTasks } from './providers';
 import { systemReminderService } from './service';
 import type { SystemReminderTask } from './types';
@@ -13,13 +14,17 @@ const storedTasks = z.object({
       label: z.string().optional(),
     }),
   ),
+  idleRounds: z.number().int().nonnegative().optional(),
 });
 
 function backgroundTaskDetails(message: AgentMessage) {
   if (message.role !== 'custom' || message.customType !== backgroundTaskMessage) return;
   const parsed = storedTasks.safeParse(message.details);
   if (!parsed.success) return;
-  return { tasks: normalizeTasks(parsed.data.tasks) };
+  return {
+    tasks: normalizeTasks(parsed.data.tasks),
+    ...(parsed.data.idleRounds !== undefined && { idleRounds: parsed.data.idleRounds }),
+  };
 }
 
 function sameTasks(left: readonly SystemReminderTask[], right: readonly SystemReminderTask[]) {
@@ -49,7 +54,22 @@ export function backgroundTaskReminderUpdate(
     previous = backgroundTaskDetails(message);
     break;
   }
-  if (previous && sameTasks(previous.tasks, current)) return;
+  if (previous && sameTasks(previous.tasks, current)) {
+    if (!current.length) return;
+    const cadence = backgroundTaskCadence(messages);
+    if (!cadence.due) return;
+    return {
+      role: 'custom' as const,
+      customType: backgroundTaskMessage,
+      content: systemReminderService.build({
+        backgroundTasks: current,
+        backgroundTaskAge: cadence.iterations,
+      }),
+      display: false,
+      details: { tasks: current, idleRounds: cadence.iterations },
+      timestamp: Date.now(),
+    };
+  }
   if (!previous && !current.length && !compacted) return;
   return {
     role: 'custom' as const,
@@ -66,6 +86,10 @@ export function backgroundTaskReminderSnapshot(message: AgentMessage) {
   if (!details) return;
   return {
     full: true,
-    render: () => systemReminderService.build({ backgroundTasks: details.tasks }),
+    render: () =>
+      systemReminderService.build({
+        backgroundTasks: details.tasks,
+        ...(details.idleRounds !== undefined && { backgroundTaskAge: details.idleRounds }),
+      }),
   };
 }

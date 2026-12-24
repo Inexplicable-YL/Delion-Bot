@@ -99,6 +99,7 @@ export interface OpenSessionInput {
   goalPrompt?: (
     messages: readonly AgentMessage[],
   ) => { prompt: string; round?: string } | undefined;
+  goalBudget?: () => string | undefined;
   systemReminders?: () => Pick<SystemReminderInput, 'backgroundTasks'>;
   cwd: string;
   file?: string;
@@ -790,12 +791,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     }
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.(context);
+    const goalBudget = input.goalBudget?.();
     const policy = input.questionPrompt?.();
     const background = input.personalContext?.();
     const baseSections: RuntimeContextSections = {
       ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
       ...(goal && { goal: goal.prompt }),
+      ...(goalBudget && { goal_budget: goalBudget }),
       ...(connectors && { loaded_connectors: connectors }),
       ...(visible('run_code') &&
         input.ptc?.hasStoredValues?.() &&

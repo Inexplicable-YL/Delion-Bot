@@ -4,6 +4,9 @@ import { requestProjection } from '../context-usage';
 import { contextFootprint, footprintNotice } from '../footprint';
 import { shortLabel } from '../text-navigation';
 import { reportedCache } from './cache';
+import { budgetReport } from './budget';
+import { reminderReport } from './reminders';
+import { sectionReport } from './sections';
 import { toolReductions } from './reductions';
 import { mediaCosts, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
@@ -141,6 +144,18 @@ export function inspectProjection(
         { ...summary, declarationEstimate: rows.reduce((sum, row) => sum + row.tokens, 0) },
         rows,
       );
+    }
+    case 'sections': {
+      const report = sectionReport(messages, estimate, resolveSystem);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'reminders': {
+      const report = reminderReport(history, estimate);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
+    }
+    case 'budget': {
+      const report = budgetReport(history);
+      return reportPage(query, window, { ...summary, ...report.summary }, report.rows);
     }
     case 'tools': {
       const rows = contextFootprint(messages, estimate, resolveSystem)

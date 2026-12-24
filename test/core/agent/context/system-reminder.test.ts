@@ -2,6 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { channel } from 'node:diagnostics_channel';
 import { expect, it } from 'vitest';
 import {
+  BACKGROUND_CADENCE_INTERVAL,
   SystemReminderRegistry,
   backgroundTaskReminderSnapshot,
   backgroundTaskReminderUpdate,
@@ -220,4 +221,100 @@ it('raises pressure across bands with hysteresis and recovers by threshold', () 
   expect(pressureLevel(90, 100, 'critical')).toBe('critical');
   expect(pressureLevel(89, 100, 'critical')).toBe('tight');
   expect(pressureLevel(1, 0)).toBe('critical');
+});
+
+function assistantIteration(id: string, tool = 'read') {
+  return {
+    role: 'assistant' as const,
+    api: 'openai-completions' as const,
+    provider: 'local',
+    model: 'one',
+    timestamp: Number(id) || 1,
+    stopReason: 'toolUse' as const,
+    content: [
+      {
+        type: 'toolCall' as const,
+        id,
+        name: tool,
+        arguments: { path: 'file' },
+      },
+    ],
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  } as AgentMessage;
+}
+
+it('reminds about unchanged running background tasks after an idle cadence', () => {
+  const tasks = [{ id: 'task-a', kind: 'bash' as const }];
+  const started = backgroundTaskReminderUpdate([], tasks)!;
+  const calls = (count: number) =>
+    Array.from({ length: count }, (_, index) => assistantIteration(String(index + 1)));
+  expect(
+    backgroundTaskReminderUpdate([started, ...calls(BACKGROUND_CADENCE_INTERVAL - 1)], tasks),
+  ).toBeUndefined();
+  const due = backgroundTaskReminderUpdate(
+    [started, ...calls(BACKGROUND_CADENCE_INTERVAL)],
+    tasks,
+  )!;
+  expect(due.content).toContain(
+    `after ${BACKGROUND_CADENCE_INTERVAL} assistant tool rounds without a task status check`,
+  );
+  expect(due.details).toMatchObject({
+    tasks: [{ id: 'task-a', kind: 'bash' }],
+    idleRounds: BACKGROUND_CADENCE_INTERVAL,
+  });
+  expect(backgroundTaskReminderSnapshot(due)?.render()).toContain(
+    `after ${BACKGROUND_CADENCE_INTERVAL} assistant tool rounds without a task status check`,
+  );
+  expect(
+    backgroundTaskReminderUpdate(
+      [
+        started,
+        ...calls(BACKGROUND_CADENCE_INTERVAL),
+        due,
+        ...calls(BACKGROUND_CADENCE_INTERVAL - 1),
+      ],
+      tasks,
+    ),
+  ).toBeUndefined();
+  const next = backgroundTaskReminderUpdate(
+    [started, ...calls(BACKGROUND_CADENCE_INTERVAL), due, ...calls(BACKGROUND_CADENCE_INTERVAL)],
+    tasks,
+  )!;
+  expect(next.content).toContain(`after ${BACKGROUND_CADENCE_INTERVAL} assistant tool rounds`);
+});
+
+it('resets the background task cadence after a status inspection tool call', () => {
+  const tasks = [{ id: 'task-a', kind: 'subagent' as const }];
+  const started = backgroundTaskReminderUpdate([], tasks)!;
+  const calls = (count: number) =>
+    Array.from({ length: count }, (_, index) => assistantIteration(String(index + 20)));
+  const inspected = assistantIteration('99', 'task_output');
+  expect(
+    backgroundTaskReminderUpdate(
+      [
+        started,
+        ...calls(BACKGROUND_CADENCE_INTERVAL - 1),
+        inspected,
+        ...calls(BACKGROUND_CADENCE_INTERVAL - 1),
+      ],
+      tasks,
+    ),
+  ).toBeUndefined();
+  const due = backgroundTaskReminderUpdate(
+    [
+      started,
+      ...calls(BACKGROUND_CADENCE_INTERVAL - 1),
+      inspected,
+      ...calls(BACKGROUND_CADENCE_INTERVAL),
+    ],
+    tasks,
+  )!;
+  expect(due.details).toMatchObject({ idleRounds: BACKGROUND_CADENCE_INTERVAL });
 });

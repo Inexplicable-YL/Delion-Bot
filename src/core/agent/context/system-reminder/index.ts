@@ -4,6 +4,7 @@ export {
   unwrapSystemReminder,
   wrapSystemReminderBlocks,
 } from './blocks';
+export { BACKGROUND_CADENCE_INTERVAL, backgroundTaskCadence } from './cadence';
 export {
   budgetNotice,
   pressureLevel,

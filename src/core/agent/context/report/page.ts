@@ -9,6 +9,9 @@ export const contextViews = [
   'audit',
   'tools',
   'declarations',
+  'sections',
+  'reminders',
+  'budget',
   'messages',
   'turns',
   'media',
@@ -38,6 +41,12 @@ const guidance: Record<ContextView, string> = {
     'Projected tool outputs, largest first. Use ref to inspect saved text. Issues include incomplete results.',
   declarations:
     'Approximate cost of current tool definitions, largest first. Separate from calls and results.',
+  sections:
+    'Current system prompt and runtime context sections, largest first. Costs are local estimates and contents are omitted.',
+  reminders:
+    'Hidden context, reminder and update messages from session history, newest first. Use messages for projected costs.',
+  budget:
+    'Runtime pressure updates and reported request prompt sizes, newest first. Prompt totals include cached input.',
   messages:
     'Largest estimated messages. Positions are zero-based in the current projection. Use ref to retrieve saved text.',
   turns:

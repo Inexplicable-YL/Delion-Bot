@@ -107,7 +107,7 @@ import {
 } from '../tasks/task-history';
 import { reviewToolBlock } from '../prompt/review-guard';
 import { trackGoalTask } from '../goal/goal-tasks';
-import { exhausted, stopGoalClock } from '../goal/goal-budget';
+import { exhausted, goalBudgetNotice, stopGoalClock, tickGoal } from '../goal/goal-budget';
 import {
   GOAL_ROUND,
   goalTools,
@@ -323,6 +323,11 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       const goal = current?.goal;
       if (current?.run) current.run.goalAtRequest = goal;
       return goal?.status === 'active' ? goalRequestContext(messages, goal) : undefined;
+    },
+    goalBudget: () => {
+      const current = live.get(id);
+      if (!current?.goal || current.goal.status !== 'active') return;
+      return goalBudgetNotice({ ...current.goal, budget: tickGoal(current) });
     },
     systemReminders: () => ({
       backgroundTasks: runningTasks(id).map(({ id, kind, label }) => ({ id, kind, label })),

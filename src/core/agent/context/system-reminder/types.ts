@@ -9,6 +9,7 @@ export interface SystemReminderTask {
 export interface SystemReminderInput {
   sections?: Readonly<Record<string, string | null>>;
   backgroundTasks?: readonly SystemReminderTask[];
+  backgroundTaskAge?: number;
 }
 
 export interface SystemReminderProvider {

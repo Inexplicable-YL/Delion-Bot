@@ -8,7 +8,7 @@ const RUNTIME_CONTEXT = 'nisyro-context';
 
 export type RuntimeContextSections = Record<string, string | null>;
 
-interface RuntimeContextDetails {
+export interface RuntimeContextDetails {
   sections: RuntimeContextSections;
   full: boolean;
   goalRound?: string;
@@ -22,7 +22,7 @@ interface RuntimeContextDetails {
   };
 }
 
-function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
+export function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
   if (message.role !== 'custom' || message.customType !== RUNTIME_CONTEXT) return undefined;
   const details = message.details as Partial<RuntimeContextDetails> | undefined;
   return details &&
