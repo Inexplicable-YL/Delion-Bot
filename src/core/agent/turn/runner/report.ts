@@ -137,6 +137,7 @@ export class TurnReport {
     const now = this.now();
     const elapsed = (timestamp?: number) =>
       timestamp === undefined ? undefined : Math.max(0, Math.round(timestamp - this.started));
+    const attempts = this.attempts.close();
     return {
       schemaVersion: 1,
       evaluation: assessTurn(
@@ -144,6 +145,7 @@ export class TurnReport {
         this.delivery.finish(now),
         this.phases.finish(now),
         settlement.compaction,
+        attempts,
       ),
       ...this.identity,
       status: settlement.status,
@@ -171,7 +173,7 @@ export class TurnReport {
         customMessages: this.customMessages,
       },
       requests: this.requests.snapshot(now),
-      attempts: this.attempts.close(),
+      attempts,
       tools: this.tools.close(now),
     };
   }

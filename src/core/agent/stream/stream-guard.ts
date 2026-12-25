@@ -1,4 +1,5 @@
-import { prepareTranscript } from '../turn/provider/transcript/transaction';
+import { randomUUID } from 'node:crypto';
+import { ProviderDispatch } from '../turn/provider/dispatch/transaction';
 import { transportFailure } from '../turn/provider/transport-failure';
 import { ProviderSource, waitFor } from '../turn/provider/source';
 import { WireHistory } from '../turn/provider/wire-observation';
@@ -170,11 +171,12 @@ export function guardStream(
         });
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
+      const chain = { id: randomUUID() };
 
       let media: Awaited<ReturnType<typeof requestMedia>> | undefined;
       let removal: MediaRemoval | undefined;
       for (;;) {
-        metrics = observeStream(removal ?? fallback, scope, summary);
+        metrics = observeStream(removal ?? fallback, scope, summary, chain);
         if (!metrics) {
           history.reset();
           wireHistory.reset();
@@ -215,10 +217,30 @@ export function guardStream(
         }
         let dispatched = false;
         let committed = false;
+        const source = new ProviderSource(signal);
+        const attempt = metrics;
+        const dispatch = new ProviderDispatch({
+          model,
+          signal: source.signal,
+          callbacks: options,
+          files: files ? payloads : undefined,
+          response: (received) => {
+            response = received;
+            attempt?.response(received.status, received.headers);
+          },
+          observe: (event) => attempt?.wire?.observe(event),
+          capture: (actual) => {
+            attempt?.capture(actual);
+            attempt?.wire?.capture(actual);
+            prefix?.capture(actual);
+          },
+        });
+        if (attempt) attempt.dispatchEvidence = () => dispatch.snapshot();
         const retryMedia = (error: AssistantMessage) => {
           if (
             signal.aborted ||
             !dispatched ||
+            dispatch.retryBlocked ||
             !count ||
             committed ||
             error.stopReason !== 'error' ||
@@ -248,7 +270,6 @@ export function guardStream(
           }
           return true;
         };
-        const source = new ProviderSource(signal);
         try {
           metrics?.metering();
           account = meter?.(outbound, model);
@@ -262,38 +283,13 @@ export function guardStream(
               timeoutMs: watchdog.remainingMs(),
               maxRetries: 0,
               signal: source.signal,
-              onProviderStreamEvent: (event, route) => {
-                if (source.signal.aborted) return;
-                metrics?.wire?.observe(event);
-                return options?.onProviderStreamEvent?.(event, route);
-              },
-              onResponse: (received, route) => {
-                if (source.signal.aborted) return;
-                response = received;
-                metrics?.response(received.status, received.headers ?? {});
-                return options?.onResponse?.(received, route);
-              },
+              onProviderStreamEvent: dispatch.onProviderStreamEvent,
+              onResponse: dispatch.onResponse,
               ...((model.api === 'anthropic-messages' ||
                 prefix ||
                 files ||
                 metrics ||
-                options?.onPayload) && {
-                onPayload: async (payload, route) => {
-                  if (source.signal.aborted) return;
-                  const replacement = await options?.onPayload?.(payload, route);
-                  if (source.signal.aborted) return;
-                  const prepared = prepareTranscript(route.api, replacement ?? payload);
-                  const patched = files
-                    ? await payloads.patch(route, prepared ?? replacement ?? payload, source.signal)
-                    : undefined;
-                  if (source.signal.aborted) return;
-                  const actual = patched ?? prepared ?? replacement ?? payload;
-                  metrics?.capture(actual);
-                  metrics?.wire?.capture(actual);
-                  prefix?.capture(actual);
-                  return patched ?? prepared ?? replacement;
-                },
-              }),
+                options?.onPayload) && { onPayload: dispatch.onPayload }),
             }),
           );
           const tails = { text_delta: '', thinking_delta: '' };
@@ -322,7 +318,10 @@ export function guardStream(
               if (started) continue;
               started = true;
             }
-            if (event.type !== 'start') committed = true;
+            if (event.type !== 'start') {
+              committed = true;
+              dispatch.delivered();
+            }
             if (event.type !== 'start') watchdog.received();
             if (event.type === 'text_delta' || event.type === 'thinking_delta') {
               tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
@@ -373,6 +372,7 @@ export function guardStream(
           };
           if (!retryMedia(error)) throw new Error(failure.message, { cause });
         } finally {
+          dispatch.close();
           source.close();
         }
       }

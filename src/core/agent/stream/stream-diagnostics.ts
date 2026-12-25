@@ -1,3 +1,4 @@
+import type { DispatchEvidence } from '../turn/provider/dispatch/transaction';
 import type { OutputWriter } from '../turn/execution/output-writer';
 import { routeAttempt, type MediaStrategy } from '../turn/runner/attempts';
 import type { WireHistory } from '../turn/provider/wire-observation';
@@ -26,6 +27,7 @@ const attempts = channel('nisyro.agent.model.attempt');
 
 export class StreamDiagnostics {
   writer?: OutputWriter;
+  dispatchEvidence?: () => DispatchEvidence;
   private readonly physical: ReturnType<typeof routeAttempt>;
   private readonly turnAtStart?: string;
   metering() {
@@ -93,9 +95,10 @@ export class StreamDiagnostics {
     private readonly fallback: MediaStrategy | undefined,
     private readonly scope: TraceScope | undefined,
     private readonly summary: boolean,
+    private readonly chain?: { id: string },
   ) {
     this.turnAtStart = scope?.turnId;
-    this.physical = routeAttempt(scope, summary);
+    this.physical = routeAttempt(scope, summary, chain);
     this.parentId = (summary ? scope?.compactionId : undefined) ?? scope?.attemptId;
     if (scope && !summary) scope.attemptId = this.id;
   }
@@ -133,9 +136,12 @@ export class StreamDiagnostics {
       summarizeResponse(message),
     );
     const wire = this.wire?.finish(message);
+    const dispatch = this.dispatchEvidence?.();
     const metrics = {
+      ...(dispatch && { dispatch }),
       ...(this.writer && { delivery: this.writer.stats }),
       ...(wire && { wire }),
+      requestId: this.chain?.id,
       startedAt: this.startedAt,
       provider: message.provider,
       api: message.api,
@@ -187,6 +193,8 @@ export class StreamDiagnostics {
       firstOutputMs: metrics.firstOutputMs ?? undefined,
       headerWaitMs: this.timing?.headerWaitMs,
       gapMs: metrics.longestEventGapMs,
+      dispatch,
+      delivery: this.writer?.stats,
     });
     const sessionId = this.scope?.sessionId;
     const turnId = this.turnAtStart;
@@ -221,8 +229,9 @@ export function observeStream(
   fallback: MediaStrategy | undefined,
   scope: TraceScope | undefined,
   summary: boolean,
+  chain?: { id: string },
 ) {
   return scope?.sessionId || attempts.hasSubscribers
-    ? new StreamDiagnostics(fallback, scope, summary)
+    ? new StreamDiagnostics(fallback, scope, summary, chain)
     : undefined;
 }

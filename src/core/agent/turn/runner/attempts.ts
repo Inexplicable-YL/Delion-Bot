@@ -1,3 +1,7 @@
+import { RequestChains } from './evaluation/chains';
+import { DispatchSummary } from './evaluation/dispatch';
+import type { DispatchEvidence } from '../provider/dispatch/transaction';
+import type { OutputWriter } from '../execution/output-writer';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { Failure } from '../../stream/stream-failure';
 import { Distribution } from './activity';
@@ -21,6 +25,8 @@ export interface AttemptOutcome {
   firstOutputMs?: number;
   headerWaitMs?: number;
   gapMs: number;
+  dispatch?: DispatchEvidence;
+  delivery?: OutputWriter['stats'];
 }
 const thresholds = [
   10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000,
@@ -50,6 +56,8 @@ class TokenLedger {
   }
 }
 class AttemptGroup {
+  readonly chains = new RequestChains();
+  readonly dispatch = new DispatchSummary();
   private started = 0;
   private terminal = 0;
   private failed = 0;
@@ -144,6 +152,8 @@ class AttemptGroup {
   }
   snapshot() {
     return {
+      chains: this.chains.snapshot(),
+      dispatch: this.dispatch.snapshot(),
       sent: this.started,
       settled: this.terminal,
       open: this.started - this.terminal,
@@ -189,9 +199,10 @@ export class AttemptLedger {
   private busy = 0;
   private work = 0;
   constructor(private clock: () => number = () => performance.now()) {}
-  begin(summary: boolean) {
+  begin(summary: boolean, chain?: object) {
     if (this.closed) return;
     const group = summary ? this.compaction : this.main;
+    const end = chain ? group.chains.begin(chain, this.clock()) : undefined;
     let sentAt: number | undefined;
     let settled = false;
     let metering = false;
@@ -210,6 +221,8 @@ export class AttemptLedger {
       finish: (event: AttemptOutcome) => {
         if (this.closed || settled) return;
         settled = true;
+        end?.(event, sentAt !== undefined, this.clock());
+        group.dispatch.record(event);
         if (sentAt === undefined) {
           group.reject(metering && event.reason === 'error');
           return;
@@ -248,9 +261,9 @@ export function registerAttempts(identity: Required<AttemptScope>, ledger: Attem
     if (!turns.size && ledgers.get(sessionId) === turns) ledgers.delete(sessionId);
   };
 }
-export function routeAttempt(scope: AttemptScope | undefined, summary: boolean) {
+export function routeAttempt(scope: AttemptScope | undefined, summary: boolean, chain?: object) {
   const session = scope?.sessionId;
   const turn = scope?.turnId;
   if (!session || !turn) return;
-  return ledgers.get(session)?.get(turn)?.begin(summary);
+  return ledgers.get(session)?.get(turn)?.begin(summary, chain);
 }
