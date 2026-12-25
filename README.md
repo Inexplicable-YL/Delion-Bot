@@ -143,6 +143,8 @@ For example, `/goal --tokens 80000 --requests 20 --seconds 900 --verify Fix the 
 
 The goal bar shows usage for these options. Token totals include cached tokens and use estimates when the provider omits usage. In-flight requests can take the total past the token limit. Time spent paused or waiting for your answer does not count. Resume adds another allowance only for exhausted limits.
 
+The agent picks a subagent type for each task. A worker can edit files and run commands. An explore subagent researches files, past chats and the web, and a verifier checks finished work. Explore and verifier subagents are read-only: they cannot write files, run tests or builds, use connectors or delegate further. Every subagent follows the permission mode of its chat, and its approval requests appear there. A subagent keeps its type when resumed.
+
 You can ask the agent to pass new instructions to a running subagent or resume a finished one. Specify a configured model and reasoning effort when delegating. New subagents inherit the parent settings by default, and resumed subagents retain their own settings.
 
 Switching chats leaves running tasks in progress. Return to the original chat for progress, logs, and results. Under Settings → General, enable desktop notifications for completed or failed tasks, approvals, and questions that need your input.

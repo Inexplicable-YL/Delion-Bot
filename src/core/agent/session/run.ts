@@ -39,6 +39,7 @@ import { openPiSession, summarizePreferences } from '../pi';
 import { personalization, savePersonalization } from '../prompt/instruction';
 import { usableLlmProviders } from '../model/providers';
 import { taskTool, type RunSubagent, type SubagentResult } from '../tasks/subagent';
+import { readOnlySubagent } from '../tasks/subagent-types';
 import {
   stopAllTasks,
   stopSessionTasks,
@@ -78,12 +79,13 @@ import { preparePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { resolveCommandShell } from '../sandbox/command-shell';
 import { permissionGates } from '../permissions/policy';
-import { gatedTools } from '../permissions/approve-tool';
+import { gatedTools, subagentTools } from '../permissions/approve-tool';
 import {
   isRemoteSession,
   childSessionIds,
   defaultModelChoice,
   readPermissionMode,
+  readSubagentType,
   sessionShell,
   readySelection,
   sessionPreferences,
@@ -178,6 +180,8 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const plan = resolvePolicy(meta);
   const cwd = plan.cwd;
   const delegates = !meta.parent_id;
+  const agent = readSubagentType(id);
+  const readsOnly = () => readOnlySubagent(agent) || live.get(id)?.run?.readOnly === true;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const chatOwner = meta.project_id === null ? (meta.parent_id ?? id) : null;
   const projectOwner = remote ? null : meta.project_id;
@@ -186,7 +190,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     permissionOwner: meta.parent_id ?? id,
     ...(remote && { remoteTarget: remote.target }),
     get readOnly() {
-      return live.get(id)?.run?.readOnly === true;
+      return readsOnly();
     },
     get backgroundLimit() {
       return sessionPreferences().backgroundLimit;
@@ -281,7 +285,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
               agent_transcript_path: current?.sessionFile ?? null,
             }),
             model: current?.model?.id ?? selection.model,
-            permission_mode: readPermissionMode(id),
+            permission_mode: readPermissionMode(meta.parent_id ?? id),
             shell: resolveCommandShell(shell, process.platform === 'win32', full, bashAvailable),
             transcript_path: current?.sessionFile ?? null,
           };
@@ -339,18 +343,22 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       return goalBudgetNotice({ ...current.goal, budget: tickGoal(current) });
     },
     systemReminders: () => ({
-      readOnly: live.get(id)?.run?.readOnly === true,
+      readOnly: readsOnly(),
       workspace: remote ? 'remote' : meta.project_id ? 'project' : 'chat',
       backgroundTasks: runningTasks(id).map(({ id, kind, label }) => ({ id, kind, label })),
     }),
 
-    customTools: [...options.customTools, ...extraTools(permissions?.mode ?? plan.mode)],
+    customTools: subagentTools(agent, [
+      ...options.customTools,
+      ...extraTools(permissions?.mode ?? plan.mode),
+    ]),
     ...(permissions && {
       permissions: {
         ...permissions,
         beforeRequest: review.beforeRequest,
-        stableTools: [...permissions.stableTools, ...extraTools('full')],
-        loadTools: async (mode) => [...(await permissions.loadTools(mode)), ...extraTools(mode)],
+        stableTools: subagentTools(agent, [...permissions.stableTools, ...extraTools('full')]),
+        loadTools: async (mode) =>
+          subagentTools(agent, [...(await permissions.loadTools(mode)), ...extraTools(mode)]),
       },
     }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),

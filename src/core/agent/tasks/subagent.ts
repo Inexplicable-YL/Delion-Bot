@@ -8,8 +8,21 @@ import { hostPorts } from '../../ports';
 import { llmModelSettings } from '../../protocol/llm-models';
 import { usableLlmProviders } from '../model/providers';
 import { live, sessionRunning } from '../session/live';
-import { insertSubagentSession, row, sessionPreferences, storeModel } from '../session/store';
+import {
+  insertSubagentSession,
+  readSubagentType,
+  row,
+  sessionPreferences,
+  storeModel,
+} from '../session/store';
 import { canStartTask, forgetFinishedTask, taskRunning, trackTask, type TaskParent } from './tasks';
+import {
+  defaultSubagentType,
+  readOnlySubagent,
+  subagentTypeList,
+  subagentTypeSchema,
+  type SubagentType,
+} from './subagent-types';
 
 const LIMIT_KEY = 'subagent-limit';
 const SUBAGENT_LIMIT = { min: 1, max: 16, default: 4 };
@@ -84,12 +97,24 @@ export function stopForegroundSubagent(parentId: string, taskId: string): boolea
 }
 
 const DESCRIPTION = `Delegate an independent task to a subagent and return its final reply. Use a subagent for self-contained work that would otherwise fill your context, or for independent parts that can run in parallel. Do not delegate work you can finish in a few tool calls, and do not repeat work already given to a subagent.
-The subagent shares your working directory and tools, except that it cannot delegate. It cannot see your conversation history. Give it the background, goal, expected result, and files it may edit. Assign distinct files to parallel subagents to avoid overwriting their changes.
-Set readOnly to true for research and review. This locks the subagent to read-only tools on this and later calls with the same taskId. Create a different task for edits.
+Set agent to the type that matches the result you need. The type stays fixed for that taskId.
+${subagentTypeList}
+A worker shares your working directory and tools, except that it cannot delegate. An explore or verifier subagent only has read-only tools. It cannot write files, delegate or use run_code, and its command tool accepts only read-only git or gh queries. Ask it for findings and use a worker for edits, tests and builds.
+A subagent cannot see your conversation history. Give it the background, goal, expected result, and files it may edit. Assign distinct files to parallel workers to avoid overwriting their changes.
+Setting readOnly to true without agent starts an explore subagent. On a worker it blocks changes on this and later calls with the same taskId.
 Multiple task calls in one reply run in parallel. Reuse the returned taskId to follow up with the same subagent and retain its conversation history. A prompt sent to a running task steers it without starting a second task. Further prompts queue in order. Replaying the same tool call has no effect. Use task_list with kind subagent and state running to locate it.
 By default new tasks inherit your model and effort, and resumed tasks retain theirs. Use task_list with models true for available models and supported effort levels. Respect user instructions about providers and cost.
 Set background to true to return taskId immediately. Completion delivers the final reply automatically, so do not poll; continue other work and use task_output only when you need the current progress, or task_stop to stop it.
 The subagent's final report is not shown to the user: relay what matters. Never fabricate or predict a pending subagent's results; the notification is never something you write yourself. If the user asks before it arrives, say it is still running.`;
+
+function requireSameType(taskId: string, requested: SubagentType | undefined): SubagentType {
+  const type = readSubagentType(taskId);
+  if (requested && requested !== type)
+    throw new Error(
+      `This subagent is ${type} and its type cannot change. Start a new task for ${requested} work.`,
+    );
+  return type;
+}
 
 function subagentSelection(baseId: string, params: { model?: string; effort?: string }) {
   const base = row(baseId);
@@ -141,6 +166,11 @@ export function taskTool(
           description: 'Short task name shown to the user. Required for a new task.',
         },
         prompt: { type: 'string', description: 'Complete instructions for the subagent.' },
+        agent: {
+          type: 'string',
+          enum: subagentTypeSchema.options,
+          description: 'Subagent type for a new task. Defaults to worker.',
+        },
         taskId: {
           type: 'string',
           minLength: 1,
@@ -160,7 +190,7 @@ export function taskTool(
         readOnly: {
           type: 'boolean',
           description:
-            'Limit this subagent to read-only work, including later resumes. Cannot relax parent restrictions.',
+            'Limit this subagent to read-only work, including later resumes. A new task without agent becomes explore. Cannot relax parent restrictions.',
         },
         background: {
           type: 'boolean',
@@ -174,6 +204,7 @@ export function taskTool(
       params: {
         description?: string;
         prompt: string;
+        agent?: string;
         taskId?: string;
         model?: string;
         effort?: string;
@@ -185,11 +216,13 @@ export function taskTool(
     ) {
       const prompt = params.prompt.trim();
       if (!prompt) throw new Error('Provide instructions for the subagent.');
+      const requested = subagentTypeSchema.optional().parse(params.agent);
       if (params.taskId) {
         const current = running.get(params.taskId);
         if (current?.parentId === parent.id) {
           const { taskId } = params;
           if (current.signal.aborted) throw new Error('This subagent is stopping.');
+          requireSameType(taskId, requested);
           if (
             params.model ||
             params.effort ||
@@ -267,14 +300,19 @@ export function taskTool(
         params.model !== undefined || params.effort !== undefined
           ? subagentSelection(params.taskId ?? parent.id, params)
           : undefined;
+      const type = params.taskId
+        ? requireSameType(params.taskId, requested)
+        : (requested ?? defaultSubagentType(params.readOnly));
+      const readOnlyType = readOnlySubagent(type);
+      const restrictToReads = params.readOnly === true && !readOnlyType;
       const inbox: SubagentInbox = { pending: new Map() };
       const restrictions = {
         inbox,
         changedModel: Boolean(selection && params.taskId),
-        readOnly: parent.readOnly === true || params.readOnly === true,
-        restrictToReads: params.readOnly === true,
+        readOnly: parent.readOnly === true || restrictToReads,
+        restrictToReads,
       };
-      const taskId = params.taskId ?? insertSubagentSession(parent.id, description, cwd);
+      const taskId = params.taskId ?? insertSubagentSession(parent.id, description, cwd, type);
       if (selection) storeModel(taskId, selection.providerId, selection.model, selection.effort);
       if (params.taskId) forgetFinishedTask(taskId);
       const abort = new AbortController();
@@ -283,7 +321,7 @@ export function taskTool(
         parentId: parent.id,
         inbox,
         sources: new Set<string>(),
-        readOnly: restrictions.readOnly,
+        readOnly: restrictions.readOnly || readOnlyType,
       };
       if (params.background) {
         running.set(taskId, { ...active, signal: abort.signal });

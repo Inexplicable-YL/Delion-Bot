@@ -6,6 +6,7 @@ import type { JsonValue } from '@earendil-works/pi-ai';
 import type { HookFormat } from '../../protocol/hook-preferences';
 import { searchProjection } from './search-adapter';
 import { editBlocks, patchCommand, readPatch } from './patch';
+import { hookSubagentName } from '../tasks/subagent-types';
 
 type Arguments = Record<string, unknown>;
 type Replacement = Record<string, JsonValue>;
@@ -173,7 +174,7 @@ function fileProjection(
 
 function agentProjection(input: Arguments): Projection {
   const { description, prompt, model, background, taskId, ...rest } = input;
-  const type = input.readOnly ? 'Explore' : 'general-purpose';
+  const type = hookSubagentName(input);
   return {
     name: 'Agent',
     input: {

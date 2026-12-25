@@ -2,7 +2,8 @@ import { t as i18nT } from '../../protocol/i18n';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { approvalErrorCode, type ApprovalDenial, type ApprovalGrant } from '../../ports';
 import { authorize, type ReviewAction } from './review';
-import type { GateDecision } from './policy';
+import { permissionGates, type GateDecision } from './policy';
+import type { SubagentType } from '../tasks/subagent-types';
 
 export const declinedByUser =
   ' The user declined it on the confirmation card, so this attempt is over. Tell the user it did not run, and do not call it again unless the user asks for it again.';
@@ -58,6 +59,9 @@ export function confirmTool(
     },
   };
 }
+
+export const subagentTools = (type: SubagentType, tools: ToolDefinition[]) =>
+  tools.filter(({ name }) => permissionGates.subagentTool(type, name) !== 'deny');
 
 export function gatedTools(
   decision: Exclude<GateDecision, 'review'>,

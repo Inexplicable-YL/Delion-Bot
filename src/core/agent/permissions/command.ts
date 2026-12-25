@@ -179,7 +179,7 @@ function inspectCommand(
       : {
           decision: 'deny',
           error:
-            'Code review is read-only: command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
+            'This work is read-only: command only runs read-only git or gh queries in the foreground. Use read, ls, find, or grep to inspect files.',
         };
   }
   const plan = policy.mode === 'plan';

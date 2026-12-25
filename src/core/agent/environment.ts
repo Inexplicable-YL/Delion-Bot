@@ -59,6 +59,7 @@ import { scopedProjectSkills, scopedSkillTool } from './sandbox/skill-tool';
 import { CommandOutput } from './sandbox/command-output';
 import {
   readPermissionMode,
+  readSubagentType,
   row,
   sessionShell,
   sessionPreferences,
@@ -66,6 +67,7 @@ import {
   setSessionPtc,
 } from './session/store';
 import type { TaskParent } from './tasks/tasks';
+import { readOnlySubagent, subagentProfiles } from './tasks/subagent-types';
 import { recoverProjectContext } from './session/recovery';
 import type { TimedToolDefinition } from './tools/tool-timeout';
 import { WEB_TIMEOUT_MS } from '../capabilities/web-timeout';
@@ -141,6 +143,8 @@ export function agentEnvironment() {
       const meta = row(sessionId);
       const mode = executionMode(meta);
       const owner = ownerRow(meta);
+      const agent = readSubagentType(sessionId);
+      const readOnly = readOnlySubagent(agent);
       const directories = scopedDirectories(meta);
       const project = projectId ? directories[0] : undefined;
       const remote = projectId ? hostPorts().projects.remoteOf(projectId) : null;
@@ -231,7 +235,7 @@ export function agentEnvironment() {
               if (!disabledSkills.has(skill.name) && !skills.has(skill.name))
                 mirroredSkills.set(skill.name, skill);
         }
-        const connectors = await mcpTools(owner.id, current);
+        const connectors = readOnly ? [] : await mcpTools(owner.id, current);
         for (const connector of connectors) connectorTools.add(connector.execute);
         return [...builtinTools(current), ...connectors];
       };
@@ -241,6 +245,7 @@ export function agentEnvironment() {
         requestView,
         appendSystemPrompt: [
           agentPrompt(meta.parent_id !== null),
+          subagentProfiles[agent].prompt ?? '',
           projectId === null
             ? `## Chat workspace
 - Working directory: ${directories[0]?.host}
@@ -261,12 +266,14 @@ ${
 
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),
-        ptc: {
-          enabled: sessionUsesPtc(sessionId),
-          scriptCatalog: scripts?.catalog,
-          hasStoredValues: () => activeProgram?.hasStoredValues() ?? false,
-          refresh: () => setSessionPtc(sessionId),
-        },
+        ...(!readOnly && {
+          ptc: {
+            enabled: sessionUsesPtc(sessionId),
+            scriptCatalog: scripts?.catalog,
+            hasStoredValues: () => activeProgram?.hasStoredValues() ?? false,
+            refresh: () => setSessionPtc(sessionId),
+          },
+        }),
         permissions: {
           owner: owner.id,
           projectId,

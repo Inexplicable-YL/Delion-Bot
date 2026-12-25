@@ -1,5 +1,6 @@
 import { toolDiagnostics } from '../../../../src/core/data/tool-diagnostics';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -79,6 +80,7 @@ import { runningTasks } from '../../../../src/core/agent/tasks/tasks';
 import { localSandboxHelper } from '../../../../src/core/agent/sandbox/confine';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
+import { hookSettingsSchema } from '../../../../src/core/protocol/hook-preferences';
 import { provideTestHostPorts } from '../../host-mock';
 import { canCreateRestrictedProcess, tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
@@ -978,6 +980,187 @@ it.each(['subagent', 'sidechat'] as const)(
     }
   },
 );
+
+async function delegateTools(child: string, calls: [name: string, args: object][]) {
+  const start = server.requests.length;
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      ...calls.map(([name, args], index) =>
+        mockFrames.toolCallDelta({
+          index,
+          id: `delegated-${start}-${index}`,
+          name,
+          arguments: JSON.stringify(args),
+        }),
+      ),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+  server.enqueue(reply('Findings'));
+  const result = await runSubagent(child, 'Do the assigned work', undefined, () => {});
+  expect(result).toMatchObject({ status: 'completed', reply: 'Findings' });
+  const request = server.requests.at(-1)!.body as {
+    messages: { role: string; content: string; tool_call_id?: string }[];
+    tools: { function: { name: string } }[];
+  };
+  return {
+    tools: request.tools.map(({ function: tool }) => tool.name),
+    system: request.messages[0]!.content,
+    outputs: calls.map(
+      (_, index) =>
+        request.messages.find(({ tool_call_id }) => tool_call_id === `delegated-${start}-${index}`)!
+          .content,
+    ),
+  };
+}
+
+it.each(['explore', 'verifier'] as const)(
+  '%s 子 Agent 在完全访问的 owner 下仍只有只读工具，写入、派发和程序调用被拒',
+  async (type) => {
+    state.disabled = [];
+    state.mcpToolDefinitions.mockResolvedValue([
+      {
+        function: {
+          name: 'mcp_tracker_update',
+          description: 'Update a ticket.',
+          parameters: { type: 'object', properties: {} },
+        },
+        source: { name: 'tracker' },
+        approvalKey: 'tracker',
+        execute: vi.fn(),
+      },
+    ]);
+    try {
+      const id = (await newSession(null)).sessionId!;
+      writePermissionMode(id, 'full');
+      const cwd = chatSessionDirectory(id);
+      mkdirSync(cwd, { recursive: true });
+      writeFileSync(join(cwd, 'notes.txt'), 'evidence');
+      const child = insertSubagentSession(id, 'Inspect', cwd, type);
+      approveCommand.mockClear();
+      const { tools, system, outputs } = await delegateTools(child, [
+        ['read', { path: 'notes.txt' }],
+        ['write', { path: 'blocked.txt', content: 'no' }],
+        ['task', { description: 'Nested', prompt: 'Write the file' }],
+        ['run_code', { code: 'return tools.write({ path: "blocked.txt", content: "no" })' }],
+        ['command', { command: 'echo no > blocked.txt' }],
+        ['mcp_tracker_update', {}],
+      ]);
+      const shared = [
+        'command',
+        'find',
+        'grep',
+        'ls',
+        'read',
+        'read_skill',
+        'recall_output',
+        'web_fetch',
+        'web_search',
+      ];
+      expect(tools.toSorted()).toEqual(
+        type === 'explore' ? [...shared, 'session_read', 'session_search'].toSorted() : shared,
+      );
+      expect(system).toContain(
+        type === 'explore' ? '## Read-only research' : '## Read-only verification',
+      );
+      expect(outputs[0]).toContain('evidence');
+      for (const [index, name] of [
+        [1, 'write'],
+        [2, 'task'],
+        [3, 'run_code'],
+        [5, 'mcp_tracker_update'],
+      ] as const)
+        expect(outputs[index]).toContain(`Tool ${name} not found`);
+      expect(outputs[4]).toContain('read-only');
+      expect(approveCommand).not.toHaveBeenCalled();
+      expect(existsSync(join(cwd, 'blocked.txt'))).toBe(false);
+      expect(
+        state.db!.prepare('SELECT COUNT(*) AS count FROM sessions WHERE parent_id=?').get(child),
+      ).toEqual({ count: 0 });
+    } finally {
+      state.disabled = ['run_code', 'save_run_code_script'];
+      state.mcpToolDefinitions.mockResolvedValue([]);
+    }
+  },
+);
+
+it('子 Agent 的写入按 owner 当前的权限模式审批，审批归属 owner，拒绝后不执行', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'approval');
+  const directory = chatShareDirectory(id);
+  const target = (name: string) => `${directory.replaceAll('\\', '/')}/${name}`;
+  const child = insertSubagentSession(id, 'Edit', chatSessionDirectory(id));
+  const write = async (name: string) =>
+    (await delegateTools(child, [['write', { path: target(name), content: name }]])).outputs[0]!;
+
+  approveFileChange.mockReset();
+  approveFileChange.mockResolvedValueOnce({ approved: false, reason: 'rejected' });
+  await write('denied.txt');
+  expect(approveFileChange).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ session: id, kind: 'file', action: 'write' }),
+  );
+  expect(existsSync(join(directory, 'denied.txt'))).toBe(false);
+
+  approveFileChange.mockResolvedValueOnce({ approved: true });
+  await write('allowed.txt');
+  expect(approveFileChange).toHaveBeenCalledTimes(2);
+  expect(approveFileChange.mock.lastCall![0].session).toBe(id);
+  expect(readFileSync(join(directory, 'allowed.txt'), 'utf8')).toBe('allowed.txt');
+
+  await setSessionPermissionMode(id, 'plan');
+  await write('planned.txt');
+  expect(approveFileChange).toHaveBeenCalledTimes(2);
+  expect(existsSync(join(directory, 'planned.txt'))).toBe(false);
+});
+
+it('子 Agent 的钩子收到 owner 的权限模式', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'plan');
+  const cwd = chatSessionDirectory(id);
+  mkdirSync(cwd, { recursive: true });
+  writeFileSync(join(cwd, 'hooked.txt'), 'content');
+  const log = join(root, 'hook-input.json');
+  state.db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('agent-hooks', ?)").run(
+    JSON.stringify(
+      hookSettingsSchema.parse({
+        enabled: true,
+        rules: [
+          {
+            id: randomUUID(),
+            name: 'record',
+            enabled: true,
+            event: 'PreToolUse',
+            matcher: '*',
+            condition: '',
+            directory: '',
+            action: 'command',
+            value: process.execPath,
+            shell: 'exec',
+            args: [
+              '-e',
+              'process.stdin.pipe(require("fs").createWriteStream(process.argv[1]))',
+              log,
+            ],
+            timeout: 10,
+            onError: 'skip',
+          },
+        ],
+      }),
+    ),
+  );
+  try {
+    const child = insertSubagentSession(id, 'Inspect', cwd, 'explore');
+    await delegateTools(child, [['read', { path: 'hooked.txt' }]]);
+    expect(JSON.parse(readFileSync(log, 'utf8'))).toMatchObject({
+      permission_mode: 'plan',
+      agent_id: child,
+      agent_type: 'subagent',
+    });
+  } finally {
+    state.db!.prepare("DELETE FROM workspace_settings WHERE key='agent-hooks'").run();
+  }
+});
 
 it.each([
   ['归档会话', (id: string) => updateSessionVisibility(id, { archived: true })],

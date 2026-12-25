@@ -19,6 +19,7 @@ import { loadPi, type SessionModel } from '../model/model-runtime';
 import { forgetSessionInputs } from './inputs';
 import { verifySessionFile } from './integrity/check';
 import { forgetSessionTurns } from './turns';
+import { subagentTypeSchema, type SubagentType } from '../tasks/subagent-types';
 
 export interface SessionRow {
   id: string;
@@ -76,6 +77,11 @@ export function setSessionPtc(id: string, enabled = !readDisabledTools().has('ru
     .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
     .run('session-ptc:' + id, enabled ? 'enabled' : 'disabled');
   return enabled;
+}
+
+export function readSubagentType(id: string): SubagentType {
+  const type = setting('session-agent:' + id);
+  return type === undefined ? 'worker' : subagentTypeSchema.catch('explore').parse(type);
 }
 
 export function sessionPreferences(): SessionPreferences {
@@ -360,8 +366,9 @@ export function removeSession(id: string) {
   const db = hostPorts().database();
   db.transaction(() => {
     db.prepare('DELETE FROM sessions WHERE id=?').run(id);
-    db.prepare('DELETE FROM workspace_settings WHERE key IN (?, ?, ?, ?, ?)').run(
+    db.prepare('DELETE FROM workspace_settings WHERE key IN (?, ?, ?, ?, ?, ?)').run(
       'session-ptc:' + id,
+      'session-agent:' + id,
       `session-shell:${id}`,
       `session-commands:${id}`,
       `session-autocompact:${id}`,
@@ -506,7 +513,12 @@ export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: st
   return id;
 }
 
-export function insertSubagentSession(parentId: string, description: string, cwd: string): string {
+export function insertSubagentSession(
+  parentId: string,
+  description: string,
+  cwd: string,
+  type: SubagentType = 'worker',
+): string {
   const parent = row(parentId);
   const id = randomUUID();
   const now = new Date().toISOString();
@@ -529,6 +541,10 @@ export function insertSubagentSession(parentId: string, description: string, cwd
       now,
     );
   setSessionPtc(id);
+  hostPorts()
+    .database()
+    .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
+    .run('session-agent:' + id, type);
   return id;
 }
 

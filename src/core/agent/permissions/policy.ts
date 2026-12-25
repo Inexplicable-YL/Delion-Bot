@@ -1,5 +1,6 @@
 import type { CommandEffect } from '../../capabilities/commands';
 import type { PermissionMode } from '../../protocol/agent';
+import { subagentProfiles, type SubagentType } from '../tasks/subagent-types';
 
 export type GateDecision = 'never' | 'ask' | 'deny' | 'review';
 
@@ -43,6 +44,9 @@ const reviewReadOnlyTools = new Set([
 export const permissionGates = {
   reviewTool(toolName: string) {
     return reviewReadOnlyTools.has(toolName) ? 'never' : 'deny';
+  },
+  subagentTool(type: SubagentType, toolName: string) {
+    return subagentProfiles[type].tools?.has(toolName) === false ? 'deny' : 'never';
   },
   documentAttachment: modeRules.outsidePlan,
   sessionReference: modeRules.outsidePlan,

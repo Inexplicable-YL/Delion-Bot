@@ -533,6 +533,31 @@ it('limits remembered permissions to the requested path depth and host', () => {
   expect(matches('https://a.example.org.other.com')).toBe(false);
 });
 
+it.each([
+  [{}, 'general-purpose'],
+  [{ readOnly: true }, 'Explore'],
+  [{ agent: 'worker', readOnly: true }, 'general-purpose'],
+  [{ agent: 'explore' }, 'Explore'],
+  [{ agent: 'verifier' }, 'verifier'],
+])('names the delegated subagent type in hook input and rules: %j', (options, name) => {
+  const args = { prompt: 'inspect', ...options };
+  const projected = projectTool('task', args, 'claude', process.cwd());
+  expect(projected.input).toEqual({ prompt: 'inspect', subagent_type: name });
+  expect(projected.restore({ ...projected.input, prompt: 'changed' })).toEqual({
+    ...args,
+    prompt: 'changed',
+  });
+  const allowed = ['general-purpose', 'Explore', 'verifier'].filter((ruleContent) =>
+    permissionRuleMatches(
+      { toolName: 'Agent', ruleContent },
+      { tool_name: 'task', tool_input: args },
+      process.cwd(),
+      true,
+    ),
+  );
+  expect(allowed).toEqual([name]);
+});
+
 it('reviews and revokes a specific destination with a revision check', () => {
   configure({ event: 'PermissionRequest', allowApproval: true });
   const rule = hookSettings().rules[0]!;
