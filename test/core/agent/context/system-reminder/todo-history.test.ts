@@ -12,6 +12,11 @@ import {
 } from '../../../../../src/core/agent/context/system-reminder/todo-reminder';
 import { readTodos } from '../../../../../src/core/capabilities/todo';
 import {
+  SessionReminders,
+  reminderLedger,
+  reminderParts,
+} from '../../../../../src/core/agent/context/system-reminder';
+import {
   readChecklist,
   programChecklist,
   type TodoItem,
@@ -60,6 +65,53 @@ function marker(journal: TodoJournal, branch: SessionEntry[]): SessionEntry {
   const { customType, details, content } = result.message;
   return { ...entry(), type: 'custom_message', customType, details, content, display: false };
 }
+
+it('replays a batched todo marker and removes only the restricted or stale parts', () => {
+  const service = new SessionReminders('main', { secretNames: ['PATH'] });
+  const input = {
+    tools: new Set(['todo_write', 'read_skill', 'command']),
+    workspace: 'project' as const,
+    fullAccess: true,
+    ptc: false,
+    readOnly: false,
+    model: { id: 'test', provider: 'test' },
+  };
+  const branch = write([one, two]);
+  const skill: AgentMessage = {
+    role: 'toolResult',
+    toolName: 'read_skill',
+    toolCallId: 'docs',
+    details: { revision: '1' },
+    isError: false,
+    content: [],
+    timestamp: 2,
+  };
+  const turn = service.prepare(input);
+  const updates = turn.updates([skill], branch);
+  expect(updates).toHaveLength(1);
+  const batch = updates[0]!;
+  expect(String(batch.content).match(/<system-reminder>/g)).toHaveLength(1);
+  expect(batch.content).toContain('<secret-env>');
+  expect(batch.content).toContain('<skill-evolution>');
+  expect(batch.content).toContain('<todo-state>');
+  branch.push({ ...batch, ...entry(), type: 'custom_message' });
+  const restored = new TodoJournal().project(branch)!;
+  expect(restored.announced).toBe(true);
+  expect(todoTrigger(restored)).toEqual({ skip: 'interval' });
+  expect(turn.updates([skill, batch], branch)).toEqual([]);
+  const projected = service.prepare({ ...input, fullAccess: false }).project(updates, branch);
+  expect(JSON.stringify(projected)).not.toContain('secret-env');
+  expect(reminderLedger(projected)[todoReminderType]?.activeFingerprint).toBe(
+    reminderLedger(updates)[todoReminderType]?.activeFingerprint,
+  );
+  for (let i = 0; i < 3; i++)
+    branch.push(message({ role: 'user', content: 'continue', timestamp: 4 + i }));
+  const [stale] = turn.project(updates, branch);
+  if (stale?.role !== 'custom') throw Error();
+  expect(reminderParts(stale).map((part) => part.customType)).not.toContain(todoReminderType);
+  expect(stale.content).toContain('<skill-evolution>');
+  expect(stale.content).toContain('<secret-env>');
+});
 
 it('validates writes atomically and rejects duplicate, invalid or ambiguous tasks', () => {
   expect(readChecklist({ todos: [one, two] })).toEqual({ todos: [one, two] });

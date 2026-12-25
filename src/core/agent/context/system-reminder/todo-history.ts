@@ -15,6 +15,7 @@ import { ToolBatch } from '../../session/repair';
 import { isSteeringBoundary } from '../../stream/stream-steering';
 import { reminderFingerprint } from './state';
 import { renderTodoReminder } from './todo-content';
+import { storedReminder, type ReminderMessage } from './batch';
 
 export const todoReminderType = 'nisyro-reminder-todo-state';
 export const todoCheckpointType = 'nisyro-todo-checkpoint';
@@ -139,10 +140,7 @@ export function validTodoEnvelope(message: {
   return parsed.data;
 }
 
-function acceptMarker(
-  progress: TodoProgress,
-  entry: Extract<SessionEntry, { type: 'custom_message' }>,
-) {
+function acceptMarker(progress: TodoProgress, entry: ReminderMessage) {
   if (entry.customType !== todoReminderType) return;
   const marker = validTodoEnvelope(entry);
   if (!marker) return;
@@ -283,7 +281,8 @@ export class TodoJournal {
     }
     if (entry.type === 'custom_message' && progress) {
       if (entry.customType === 'nisyro-goal-round') progress.sinceUserReminder++;
-      acceptMarker(progress, entry);
+      const marker = storedReminder(entry, todoReminderType);
+      if (marker) acceptMarker(progress, marker);
       return;
     }
     if (entry.type !== 'message') return;

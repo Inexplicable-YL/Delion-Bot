@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { reminderSegmentStart } from './state';
+import { reminderParts } from './batch';
 
 export const BACKGROUND_CADENCE_INTERVAL = 8;
 
@@ -49,7 +50,11 @@ export function reminderCadence(
   let latestInspection = -1;
   for (let index = start; index < messages.length; index++) {
     const message = messages[index]!;
-    if (message.role === 'custom' && message.customType === rule.customType) latestReminder = index;
+    if (
+      message.role === 'custom' &&
+      reminderParts(message).some((part) => part.customType === rule.customType)
+    )
+      latestReminder = index;
     if (tools.size && messageHasTool(message, tools)) latestInspection = index;
   }
   const baseline = Math.max(start - 1, latestReminder, latestInspection);

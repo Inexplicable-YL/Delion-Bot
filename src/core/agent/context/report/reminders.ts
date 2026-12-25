@@ -2,6 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { runtimeContextDetails } from '../runtime-context';
 import { reminderLedgerSummary } from '../system-reminder/state';
+import { reminderCosts, reminderPrefix } from '../system-reminder/batch';
 import { validTodoEnvelope, todoReminderType } from '../system-reminder/todo-history';
 
 type Estimate = (message: AgentMessage) => number;
@@ -64,10 +65,10 @@ function reminderDetails(message: CustomMessage) {
     };
   }
   if (
-    message.customType.startsWith('nisyro-reminder-') &&
+    message.customType.startsWith(reminderPrefix) &&
     Object.hasOwn(reminderCategories, message.customType)
   )
-    return { provider: message.customType.slice('nisyro-reminder-'.length) };
+    return { provider: message.customType.slice(reminderPrefix.length) };
   const runtime = runtimeContextDetails(message);
   if (runtime) {
     const sections = Object.entries(runtime.sections)
@@ -120,30 +121,27 @@ function reminderDetails(message: CustomMessage) {
   return { provider: reminderCategories[message.customType] ?? 'other' };
 }
 
-function contentBytes(message: CustomMessage) {
-  if (typeof message.content === 'string') return Buffer.byteLength(message.content);
-  return Buffer.byteLength(JSON.stringify(message.content ?? ''));
-}
-
 export function reminderReport(messages: readonly AgentMessage[], estimate: Estimate) {
   const rows = [];
   let turn = 0;
-  for (const [position, message] of messages.entries()) {
-    if (message.role === 'user') turn++;
-    if (message.role !== 'custom') continue;
-    const category = reminderCategories[message.customType] ?? 'other';
-    if (category === 'other' && message.display !== false) continue;
-    rows.push({
-      position,
-      turn,
-      timestamp: message.timestamp,
-      type: message.customType,
-      category,
-      visible: message.display === true,
-      tokens: estimate(message),
-      bytes: contentBytes(message),
-      ...reminderDetails(message),
-    });
+  for (const [position, entry] of messages.entries()) {
+    if (entry.role === 'user') turn++;
+    if (entry.role !== 'custom') continue;
+    for (const { part: message, tokens, bytes } of reminderCosts(entry, estimate)) {
+      const category = reminderCategories[message.customType] ?? 'other';
+      if (category === 'other' && message.display !== false) continue;
+      rows.push({
+        position,
+        turn,
+        timestamp: message.timestamp,
+        type: message.customType,
+        category,
+        visible: message.display === true,
+        tokens,
+        bytes,
+        ...reminderDetails(message),
+      });
+    }
   }
   const categories: Record<string, number> = {};
   let tokens = 0;

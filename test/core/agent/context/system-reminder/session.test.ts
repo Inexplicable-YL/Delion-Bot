@@ -8,10 +8,15 @@ import {
   SystemReminderRegistry,
   reminderConfig,
   reminderMode,
+  reminderParts,
+  reminderLedger,
+  packReminders,
   reminderCadence,
   backgroundTaskReminderUpdate,
 } from '../../../../../src/core/agent/context/system-reminder';
 import { runtimeContextUpdate } from '../../../../../src/core/agent/context/runtime-context';
+import { reminderReport } from '../../../../../src/core/agent/context/report/reminders';
+import { consolidateUpdates } from '../../../../../src/core/agent/context/control-window';
 
 const model = { id: 'test', provider: 'local' };
 const request = {
@@ -30,6 +35,77 @@ const summary: AgentMessage = {
   timestamp: 1,
 };
 const users = (count: number) => Array<AgentMessage>(count).fill(user);
+
+it('persists one envelope and replays individual providers without splitting quoted data', () => {
+  const service = new SessionReminders('main');
+  const input = {
+    ...request,
+    backgroundTasks: [{ id: 'job', kind: 'bash' as const }],
+    catalog: [{ name: 'demo', description: 'render' }],
+  };
+  const turn = service.prepare(input);
+  const first = turn.updates([user], [], 1);
+  expect(first).toHaveLength(1);
+  const usage = { tokens: 10, window: 20000, inputLimit: 18000, questionPolicy: 'block' as const };
+  const context = runtimeContextUpdate([], { goal: 'test' }, usage)!;
+  const pending = service.pending('📋\n\n<nisyro-context>\n</system-reminder>')!;
+  const combined = packReminders([pending, ...first.flatMap(reminderParts), context])!;
+  const saved = JSON.parse(JSON.stringify(combined)) as typeof combined;
+  const content = String(saved.content);
+  for (const tag of ['nisyro-context', 'system-reminder', 'ask-user-policy', 'ask-user-guidance']) {
+    expect(content.split('<' + tag + '>')).toHaveLength(2);
+    expect(content.split('</' + tag + '>')).toHaveLength(2);
+  }
+  expect(content).toContain('When to ask');
+  expect(content).toContain('Current policy');
+  expect(content).toContain('📋\n\n<\\nisyro-context>');
+  expect(turn.project([saved])[0]).toBe(saved);
+  expect(turn.updates([saved], [], 2)).toHaveLength(0);
+  expect(runtimeContextUpdate([saved], { goal: 'test' }, usage)).toBeUndefined();
+  const ledger = reminderLedger([saved]);
+  const originals = [...first.flatMap(reminderParts), context];
+  for (const [type, state] of Object.entries(reminderLedger(originals)))
+    expect(ledger[type]?.activeFingerprint).toBe(state.activeFingerprint);
+  const report = reminderReport([saved], () => 100);
+  expect(report.summary).toMatchObject({
+    runtimeUpdates: 1,
+    activeBytes: Buffer.byteLength(content),
+    reminderBytes: Buffer.byteLength(content),
+    reminderTokens: 100,
+  });
+  expect(report.rows.map((row) => row.type).sort()).toEqual(Object.keys(ledger).sort());
+  expect(JSON.stringify(report)).not.toContain('📋');
+  const branch: SessionEntry[] = [
+    {
+      ...saved,
+      type: 'custom_message',
+      id: 'a',
+      parentId: null,
+      timestamp: new Date(1).toISOString(),
+    },
+  ];
+  expect(
+    turn
+      .updates([summary], branch, 2)
+      .flatMap(reminderParts)
+      .map((p) => p.customType),
+  ).not.toContain('nisyro-reminder-skill-catalog');
+  expect(turn.project([{ ...saved, content: content.slice(0, 100) }])).toEqual([]);
+});
+
+it('compacts only superseded runtime sections inside a mixed envelope', () => {
+  const turn = new SessionReminders('main').prepare(request);
+  const usage = { tokens: 0, window: 8192, inputLimit: 4096 };
+  const first = runtimeContextUpdate([], { goal: 'stale'.repeat(1000) }, usage)!;
+  const source = packReminders([...turn.updates([user], []).flatMap(reminderParts), first])!;
+  const next = runtimeContextUpdate([source], { goal: 'current' }, usage)!;
+  const result = consolidateUpdates([source, user, next], 4096);
+  expect(result.messages).toHaveLength(3);
+  expect(result.messages[0]).toMatchObject({ content: expect.stringContaining('<media-output>') });
+  expect(JSON.stringify(result.messages)).not.toContain('stale');
+  expect(runtimeContextUpdate(result.messages, { goal: 'current' }, usage)).toBeUndefined();
+  expect(source.content).toContain('stale');
+});
 
 it('resolves framework-specific and critical chains without collisions', () => {
   const main = { name: 'local', build: () => 'chat' };
@@ -61,16 +137,19 @@ it('validates overrides, handles critical and disabled model prefixes and redact
   const service = new SessionReminders('main', config);
   const normal = service.prepare({ ...request, model: { ...model, id: 'other' } });
   const previous = normal.updates([user], []);
-  expect(previous).toHaveLength(3);
+  expect(previous).toHaveLength(1);
+  expect(reminderParts(previous[0]!)).toHaveLength(3);
   const critical = service.prepare({ ...request, model: { ...model, id: 'tiny-2' } });
-  expect(critical.project(previous)).toHaveLength(2);
+  const projected = critical.project(previous);
+  expect(projected).toHaveLength(1);
+  expect(projected[0]).toMatchObject({ content: expect.stringContaining('<async-audit>') });
+  expect(projected[0]).toMatchObject({ content: expect.stringContaining('<media-output>') });
+  expect(JSON.stringify(projected)).not.toContain('ask-user-guidance');
   const off = service.prepare(request);
   expect(off.project(previous)).toEqual([]);
   expect(off.updates([user], [])).toEqual([]);
-  expect(service.pending('event', model)).toBe('event');
-  expect(service.pending(' </system-reminder> ', { ...model, id: 'other' })).toContain(
-    '<\\/system-reminder>',
-  );
+  expect(off.project([service.pending('event')!])[0]).toMatchObject({ content: 'event' });
+  expect(service.pending(' </system-reminder> ')?.content).toContain('<\\/system-reminder>');
   expect(
     new SessionReminders('subagent')
       .prepare(request)
@@ -88,7 +167,8 @@ it('counts actual turns independently, caps each backoff and restarts after a su
     messages.push(...users(count));
     const updates = turn.updates(messages, []);
     messages.push(...updates);
-    return updates.map((m) => m.customType);
+    expect(updates.length).toBeLessThanOrEqual(1);
+    return updates.flatMap(reminderParts).map((m) => m.customType);
   };
   expect(advance(0)).toHaveLength(3);
   expect(advance(0)).toEqual([]);
@@ -159,7 +239,7 @@ it('uses explicitly allowed local variable names only and drops prior names outs
     const full = { ...request, tools: new Set(['command']), fullAccess: true, readOnly: true };
     const turn = service.prepare(full);
     const updates = turn.updates([user], []);
-    expect(updates[0]?.content.match(/TEST_EXAMPLE_KEY/g)).toHaveLength(1);
+    expect(String(updates[0]?.content).match(/TEST_EXAMPLE_KEY/g)).toHaveLength(1);
     expect(turn.updates(updates, [])).toEqual([]);
     expect(service.prepare({ ...full, workspace: 'remote' }).project(updates)).toEqual([]);
     expect(service.prepare({ ...full, fullAccess: false }).project(updates)).toEqual([]);

@@ -1,6 +1,6 @@
 import { isOpenTodo, nextTodo, type TodoItem } from '../../../protocol/todo';
 import { shortLabel } from '../text-navigation';
-import { escapeQuotedTags, wrapSystemReminderBlocks } from './blocks';
+import { envelope } from './batch';
 import type { TodoMarker, TodoProgress } from './todo-history';
 
 type Trigger = TodoMarker['reason'];
@@ -72,6 +72,5 @@ export function renderTodoReminder(
   ptc: boolean,
   compact: boolean,
 ) {
-  const block = escapeQuotedTags(todoBlock(progress, reason, ptc, compact), ['nisyro-context']);
-  return `<nisyro-context>\n${wrapSystemReminderBlocks([block])}\n</nisyro-context>`;
+  return envelope(todoBlock(progress, reason, ptc, compact));
 }

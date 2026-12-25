@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { reminderCosts } from './batch';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 export interface ReminderEntryInfo {
@@ -74,10 +75,13 @@ export function windowReminderEntries(
   const start = reminderSegmentStart(messages);
   const entries: ReminderEntryInfo[] = [];
   for (let index = start; index < messages.length; index++) {
-    const info = reminderEntryInfo(messages[index]!);
-    if (!info) continue;
-    if (customType !== undefined && info.customType !== customType) continue;
-    entries.push({ ...info, index });
+    const message = messages[index]!;
+    if (message.role !== 'custom') continue;
+    for (const { part, bytes } of reminderCosts(message)) {
+      if (customType !== undefined && part.customType !== customType) continue;
+      const info = reminderEntryInfo(part);
+      if (info) entries.push({ ...info, index, bytes });
+    }
   }
   return entries;
 }

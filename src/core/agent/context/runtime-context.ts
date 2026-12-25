@@ -2,7 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { questionPolicyPrompt, type QuestionPolicy } from '../../capabilities/ask-user';
 import { textTokens } from './text-cost';
 import { segmentStart } from './request-prefix';
-import { escapeQuotedTags, systemReminderService } from './system-reminder';
+import { escapeQuotedTags, reminderParts, systemReminderService } from './system-reminder';
 import { budgetNotice, pressureLevel, type ContextPressure } from './system-reminder/budget';
 
 const RUNTIME_CONTEXT = 'nisyro-context';
@@ -24,8 +24,9 @@ export interface RuntimeContextDetails {
 }
 
 export function runtimeContextDetails(message: AgentMessage): RuntimeContextDetails | undefined {
-  if (message.role !== 'custom' || message.customType !== RUNTIME_CONTEXT) return undefined;
-  const details = message.details as Partial<RuntimeContextDetails> | undefined;
+  if (message.role !== 'custom') return;
+  const runtime = reminderParts(message).find((part) => part.customType === RUNTIME_CONTEXT);
+  const details = runtime?.details as Partial<RuntimeContextDetails> | undefined;
   return details &&
     typeof details.full === 'boolean' &&
     details.sections &&

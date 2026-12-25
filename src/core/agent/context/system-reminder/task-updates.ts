@@ -1,5 +1,6 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
+import { reminderParts } from './batch';
 import { BACKGROUND_CADENCE_INTERVAL, reminderCadence } from './cadence';
 import { effectiveInterval, type ReminderPolicy } from './policy';
 import { admitSystemReminder } from './admission';
@@ -56,8 +57,10 @@ export function backgroundTaskReminderUpdate(
       compacted = true;
       break;
     }
-    if (message.role !== 'custom' || message.customType !== backgroundTaskMessage) continue;
-    previous = backgroundTaskDetails(message);
+    if (message.role !== 'custom') continue;
+    const part = reminderParts(message).find((item) => item.customType === backgroundTaskMessage);
+    if (!part) continue;
+    previous = backgroundTaskDetails(part);
     break;
   }
   if (previous && sameTasks(previous.tasks, current)) {

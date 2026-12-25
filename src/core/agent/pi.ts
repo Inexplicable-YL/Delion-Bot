@@ -61,6 +61,8 @@ import { requestEstimate, requestProjection, requestTokens } from './context/con
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
 import {
   SessionReminders,
+  packReminders,
+  reminderParts,
   type ReminderFramework,
   type ReminderSkill,
   type SystemReminderTask,
@@ -445,9 +447,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           refreshScripts = true;
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());
-          const content = reminders.pending(hooks?.takeContext(), context.model ?? model);
-          if (content)
-            return { message: { customType: 'nisyro-hook-context', display: false, content } };
         });
         api.on('session_tree', () => {
           segments.clear();
@@ -886,15 +885,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     );
     const { prepared, inputLimit } = projection;
     const context = projection.context(previous ? await previous(prepared, signal) : prepared);
-    const hookContext = reminders.pending(input.hooks?.takeContext(), currentModel);
-    if (hookContext)
-      context.push({
-        role: 'custom',
-        customType: 'nisyro-hook-context',
-        display: false,
-        content: hookContext,
-        timestamp: Date.now(),
-      });
     const tools = getCurrentSystemMessage(
       context.filter((message) => message.role === 'system'),
     )?.toolsAdded;
@@ -957,8 +947,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       catalog: scopedResources?.skillCatalog?.(),
     });
     const requestContext = turn.project(context, branch);
+    const pending = reminders.pending(input.hooks?.takeContext());
     const budgetForReminders = () => ({
-      currentTokens: projection.fit(requestContext).tokens,
+      currentTokens: projection.fit(pending ? [...requestContext, pending] : requestContext).tokens,
       limitTokens: inputLimit,
       estimateTokens: (content: string) =>
         projection.estimate({
@@ -969,17 +960,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           timestamp: 0,
         }),
     });
-    for (const reminder of turn.updates(requestContext, branch, Date.now(), budgetForReminders)) {
-      const id = session.sessionManager.appendCustomMessageEntry(
-        reminder.customType,
-        reminder.content,
-        false,
-        reminder.details,
-      );
-      reminder.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      requestContext.push(reminder);
-    }
-    const fitted = projection.fit(requestContext);
+    const [preview] = turn.updates(requestContext, branch, Date.now(), budgetForReminders, pending);
+    const fitted = projection.fit(
+      preview ? [...requestContext, ...turn.project([preview])] : requestContext,
+    );
     publishIntegrity(
       projectionIntegrity(fitted.messages, {
         model: currentModel,
@@ -1030,15 +1014,17 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       },
       goal?.round,
     );
-    if (update) {
+    const reminder =
+      preview && update ? packReminders([...reminderParts(preview), update]) : (update ?? preview);
+    if (reminder) {
       const id = session.sessionManager.appendCustomMessageEntry(
-        update.customType,
-        update.content,
+        reminder.customType,
+        reminder.content,
         false,
-        update.details,
+        reminder.details,
       );
-      update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      return projection.fit([...requestContext, ...turn.project([update])]).messages;
+      reminder.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+      return projection.fit([...requestContext, ...turn.project([reminder])]).messages;
     }
     return fitted.messages;
   };

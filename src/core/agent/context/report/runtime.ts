@@ -1,13 +1,9 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { runtimeContextDetails } from '../runtime-context';
+import { reminderCosts } from '../system-reminder/batch';
 import type { ContextPressure } from '../system-reminder/budget';
 
 type Estimate = (message: AgentMessage) => number;
-
-function contentBytes(message: Extract<AgentMessage, { role: 'custom' }>) {
-  if (typeof message.content === 'string') return Buffer.byteLength(message.content);
-  return Buffer.byteLength(JSON.stringify(message.content ?? ''));
-}
 
 export function runtimeReport(messages: readonly AgentMessage[], estimate: Estimate) {
   const rows = [];
@@ -49,8 +45,9 @@ export function runtimeReport(messages: readonly AgentMessage[], estimate: Estim
     previousSections = current;
     if (details.full) fullUpdates++;
     else deltaUpdates++;
-    const tokens = estimate(message);
-    const bytes = contentBytes(message);
+    const { tokens, bytes } = reminderCosts(message, estimate).find(
+      ({ part }) => part.customType === 'nisyro-context',
+    )!;
     totalBytes += bytes;
     totalTokens += tokens;
     const budget = details.budget;

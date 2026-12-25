@@ -2,11 +2,11 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 const ASK_USER_POLICY_BODIES = {
   block:
-    "User setting: every ask_user question in this context waits for the user's reply, and the async parameter is ignored. Each question pauses the task until the user responds, so ask only when you cannot proceed without the answer.",
-  skip: 'User setting: ask_user never waits for a reply in this context, and the async parameter is ignored. Each call returns immediately; if the user answers, the answer arrives later as a new message.',
-  auto: 'User setting: ask_user follows the async parameter again. Earlier ask-user-policy notes in this conversation no longer apply.',
+    'Current policy: every ask_user question pauses the task until the user replies. The async parameter is ignored.',
+  skip: 'Current policy: ask_user returns immediately and ignores the async parameter. Any reply arrives later as a new message.',
+  auto: 'Current policy: ask_user follows the async parameter again. This supersedes earlier policy overrides.',
   'goal-skip':
-    "User setting: in Goal mode each ask_user question waits up to 60 seconds for the user's reply, and the async parameter is ignored. If the user does not answer in time, the recommended option of each question (or its first option) is selected automatically and returned to you, marked as not confirmed by the user.",
+    'Current policy: in Goal mode ask_user waits up to 60 seconds and ignores the async parameter. On timeout it returns the recommended option for each question (or the first option), marked as not confirmed by the user.',
 };
 
 export type QuestionPolicy = keyof typeof ASK_USER_POLICY_BODIES;
@@ -17,7 +17,7 @@ export function questionPolicyPrompt(policy: QuestionPolicy, previous?: string |
 }
 
 export const ASK_USER_PROMPT = `<ask-user-guidance>
-Resolve questions from the conversation and available files first. Use ask_user when missing facts or a choice of scope would change the deliverable. Handle routine execution details yourself.
+When to ask: Check the conversation and available files first. Use ask_user only for unresolved choices that materially affect the deliverable. Handle routine execution details yourself.
 Group related decisions in one questionnaire, one decision per question. Explain consequences and offer 2–4 concrete options. The user can type a custom answer. A recommended option never grants permission. Use the dedicated workflow for approvals.
 </ask-user-guidance>`;
 

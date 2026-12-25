@@ -9,7 +9,16 @@ import {
 } from './todo-history';
 import { TODO_STALE_USER_MESSAGES, todoUpdate } from './todo-reminder';
 import type { ReminderBudget } from './admission';
-import { escapeQuotedTags, unwrapSystemReminder, wrapSystemReminderBlocks } from './blocks';
+import { unwrapSystemReminder } from './blocks';
+import {
+  batchType,
+  envelope,
+  packReminders,
+  reminderPrefix as prefix,
+  reminderParts,
+  storedReminder,
+  type ReminderMessage,
+} from './batch';
 import { reportProvider } from './diagnostics';
 import {
   effectiveInterval,
@@ -29,7 +38,6 @@ import { reminderFingerprint, reminderSegmentStart } from './state';
 import { backgroundTaskReminderUpdate } from './task-updates';
 import type { ReminderFramework, SystemReminderTask } from './types';
 
-const prefix = 'nisyro-reminder-';
 const stamp = z.object({
   level: z.int().nonnegative(),
   revision: z.string(),
@@ -46,18 +54,16 @@ interface ReminderRequest {
   backgroundTasks?: readonly SystemReminderTask[];
 }
 
-function envelope(block: string) {
-  return `<nisyro-context>\n${wrapSystemReminderBlocks([escapeQuotedTags(block, ['nisyro-context'])])}\n</nisyro-context>`;
-}
-
 function lastCatalog(branch: readonly SessionEntry[]) {
   for (let index = branch.length - 1; index >= 0; index--) {
     const entry = branch[index]!;
     if (entry.type === 'branch_summary' || entry.type === 'context_edit') return;
-    if (entry.type === 'custom_message' && entry.customType === prefix + 'skill-catalog')
+    if (entry.type !== 'custom_message') continue;
+    const catalog = storedReminder(entry, prefix + 'skill-catalog');
+    if (catalog)
       return {
-        revision: stamp.safeParse(entry.details).data?.revision,
-        timestamp: Date.parse(entry.timestamp),
+        revision: stamp.safeParse(catalog.details).data?.revision,
+        timestamp: catalog.timestamp,
       };
   }
 }
@@ -81,21 +87,18 @@ function windowState(messages: readonly AgentMessage[]) {
       'revision' in message.details
     )
       usedSkill = true;
-    if (
-      message.role !== 'custom' ||
-      message.display ||
-      !message.customType.startsWith(prefix) ||
-      typeof message.content !== 'string'
-    )
-      continue;
-    const parsed = stamp.safeParse(message.details);
-    if (!parsed.success) continue;
-    previous.set(message.customType, {
-      ...parsed.data,
-      content: message.content,
-      timestamp: message.timestamp,
-      turn,
-    });
+    if (message.role !== 'custom' || message.display) continue;
+    for (const part of reminderParts(message)) {
+      if (!part.customType.startsWith(prefix) || typeof part.content !== 'string') continue;
+      const parsed = stamp.safeParse(part.details);
+      if (!parsed.success) continue;
+      previous.set(part.customType, {
+        ...parsed.data,
+        content: part.content,
+        timestamp: part.timestamp,
+        turn,
+      });
+    }
   }
   return { turn, usedSkill, previous };
 }
@@ -114,10 +117,15 @@ export class SessionReminders {
     if (data) return { type: todoCheckpointType, data };
   }
 
-  pending(text: string | undefined, model: ReminderRequest['model']) {
+  pending(text: string | undefined): ReminderMessage | undefined {
     if (!text?.trim()) return;
-    const block = systemReminderService.build({ pending: [text] });
-    return reminderMode(this.config, model) === 'off' ? unwrapSystemReminder(block) : block;
+    return {
+      role: 'custom',
+      customType: 'nisyro-hook-context',
+      display: false,
+      content: systemReminderService.build({ pending: [text] }),
+      timestamp: Date.now(),
+    };
   }
 
   prepare(request: ReminderRequest) {
@@ -156,8 +164,7 @@ export class SessionReminders {
       const progress = todos && branch ? this.journal.project(branch) : undefined;
       const stale =
         progress && progress.users >= (todoPolicy?.staleUserMessages ?? TODO_STALE_USER_MESSAGES);
-      return messages.flatMap((message): AgentMessage[] => {
-        if (message.role !== 'custom' || message.display) return [message];
+      const select = (message: ReminderMessage): ReminderMessage[] => {
         const type = message.customType;
         if (type === 'nisyro-background-tasks' && !tasks) return [];
         if (type === todoReminderType && (!todos || stale || !validTodoEnvelope(message)))
@@ -195,6 +202,14 @@ export class SessionReminders {
             ];
         }
         return [message];
+      };
+      return messages.flatMap((message): AgentMessage[] => {
+        if (message.role !== 'custom' || message.display) return [message];
+        if (message.customType !== batchType) return select(message);
+        const parts = reminderParts(message);
+        const kept = parts.flatMap(select);
+        if (!kept.length || mode === 'off') return kept;
+        return [kept.length === parts.length ? message : packReminders(kept)!];
       });
     };
     const updates = (
@@ -202,8 +217,9 @@ export class SessionReminders {
       branch: readonly SessionEntry[],
       now = Date.now(),
       budget?: () => ReminderBudget,
+      pending?: ReminderMessage,
     ) => {
-      const result = [];
+      const result = pending ? [pending] : [];
       if (todos) {
         const started = performance.now();
         const update = todoUpdate({
@@ -299,7 +315,8 @@ export class SessionReminders {
         );
         if (update) result.push(update);
       }
-      return result;
+      const batch = packReminders(result);
+      return batch ? [batch] : [];
     };
     return { project, updates };
   }

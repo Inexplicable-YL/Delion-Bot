@@ -212,6 +212,22 @@ it('persists checklist events across requests, compaction, reload and clearing',
   expect(write.text.match(/<todo-state>/g)).toHaveLength(1);
   expect(write.text.match(/<ask-user-guidance>/g)).toHaveLength(1);
   expect(write.text.match(/<async-audit>/g)).toHaveLength(1);
+  const firstRequest = JSON.stringify(server.requests.at(-2)!.body);
+  expect(firstRequest.match(/<system-reminder>/g)).toHaveLength(1);
+  expect(firstRequest.match(/<nisyro-context>/g)).toHaveLength(1);
+  expect(firstRequest).toContain('<ask-user-guidance>');
+  expect(firstRequest).toContain('context_budget');
+  const initial = live
+    .get(id)!
+    .session.sessionManager.getBranch()
+    .filter(
+      (entry) =>
+        entry.type === 'custom_message' &&
+        typeof entry.content === 'string' &&
+        entry.content.includes('<ask-user-guidance>'),
+    );
+  expect(initial).toHaveLength(1);
+  expect(initial[0]).toMatchObject({ content: expect.stringContaining('context_budget') });
   const read = await requestTool(id, 'todo_read', {});
   expect(JSON.parse(read.output).items).toMatchObject(todos);
   expect(read.text.match(/<todo-state>/g)).toHaveLength(1);

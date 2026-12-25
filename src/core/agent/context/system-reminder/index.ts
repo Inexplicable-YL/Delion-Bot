@@ -35,6 +35,7 @@ export { SystemReminderRegistry } from './registry';
 export type { SystemReminderRender, SystemReminderRenderedProvider } from './registry';
 export { systemReminderService, SystemReminderService } from './service';
 export { SessionReminders } from './session';
+export { packReminders, reminderParts } from './batch';
 export { reminderConfig, reminderMode, COLD_START_COOLDOWN_MS } from './policy';
 export type { ReminderConfig, ReminderMode } from './policy';
 export type { ReminderSkill } from './session-providers';
