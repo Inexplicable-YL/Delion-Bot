@@ -1,4 +1,5 @@
-import { protectedWrite } from '../turn/policy/command';
+import { t } from '../../protocol/i18n';
+import { prepareCommand } from '../turn/policy/command';
 import { stopCommand } from './stop-command';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -321,24 +322,22 @@ export function sandboxCommandTool(
         );
       if (permission.decision === 'deny')
         return commandResult({ error: permission.error, errorCode: 'PERMISSION_DENIED' }, true);
-      if (
-        !remote &&
-        (await protectedWrite(
-          policy,
-          command,
-          [hostPorts().paths.storage(), hostPorts().paths.userData()],
-          cancellation,
-          executionShell,
-        ))
-      )
-        return commandResult(
-          {
-            error: 'This command targets protected application state.',
-            errorCode: 'PERMISSION_DENIED',
-          },
-          true,
-        );
-      if (permission.decision === 'ask') {
+      const evidence =
+        remote || (permission.decision === 'allow' && permission.reads)
+          ? undefined
+          : await prepareCommand(
+              policy,
+              command,
+              [hostPorts().paths.storage(), hostPorts().paths.userData()],
+              cancellation,
+              executionShell,
+            );
+      if (evidence?.reason)
+        return commandResult({ error: evidence.reason, errorCode: 'PERMISSION_DENIED' }, true);
+      const manual = policy.mode !== 'full' && evidence?.review;
+      if (permission.decision === 'ask' || manual) {
+        const ask = permission.decision === 'ask' ? permission : undefined;
+
         const approval = await authorize(
           {
             kind: 'command',
@@ -349,13 +348,13 @@ export function sandboxCommandTool(
             cwd: policy.cwd,
             ...(remote && { remote: { host: remote.host, port: remote.port } }),
             sandbox: policy.sandbox,
-            grant: permission.grant,
-            reason: permission.reason,
-            projectScript: permission.projectScript,
+            grant: manual ? undefined : ask?.grant,
+            reason: ask?.reason ?? (manual ? t('core.permission_script_effect') : undefined),
+            projectScript: ask?.projectScript,
             ...(wider && { escalation: { mode: wider, justification: justification! } }),
             signal: cancellation,
           },
-          permission.review,
+          manual ? undefined : ask?.review,
           true,
         );
         if (!approval.approved)
@@ -427,16 +426,24 @@ export function sandboxCommandTool(
             ...(errorCode && { errorCode }),
           };
         }
+        const recheck = async (): Promise<TaskOutcome | undefined> => {
+          const error = await evidence?.verify(options.signal);
+          options.signal.throwIfAborted();
+          if (error) return { status: 'failed', error, errorCode: 'PERMISSION_DENIED' };
+        };
         if (effective === 'danger-full-access') {
           if (bash) {
             const { createLocalBashOperations } = await loadPi();
-            options.signal.throwIfAborted();
+            const failure = await recheck();
+            if (failure) return failure;
             options.onStart?.();
             return localBash(createLocalBashOperations({ shellPath: bash }), policy.cwd)(command, {
               ...options,
               onData: append,
             });
           }
+          const failure = await recheck();
+          if (failure) return failure;
           return spawnConfined(
             { argv: shellCommand(command, shell), enforcement: 'full', denialSignatures: [] },
             {
@@ -466,6 +473,8 @@ export function sandboxCommandTool(
           };
         }
         try {
+          const failure = await recheck();
+          if (failure) return failure;
           return await spawnConfined(confined, {
             cwd: policy.cwd,
             signal: options.signal,
