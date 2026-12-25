@@ -41,7 +41,7 @@ const guidance: Record<ContextView, string> = {
   cache:
     'Successful requests with reported usage, newest first. Read counts are provider observations. Deltas restart across model changes, missing measurements or checkpoints.',
   attempts:
-    'Latest 256 model attempts in this session, newest first. Failure rate excludes cancelled and steered attempts. Summary requests include precomputation.',
+    'Latest 256 model attempts in this session, newest first. Failure rate excludes cancelled and steered attempts. Chain IDs group physical sends. Costs overlap across categories. Summary requests include precomputation.',
   audit:
     'Completed tool calls in this session, newest first. Call IDs are local to this report. Child calls refer to their parent program.',
   trace:
