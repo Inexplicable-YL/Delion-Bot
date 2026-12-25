@@ -27,6 +27,7 @@ import { appearanceSchema, settingsContract } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
 import { storageUsage, clearCaches } from './main/cache';
+import { diagnosticsHandlers } from './main/diagnostics';
 import {
   getKeybindingOverrides,
   desktopPreferences,
@@ -181,5 +182,6 @@ export const settingsModule = defineModule({
       return enabled;
     },
     clearCache: clearCaches,
+    ...diagnosticsHandlers,
   }),
 });

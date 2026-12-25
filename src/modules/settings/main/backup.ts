@@ -3,6 +3,7 @@ import { cp, lstat, mkdir, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { builtinSkillsDirectory } from '../../../core/capabilities/skills';
+import { DIAGNOSTICS_DIRECTORY } from '../../../core/data/diagnostics/paths';
 import { hostPorts } from '../../../core/ports';
 import { t } from '../../../core/protocol/i18n';
 import { availablePath } from '../../workspace';
@@ -65,7 +66,7 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
 
   const skipped: string[] = [];
   for (const entry of await readdir(dataDirectory)) {
-    if (databaseFiles.has(entry)) continue;
+    if (databaseFiles.has(entry) || entry === DIAGNOSTICS_DIRECTORY) continue;
     try {
       await cp(join(dataDirectory, entry), join(backupData, entry), {
         recursive: true,

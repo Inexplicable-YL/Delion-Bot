@@ -1,8 +1,10 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { toolAudit, recordApproval } from '../../../../src/core/agent/tools/tool-audit';
 import { toolDiagnostics } from '../../../../src/core/data/tool-diagnostics';
+import { auditWriter } from '../../../../src/core/data/diagnostics/audit-writer';
+import { queryTrace, TraceScope } from '../../../../src/core/data/diagnostics/trace';
 import { installCoreSchema } from '../../host-mock';
 
 it('并发子调用独立记录审批结果，诊断按会话隔离且保留父子关系', async () => {
@@ -114,6 +116,46 @@ it('accounts for interrupted children once and exports only known failure catego
     );
     expect(JSON.stringify(report)).not.toContain('secret');
   } finally {
+    db.close();
+  }
+});
+
+it('links a tool call to its turn and request, and stores it after a failed write', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = OFF');
+  installCoreSchema(db);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let available = false;
+  const scope = new TraceScope('session', () => 'turn');
+  scope.attemptId = 'request';
+  try {
+    const audit = toolAudit(
+      'session',
+      () => {
+        if (!available) throw Object.assign(new Error('locked'), { code: 'SQLITE_BUSY' });
+        return db;
+      },
+      scope,
+    );
+    const call = { toolCallId: 'call', toolName: 'read' };
+    audit.observe({ ...call, type: 'tool_execution_start', args: {} });
+    expect(() =>
+      audit.observe({
+        ...call,
+        type: 'tool_execution_end',
+        result: {},
+        isError: false,
+        durationMs: 1,
+      }),
+    ).not.toThrow();
+    expect(queryTrace(db, { sessionId: 'session' }).total).toBe(0);
+    available = true;
+    auditWriter.flush();
+    expect(queryTrace(db, { sessionId: 'session', turnId: 'turn' }).entries).toMatchObject([
+      { kind: 'tool', id: 'call', parentId: 'request', turnId: 'turn' },
+    ]);
+  } finally {
+    error.mockRestore();
     db.close();
   }
 });

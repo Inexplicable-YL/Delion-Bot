@@ -24,6 +24,14 @@ export interface TrayMenuApi {
   resize(size: { width: number; height: number; inset: number }): void;
 }
 
+export interface RendererErrorReport {
+  readonly source: 'error' | 'unhandledrejection' | 'boundary';
+  readonly name: string;
+  readonly message: string;
+  readonly stack?: string;
+  readonly componentStack?: string;
+}
+
 export interface WindowApi {
   minimize(): void;
   toggleMaximize(): void;
@@ -31,6 +39,7 @@ export interface WindowApi {
   quit(): void;
   getState(): Promise<WindowState>;
   contentReady(): void;
+  reportError(report: RendererErrorReport): void;
   onStateChange(listener: (state: WindowState) => void): () => void;
   onTrayAction(listener: (action: TrayAction) => void): () => void;
 }

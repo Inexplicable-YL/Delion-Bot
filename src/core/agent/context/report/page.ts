@@ -10,6 +10,7 @@ export const contextViews = [
   'cache',
   'attempts',
   'audit',
+  'trace',
   'tools',
   'declarations',
   'sections',
@@ -43,6 +44,8 @@ const guidance: Record<ContextView, string> = {
     'Latest 256 model attempts in this session, newest first. Failure rate excludes cancelled and steered attempts. Summary requests include precomputation.',
   audit:
     'Completed tool calls in this session, newest first. Call IDs are local to this report. Child calls refer to their parent program.',
+  trace:
+    'Stored timeline of requests, tools, approvals, compaction, context budget, hooks and session checks, newest first. IDs are local to this report. Parent links a tool to its request and an approval to its tool. Contents are omitted.',
   reductions:
     'Estimated calls and outputs before and after projection. Excludes replacement notes, reasoning and declarations. Use stages for the full prompt.',
   stages:

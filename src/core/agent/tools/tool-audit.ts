@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { Approval, SqlDatabase } from '../../ports';
+import { auditWriter } from '../../data/diagnostics/audit-writer';
+import { TraceScope } from '../../data/diagnostics/trace';
 
 const events = channel('nisyro.tool');
 
@@ -24,9 +26,16 @@ interface Call {
   started_at: number;
   child_count: number;
   permission: Permission;
+  turn_id: string | null;
+  attempt_id: string | null;
 }
 
 const current = new AsyncLocalStorage<Call>();
+
+export function currentToolCall() {
+  const call = current.getStore();
+  return call && { toolCallId: call.tool_call_id, turnId: call.turn_id };
+}
 
 export function recordPermission(decision: 'blocked' | 'model' | 'grant') {
   const call = current.getStore();
@@ -90,7 +99,11 @@ function errorCode(result: unknown, permission: Permission) {
   return permission === 'not_evaluated' ? 'TOOL_BLOCKED' : 'TOOL_ERROR';
 }
 
-export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, 'prepare'>) {
+export function toolAudit(
+  sessionId: string,
+  database: () => Pick<SqlDatabase, 'prepare'>,
+  scope = new TraceScope(sessionId),
+) {
   const active = new Map<string, Call>();
   const record = (call: Call, duration_ms: number, error_code: string | null) => {
     active.delete(call.tool_call_id);
@@ -104,27 +117,32 @@ export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, '
       duration_ms,
       error_code,
     });
-    try {
-      database()
-        .prepare(
-          `INSERT INTO tool_audit (session_id, trace_id, tool_call_id, parent_tool_call_id, tool_name, started_at, duration_ms, child_count, permission, error_code)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          sessionId,
-          call.trace_id,
-          call.tool_call_id,
-          call.parent_tool_call_id,
-          call.tool_name,
-          call.started_at,
-          duration_ms,
-          call.child_count,
-          call.permission,
-          error_code,
-        );
-    } catch {
-      console.error('Could not record tool audit event');
-    }
+    auditWriter.write({
+      area: 'tool_audit',
+      database,
+      correlation: {
+        sessionId,
+        traceId: call.trace_id,
+        ...(call.turn_id && { turnId: call.turn_id }),
+      },
+      sql: `INSERT INTO tool_audit (session_id, trace_id, tool_call_id, parent_tool_call_id,
+          tool_name, started_at, duration_ms, child_count, permission, error_code, turn_id, attempt_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [
+        sessionId,
+        call.trace_id,
+        call.tool_call_id,
+        call.parent_tool_call_id,
+        call.tool_name,
+        call.started_at,
+        duration_ms,
+        call.child_count,
+        call.permission,
+        error_code,
+        call.turn_id,
+        call.attempt_id,
+      ],
+    });
   };
   return {
     execute<T>(id: string, run: () => T) {
@@ -155,6 +173,8 @@ export function toolAudit(sessionId: string, database: () => Pick<SqlDatabase, '
           started_at: Date.now(),
           child_count: 0,
           permission: 'not_evaluated',
+          turn_id: parent?.turn_id ?? scope.turnId ?? null,
+          attempt_id: parent?.attempt_id ?? scope.attemptId ?? null,
         };
         active.set(event.toolCallId, call);
         events.publish({ type: event.type, session_id: sessionId, ...call });

@@ -36,7 +36,7 @@
 
 ### 2.1 内核＝Pi Coding Agent（冻结）
 
-可在聊天中让 Agent 用 `recall_output` 检查本会话。传 `context: "attempts"` 查看最近 256 次模型请求的耗时、缓存、媒体降级与失败分类，失败率排除取消和插队。传 `context: "audit"` 查看工具耗时、权限、父子调用和错误码。两种报告都支持 `offset` 和 `limit` 分页。诊断表随会话删除，不保存请求正文、工具参数或密钥。
+可在聊天中让 Agent 用 `recall_output` 检查本会话。传 `context: "attempts"` 查看最近 256 次模型请求的耗时、缓存、媒体降级与失败分类，失败率排除取消和插队。传 `context: "audit"` 查看工具耗时、权限、父子调用和错误码。传 `context: "trace"` 查看请求、工具、审批、压缩、上下文预算、钩子和会话校验合并后的时间线。三种报告都支持 `offset` 和 `limit` 分页。诊断表随会话删除，不保存请求正文、工具参数或密钥。
 
 模型请求默认最多等 5 分钟收到首个事件，之后允许 60 分钟无事件，整次请求限 75 分钟。只有解析出的模型事件会刷新空闲计时。时限先取模型设置里的请求时限，再用 `NISYRO_LLM_MODEL_TIMEOUTS`（按模型 ID，例如 `{"slow-model":{"firstEventMs":600000,"idleMs":3600000,"requestMs":4800000}}`）、`NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS`、`NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS` 和 `NISYRO_LLM_REQUEST_TIMEOUT_MS` 覆盖，环境变量单位为正整数毫秒。调用方指定的更短时限仍然生效。
 
@@ -205,6 +205,8 @@ Windows 与 macOS 共用一套：`electron-updater` + `electron-builder` 的 NSI
 - 受限模式的命令在会话工作目录就地运行，写入边界由平台的系统沙箱执行；Windows 后端是部分强制执行，读取与硬链接不受管。沙箱只约束文件效果，网络不在其中。详见 §8 与 [ADR 0028](adr/0028-kernel-policy-sandbox.md)。
 - Pi 的 auth / models / sessions / skills 放在 `userData/pi`，与用户的 `~/.pi` 隔离（bin 例外，见 §2.1）。模型密钥只在主进程内注册给 Pi 运行时，不写入 `auth.json`。
 - 应用启动**不读取仓库 `.env`**，凭据只能在应用内配置。
+- **诊断记录只留在本机**，见 [ADR 0031](adr/0031-local-diagnostics.md)。`core/data/diagnostics/` 负责日志、崩溃记录、脱敏、审计写入、trace 和保留策略；`core/agent/diagnostics/` 负责自检和诊断包；`core/agent/session/integrity/` 负责会话文件的校验与修复。日志写入用 `logEvent`，审计写入用 `auditWriter`，写入失败用 `reportWriteFailure`，不要只打印到控制台。控制台的错误和警告会自动写入日志。
+- 调试时可直接查看 `userData/diagnostics/log` 下的 JSONL，按 `sessionId`、`turnId` 或 `run` 筛选。冒烟测试不启动诊断记录。
 
 ## 7. 持久化
 

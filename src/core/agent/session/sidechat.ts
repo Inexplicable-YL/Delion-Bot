@@ -13,6 +13,7 @@ import { agentEnvironment } from '../environment';
 import { releaseChatAttachments } from '../files/media';
 import { foreignChatPath } from '../files/chat-paths';
 import { loadPi, openPiSession, writeSessionFile } from '../pi';
+import { verifySessionFile } from './integrity/check';
 import { usableLlmProviders } from '../model/providers';
 import { streamReply, type ReplyStream } from './stream';
 import { live } from './live';
@@ -102,6 +103,7 @@ async function sidechatSource(id: string) {
   const meta = row(id);
   const { selection } = readySelection(meta);
   const entry = live.get(id);
+  if (!entry && meta.file) verifySessionFile({ sessionId: id, file: meta.file, source: 'open' });
   const sessionManager =
     entry?.session.sessionManager ??
     (existsSync(meta.file) ? (await loadPi()).SessionManager.open(meta.file) : null);

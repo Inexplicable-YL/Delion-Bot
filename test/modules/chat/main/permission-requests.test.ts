@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { coreSchema } from '../../../../src/core/data/schema';
-import { provideTestHostPorts } from '../../../core/host-mock';
+import { installCoreSchema, provideTestHostPorts } from '../../../core/host-mock';
 import {
   decidePermissionRequest,
   permissionActivity,
@@ -11,6 +10,9 @@ import {
   requestChatPermission,
   revokePermissionGrant,
 } from '../../../../src/modules/chat/main/permission-requests';
+import { toolAudit } from '../../../../src/core/agent/tools/tool-audit';
+import { auditWriter } from '../../../../src/core/data/diagnostics/audit-writer';
+import { TraceScope } from '../../../../src/core/data/diagnostics/trace';
 import { registerSessionNotices } from '../../../../src/modules/chat/main/session-notices';
 import { notificationState } from '../../../../src/modules/notifications/main/store';
 import { notificationsSchema } from '../../../../src/modules/notifications/data/schema';
@@ -21,29 +23,18 @@ let db: Database.Database;
 
 beforeEach(() => {
   db = new Database(':memory:');
-  db.exec(`
-    CREATE TABLE sessions (
-      id TEXT PRIMARY KEY, project_id TEXT, cwd TEXT, file TEXT, title TEXT,
-      title_temporary INTEGER, archived INTEGER, provider_id TEXT, model TEXT,
-      effort TEXT, parent_id TEXT
-    );
-    CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE permission_decisions (
-      request_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, project_id TEXT,
-      capability TEXT NOT NULL, title TEXT NOT NULL, decision TEXT NOT NULL,
-      scope TEXT NOT NULL, grant_fingerprints TEXT NOT NULL, decided_at TEXT NOT NULL
-    );
-  `);
-  db.exec(
-    coreSchema.tables.find((table) => table.includes('CREATE TABLE IF NOT EXISTS tool_audit '))!,
-  );
+  db.pragma('foreign_keys = OFF');
+  db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  installCoreSchema(db);
   for (const table of notificationsSchema.tables) db.exec(table);
   provideTestHostPorts({ database: () => db });
 });
 
 const session = (projectId: string | null) => {
   const id = randomUUID();
-  db.prepare('INSERT INTO sessions (id, project_id) VALUES (?, ?)').run(id, projectId);
+  db.prepare(
+    "INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES (?, ?, '', '', '')",
+  ).run(id, projectId);
   return id;
 };
 
@@ -141,6 +132,33 @@ describe('审批请求', () => {
     expect(
       db.prepare('SELECT capability, decision, scope FROM permission_decisions').all(),
     ).toEqual([{ capability: 'full', decision: 'once', scope: 'once' }]);
+  });
+
+  it('审批记录关联到轮次和工具调用，拒绝记录写入失败时不改变结果并在恢复后补写', async () => {
+    const sessionId = session(null);
+    const audit = toolAudit(sessionId, () => db, new TraceScope(sessionId, () => 'turn'));
+    audit.observe({
+      type: 'tool_execution_start',
+      toolCallId: 'call',
+      toolName: 'command',
+      args: {},
+    });
+    const requested = audit.execute('call', () => ask(sessionId, ['rm']))!;
+    const [request] = permissionRequests(sessionId);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    provideTestHostPorts({
+      database: () => {
+        throw Object.assign(new Error('locked'), { code: 'SQLITE_BUSY' });
+      },
+    });
+    decidePermissionRequest({ sessionId, id: request!.id, decision: 'deny' });
+    await expect(requested).resolves.toMatchObject({ approved: false, reason: 'rejected' });
+    provideTestHostPorts({ database: () => db });
+    auditWriter.flush();
+    error.mockRestore();
+    expect(
+      db.prepare('SELECT decision, turn_id, tool_call_id FROM permission_decisions').all(),
+    ).toEqual([{ decision: 'deny', turn_id: 'turn', tool_call_id: 'call' }]);
   });
 
   it('取消操作后立即撤回审批', async () => {

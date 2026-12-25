@@ -18,6 +18,9 @@ import {
   type SteeringContext,
 } from './stream/stream-steering';
 import { toolAudit } from './tools/tool-audit';
+import { TraceScope } from '../data/diagnostics/trace';
+import { publishBudget } from './context/budget-trace';
+import { verifySessionFile } from './session/integrity/check';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -97,6 +100,7 @@ export interface OpenSessionInput {
   hooks?: SessionHooks;
   requestView?: RequestView;
   auditSessionId?: string;
+  turnId?: () => string | undefined;
   meter?: RequestMeter;
   compactionSelection?: () => SessionModel | undefined;
   preferLocalCompaction?: () => boolean;
@@ -208,8 +212,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
+  const scope = new TraceScope(input.auditSessionId, input.turnId);
   const audit = input.auditSessionId
-    ? toolAudit(input.auditSessionId, () => hostPorts().database())
+    ? toolAudit(input.auditSessionId, () => hostPorts().database(), scope)
     : undefined;
   let refreshScripts = true;
   let ptc = input.ptc?.enabled ?? false;
@@ -224,7 +229,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   view.usageCalibration = usageCalibration;
   const requestTrace = new RequestTrace();
   view.requestTrace = requestTrace;
-  const compactionDiagnostics = new CompactionDiagnostics();
+  const compactionDiagnostics = new CompactionDiagnostics(scope);
   view.compactionDiagnostics = compactionDiagnostics;
   view.canReadSession =
     visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
@@ -355,6 +360,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     shellPath: input.shellPath,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
+  if (input.file && !input.inMemory)
+    verifySessionFile({
+      ...(input.auditSessionId && { sessionId: input.auditSessionId }),
+      file: input.file,
+      source: 'resume',
+      cwd: input.cwd,
+    });
   const sessionManager =
     input.inMemory ??
     (input.file
@@ -635,7 +647,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       pi.resizeImage,
       undefined,
       () => true,
-      input.auditSessionId,
+      scope,
       input.meter,
     ),
     input.compactionSelection,
@@ -681,7 +693,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     pi.resizeImage,
     (interrupt) => listenForSteering(session, () => interrupt(input.steeringContext?.())),
     () => session.isCompacting,
-    input.auditSessionId,
+    scope,
     measuredMeter,
     requestTrace,
   );
@@ -937,6 +949,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         model: currentModel,
         maxImagesPerMessage: currentModel.inputLimits?.images?.maxPerMessage,
       }),
+      scope,
     );
     const usage = usageCalibration.adjustMeasured(currentModel, projection.measure(fitted, branch));
     const forecast = forecastContext(context, {
@@ -945,6 +958,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       autoCompactAt: view.autoCompactAt,
       currentTokens: usage.tokens,
     }).summary;
+    publishBudget(
+      {
+        model: currentModel.id,
+        tokens: usage.tokens,
+        projectedTokens: fitted.tokens,
+        window: currentModel.contextWindow,
+        inputLimit,
+        ...(view.autoCompactAt !== undefined && { autoCompactAt: view.autoCompactAt }),
+        historyMessages: messages.length,
+        sentMessages: fitted.messages.length,
+        risk: forecast.risk,
+      },
+      scope,
+    );
     const update = runtimeContextUpdate(
       context,
       baseSections,

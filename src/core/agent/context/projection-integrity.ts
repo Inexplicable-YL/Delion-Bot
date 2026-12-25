@@ -1,6 +1,7 @@
 import { channel } from 'node:diagnostics_channel';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { sameModel, type ModelIdentity } from './model-switch';
+import type { TraceScope } from '../../data/diagnostics/trace';
 
 export type IntegrityCode =
   | 'orphan-tool-result'
@@ -121,10 +122,10 @@ export function projectionIntegrity(
   return { valid: summary.valid, violations, summary };
 }
 
-export function publishIntegrity(integrity: ProjectionIntegrity) {
+export function publishIntegrity(integrity: ProjectionIntegrity, scope?: TraceScope) {
   if (integrity.valid || !diagnostics.hasSubscribers) return;
   try {
-    diagnostics.publish(integrity.summary);
+    diagnostics.publish({ ...integrity.summary, ...scope?.correlation() });
   } catch {
     console.error('Could not publish context integrity diagnostics');
   }

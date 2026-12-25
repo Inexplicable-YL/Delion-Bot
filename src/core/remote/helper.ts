@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../protocol/remote';
 import { sshEnvironment } from './password';
 import { hostPorts } from '../ports';
+import { protectHost } from '../data/diagnostics/redact';
 import {
   exec,
   locateSsh,
@@ -866,6 +867,7 @@ class Channel {
     private readonly onState: () => void,
     private readonly connector: Connector = connectRemote,
   ) {
+    protectHost(target.host);
     this.session = createSession(this);
   }
 

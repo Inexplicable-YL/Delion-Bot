@@ -17,7 +17,9 @@ import { projectionIntegrity } from '../projection-integrity';
 import { toolReductions } from './reductions';
 import { mediaCosts, mediaSummary, messageCosts, turnCosts } from './messages';
 import { reportPage, type ContextQuery } from './page';
-import { hostPorts } from '../../../ports';
+import { hostPorts, type SqlDatabase } from '../../../ports';
+import { countDiagnostic } from '../../../data/diagnostics/health';
+import { queryTrace } from '../../../data/diagnostics/trace';
 import { toolDiagnostics } from '../../../data/tool-diagnostics';
 
 type ProjectionArguments = Parameters<typeof requestProjection>;
@@ -83,6 +85,34 @@ function stageRecorder(resolveSystem: ResolveSystem) {
   return { rows, observe };
 }
 
+function traceReport(
+  query: ContextQuery,
+  window: number,
+  db: Pick<SqlDatabase, 'prepare'>,
+  sessionId: string,
+) {
+  const { total, entries } = queryTrace(db, { sessionId, limit: 512 });
+  const ids = new Map<string, number>();
+  const alias = (id: string | null) => {
+    if (id === null) return undefined;
+    if (!ids.has(id)) ids.set(id, ids.size + 1);
+    return ids.get(id);
+  };
+  const rows = entries.map(({ id, parentId, turnId, at, attributes, ...entry }) => {
+    const { attemptId: _attempt, traceId: _trace, toolUseId: _tool, ...details } = attributes;
+    const { httpStatus, failure, inputTokens, outputTokens } = details;
+    return {
+      ...entry,
+      id: alias(id),
+      parent: alias(parentId),
+      turn: alias(turnId),
+      at: new Date(at).toISOString(),
+      ...(entry.kind === 'request' ? { httpStatus, failure, inputTokens, outputTokens } : details),
+    };
+  });
+  return reportPage(query, window, { recorded: total }, rows);
+}
+
 export function inspectProjection(
   query: ContextQuery,
   branch: readonly SessionEntry[],
@@ -93,9 +123,10 @@ export function inspectProjection(
   view?: ProjectionArguments[4],
   sessionId?: string,
 ) {
-  if (query.context === 'attempts' || query.context === 'audit') {
+  if (query.context === 'attempts' || query.context === 'audit' || query.context === 'trace') {
     if (!sessionId) throw new Error('Session diagnostics are unavailable.');
     const db = hostPorts().database();
+    if (query.context === 'trace') return traceReport(query, model.contextWindow, db, sessionId);
     if (query.context === 'audit') {
       const { programs, children, calls } = toolDiagnostics(db, sessionId);
       return reportPage(query, model.contextWindow, { programs, children }, calls.reverse());
@@ -103,7 +134,14 @@ export function inspectProjection(
     const records = db
       .prepare('SELECT metrics FROM model_attempts WHERE session_id=? ORDER BY id DESC')
       .all(sessionId) as { metrics: string }[];
-    const rows = records.map(({ metrics }) => JSON.parse(metrics) as { outcome: string });
+    const rows = records.flatMap(({ metrics }) => {
+      try {
+        return [JSON.parse(metrics) as { outcome: string }];
+      } catch {
+        countDiagnostic('corrupt', 'model_attempts');
+        return [];
+      }
+    });
     const completed = rows.filter(({ outcome }) => outcome !== 'steered' && outcome !== 'aborted');
     const errors = completed.filter(({ outcome }) => outcome === 'error').length;
     const failureRate = completed.length ? errors / completed.length : null;

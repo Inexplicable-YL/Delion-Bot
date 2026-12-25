@@ -34,6 +34,7 @@
 | [0028](0028-kernel-policy-sandbox.md) | 内核策略沙箱与可撤销授权           | 已接受                 |
 | [0029](0029-native-chat-tokens.md)    | 原生聊天 token                     | 已接受                 |
 | [0030](0030-interface-i18n.md)        | 界面国际化                         | 已接受                 |
+| [0031](0031-local-diagnostics.md)     | 本机诊断                           | 已接受                 |
 
 ## 格式
 

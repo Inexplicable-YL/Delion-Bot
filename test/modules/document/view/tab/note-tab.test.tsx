@@ -24,6 +24,7 @@ const { read, save, nisyro } = vi.hoisted(() => {
       quit: () => {},
       getState: async () => ({ maximized: false }),
       contentReady: () => {},
+      reportError: () => {},
       onStateChange: () => () => {},
       onTrayAction: () => () => {},
     },

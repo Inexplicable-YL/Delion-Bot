@@ -95,6 +95,7 @@ import { removePendingInput } from './inputs';
 import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
 import { noticeMessage, undeliveredNotices, unrecordedTaskNotices } from './task-notices';
 import { repairDanglingToolResults } from './repair';
+import { checkpointSession, forgetSession, recordInterruptedCalls } from './integrity/check';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
   cleanupRecoveredRemoteTasks,
@@ -303,6 +304,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   const session = await openPiSession({
     hooks,
     auditSessionId: id,
+    turnId: () => live.get(id)?.run?.id,
     meter: goalMeter(id, meta.parent_id),
     preferLocalCompaction: () => live.get(id)?.run?.summaryFailed === true,
     compactionSelection: () => {
@@ -387,7 +389,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     session.dispose();
     throw new Error(i18nT('core.please_restore_the_archived'));
   }
-  repairDanglingToolResults(session.sessionManager);
+  recordInterruptedCalls(id, repairDanglingToolResults(session.sessionManager));
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
@@ -485,6 +487,7 @@ export function disposeLive(id: string, entry: Live): void {
   publishedRevisions.delete(id);
   entry.requestView?.stopPrecompute?.();
   entry.session.dispose();
+  forgetSession(id);
 }
 
 export function shutdownSessions(timeoutMs: number): Promise<void> {
@@ -1369,6 +1372,7 @@ async function runTurn(
           notifier.notifyRunFinished(id, status);
         }
       }
+      checkpointSession(id, entry.session.sessionFile ?? '');
       if (entry.stale) disposeLive(id, entry);
     } finally {
       finishRun();

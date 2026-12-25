@@ -5,6 +5,7 @@ import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
 import { CodeReviewSection } from './CodeReviewSection';
 import { CommandsSection } from './agent/CommandsSection';
+import { DiagnosticsSection } from './DiagnosticsSection';
 import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
@@ -114,6 +115,7 @@ export function SettingsView({
               />
             )}
             {section === 'storage' && <StorageSection views={views} />}
+            {section === 'diagnostics' && <DiagnosticsSection />}
             {shellSections[section]}
             {section === 'providers' && <LlmSection />}
             {section === 'capabilities' && <CapabilitiesSection />}
