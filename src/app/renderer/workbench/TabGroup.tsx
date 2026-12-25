@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { GroupNode, TabId } from '../../../core/protocol/workbench';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { cn } from '../../../ui/cn';
-import { GroupEmptyState } from './GroupEmptyState';
 import { ExplorerRevealButton } from './ExplorerState';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
@@ -42,7 +41,7 @@ const dropPreviewClass: Record<EdgeZone | 'center', string> = {
   center: 'top-0 left-0 h-full w-full',
 };
 
-export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: () => void }) {
+export function TabGroup({ group }: { group: GroupNode }) {
   const active = group.active;
   const unfocused = useWorkbenchLayout((s) => s.maximized === null && s.focus !== group.id);
   const revealAnchor = useWorkbenchLayout(
@@ -156,19 +155,18 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
         data-prompt-menu-boundary=""
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        {active ? (
+        {active && (
           <div
+            key={active}
             aria-labelledby={`tab-${group.id}-${active}`}
-            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            className="flex min-h-0 min-w-0 flex-1 flex-col motion-safe:animate-fade-in"
             id={`tabpanel-${group.id}`}
             role="tabpanel"
           >
-            <ErrorBoundary key={active} title={t('shell.tab_error')}>
+            <ErrorBoundary title={t('shell.tab_error')}>
               <GroupTabContent groupId={group.id} tabId={active} />
             </ErrorBoundary>
           </div>
-        ) : (
-          <GroupEmptyState onNewChat={onNewChat} />
         )}
 
         <div

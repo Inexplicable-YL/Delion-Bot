@@ -12,10 +12,9 @@ const GROUP_MIN_HEIGHT = 64;
 interface SplitNodeProps {
   node: LayoutNode;
   path: number[];
-  onNewChat: () => void;
 }
 
-export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
+export function SplitNodeView({ node, path }: SplitNodeProps) {
   const setRatio = useWorkbenchLayout((s) => s.setRatio);
   const [dimension, setDimension] = useState(0);
   const vertical = node.type === 'split' && node.orientation === 'vertical';
@@ -31,7 +30,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
     return () => observer.disconnect();
   };
 
-  if (node.type === 'group') return <TabGroup group={node} onNewChat={onNewChat} />;
+  if (node.type === 'group') return <TabGroup group={node} />;
   const minimum = Math.min(
     vertical ? GROUP_MIN_WIDTH : GROUP_MIN_HEIGHT,
     Math.max(1, dimension / 2),
@@ -52,7 +51,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
         className="flex min-h-0 min-w-0 flex-col overflow-hidden"
         style={{ flex: `${ratio} 1 0%` }}
       >
-        <SplitNodeView node={node.children[0]!} path={[...path, 0]} onNewChat={onNewChat} />
+        <SplitNodeView node={node.children[0]!} path={[...path, 0]} />
       </div>
       <Resizer
         label={t('shell.resize_split')}
@@ -72,7 +71,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
           className="flex min-h-0 min-w-0 flex-col overflow-hidden"
           style={{ flex: `${(1 - ratio) / (node.children.length - 1)} 1 0%` }}
         >
-          <SplitNodeView node={child} path={[...path, index + 1]} onNewChat={onNewChat} />
+          <SplitNodeView node={child} path={[...path, index + 1]} />
         </div>
       ))}
     </div>

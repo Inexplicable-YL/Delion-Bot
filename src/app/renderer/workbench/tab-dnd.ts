@@ -1,4 +1,4 @@
-import { tabIdSchema, type TabId } from '../../../core/protocol/workbench';
+import { tabIdSchema, type GroupNode, type TabId } from '../../../core/protocol/workbench';
 
 export const tabDragType = 'application/x-nisyro-tab';
 
@@ -48,4 +48,34 @@ export function setCurrentTabDrag(payload: TabDragPayload | null): void {
 
 export function getCurrentTabDrag(): TabDragPayload | null {
   return currentTabDrag;
+}
+
+export function tabReorder(
+  group: GroupNode,
+  tabId: TabId,
+  elements: ReadonlyMap<TabId, HTMLElement>,
+  x: number,
+) {
+  const from = group.tabs.indexOf(tabId);
+  const source = elements.get(tabId);
+  if (from < 0 || !source) return null;
+  const pinned = group.pinned?.length ?? 0;
+  const first = from < pinned ? 0 : pinned;
+  const last = from < pinned ? pinned - 1 : group.tabs.length - 1;
+  let to = first;
+  for (let index = first; index <= last; index++) {
+    if (index === from) continue;
+    const tab = elements.get(group.tabs[index]!);
+    if (!tab) return null;
+    if (x <= tab.offsetLeft + tab.offsetWidth / 2) break;
+    to++;
+  }
+  const neighbor = elements.get(group.tabs[from + (to > from ? 1 : -1)]!);
+  const shift =
+    !neighbor || to === from
+      ? 0
+      : to > from
+        ? source.offsetLeft - neighbor.offsetLeft
+        : source.offsetLeft + source.offsetWidth - neighbor.offsetLeft - neighbor.offsetWidth;
+  return { from, to, shift };
 }

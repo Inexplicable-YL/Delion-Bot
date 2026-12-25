@@ -14,7 +14,15 @@ import { useWorkbenchLayout } from './layout-store';
 import { kindOf, registry, titleOf } from './registry';
 import { fileIconUrl } from '../../../ui/file-icon-url';
 import { ExplorerRevealButton } from './ExplorerState';
-import { encodeTabDrag, hasTabDrag, parseTabDrag, setCurrentTabDrag, tabDragType } from './tab-dnd';
+import {
+  encodeTabDrag,
+  getCurrentTabDrag,
+  tabReorder,
+  hasTabDrag,
+  parseTabDrag,
+  setCurrentTabDrag,
+  tabDragType,
+} from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
 import { IconButton } from '../../../ui/IconButton';
 import { acceptsSessionDrop, openDroppedSession } from '../navigation/session-dnd';
@@ -40,6 +48,7 @@ export function TabBar({
   const moveTab = useWorkbenchLayout((s) => s.moveTab);
   const togglePin = useWorkbenchLayout((s) => s.togglePin);
   const keepTab = useWorkbenchLayout((s) => s.keepTab);
+  const [reorder, setReorder] = useState<ReturnType<typeof tabReorder>>(null);
   const tabRefs = useRef(new Map<TabId, HTMLDivElement>());
   const [revealActiveTab] = useState(() => {
     let revealed: HTMLDivElement | null = null;
@@ -94,11 +103,29 @@ export function TabBar({
     tabRefs.current.get(target)?.focus();
   };
 
+  const reorderAt = (event: DragEvent<HTMLDivElement>, tab: TabId) => {
+    const bar = event.currentTarget;
+    return tabReorder(
+      group,
+      tab,
+      tabRefs.current,
+      event.clientX - bar.getBoundingClientRect().left + bar.scrollLeft,
+    );
+  };
+  const endDrag = () => {
+    setCurrentTabDrag(null);
+    setReorder(null);
+  };
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
     if (!hasTabDrag(event.dataTransfer) && !acceptsSessionDrop(event.dataTransfer.types)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
+    const drag = getCurrentTabDrag();
+    if (drag?.fromGroup === group.id) {
+      const next = reorderAt(event, drag.tabId);
+      if (next?.to !== reorder?.to || next?.shift !== reorder?.shift) setReorder(next);
+    }
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     const fromSidebar = acceptsSessionDrop(event.dataTransfer.types);
@@ -106,6 +133,14 @@ export function TabBar({
     if (event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
+    const payload = fromSidebar ? null : parseTabDrag(event.dataTransfer.getData(tabDragType));
+    if (!fromSidebar) endDrag();
+    if (payload?.fromGroup === group.id) {
+      const position = reorderAt(event, payload.tabId);
+      if (position && position.from !== position.to)
+        moveTab(payload.tabId, group.id, group.id, position.to);
+      return;
+    }
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-tab]');
     let index = group.tabs.length;
     if (target) {
@@ -114,14 +149,8 @@ export function TabBar({
       const rect = target.getBoundingClientRect();
       if (event.clientX > rect.left + rect.width / 2) index += 1;
     }
-    if (fromSidebar) {
-      openDroppedSession(event.dataTransfer, group.id, index);
-      return;
-    }
-    const payload = parseTabDrag(event.dataTransfer.getData(tabDragType));
-    setCurrentTabDrag(null);
-    if (!payload) return;
-    moveTab(payload.tabId, payload.fromGroup, group.id, index);
+    if (fromSidebar) openDroppedSession(event.dataTransfer, group.id, index);
+    else if (payload) moveTab(payload.tabId, payload.fromGroup, group.id, index);
   };
 
   const activeTab = group.active;
@@ -138,11 +167,19 @@ export function TabBar({
             ? t('shell.tab', { title: titleOf(activeTab, queryClient) })
             : t('shell.tab_group_tabs')
         }
-        className="glass flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none]"
+        className="glass relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-full p-1 [scrollbar-width:none]"
         onDragOver={onDragOver}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setReorder(null);
+        }}
         onDrop={onDrop}
       >
-        {group.tabs.map((tab) => {
+        {group.tabs.map((tab, index) => {
+          const dragging = index === reorder?.from;
+          const shifted =
+            reorder &&
+            ((index > reorder.from && index <= reorder.to) ||
+              (index < reorder.from && index >= reorder.to));
           const active = group.active === tab;
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
@@ -170,12 +207,19 @@ export function TabBar({
                   ref={setTabRef(tab)}
                   role="tab"
                   tabIndex={active ? 0 : -1}
+                  style={shifted ? { transform: `translateX(${reorder.shift}px)` } : undefined}
                   className={cn(
                     'group/tab relative flex min-h-control-sm touch:min-h-control-lg min-w-32 max-w-64 shrink-0 select-none items-center gap-1.5 px-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink',
                     isWide && '@lg:max-w-lg',
-                    'rounded-full',
+                    'rounded-full motion-safe:not-data-entered:animate-fade-in',
+                    dragging && 'invisible',
+                    reorder && 'motion-safe:transition-transform duration-fast ease-out-strong',
                     active ? 'bg-surface text-ink shadow-hairline' : 'text-ink-2 hover:bg-hover',
                   )}
+                  onAnimationEnd={(event) => {
+                    if (event.target === event.currentTarget)
+                      event.currentTarget.dataset.entered = '';
+                  }}
                   onClick={() => openTab(tab, group.id)}
                   onDoubleClick={() => keepTab(tab, group.id)}
                   onKeyDown={(event) => onTabKeyDown(event, tab)}
@@ -187,7 +231,7 @@ export function TabBar({
                       encodeTabDrag({ tabId: tab, fromGroup: group.id }),
                     );
                   }}
-                  onDragEnd={() => setCurrentTabDrag(null)}
+                  onDragEnd={endDrag}
                   onAuxClick={(event) => {
                     if (event.button !== 1) return;
                     event.preventDefault();

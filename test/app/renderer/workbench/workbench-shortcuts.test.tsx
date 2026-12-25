@@ -40,9 +40,7 @@ beforeEach(async () => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () =>
-    root.render(<Workbench bindings={defaultKeybindings()} onNewChat={() => {}} />),
-  );
+  await act(async () => root.render(<Workbench bindings={defaultKeybindings()} />));
 });
 afterEach(async () => {
   await act(async () => root.unmount());

@@ -43,7 +43,7 @@ function Fixture({ archived }: { archived: boolean }) {
         projectId="current-project"
         session={{ id: 'sidebar', title: '侧栏会话', updatedAt: '', createdAt: '', archived }}
       />
-      <TabGroup group={group} onNewChat={() => {}} />
+      <TabGroup group={group} />
     </>
   );
 }
@@ -81,7 +81,7 @@ async function render(archived = false) {
   );
 }
 
-async function dragTo(target: Element, accepted = true) {
+function dragEvents() {
   const payload = new Map<string, string>();
   const transfer = {
     get types() {
@@ -90,12 +90,16 @@ async function dragTo(target: Element, accepted = true) {
     getData: (type: string) => payload.get(type) ?? '',
     setData: (type: string, value: string) => payload.set(type, value),
   };
-  const dispatch = (element: Element, name: string) => {
-    const event = new MouseEvent(name, { bubbles: true, cancelable: true });
+  return (element: Element, name: string, clientX = 0) => {
+    const event = new MouseEvent(name, { clientX, bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: transfer });
     element.dispatchEvent(event);
     return event;
   };
+}
+
+async function dragTo(target: Element, accepted = true) {
+  const dispatch = dragEvents();
   await act(async () => {
     dispatch(host.querySelector('[draggable]')!, 'dragstart');
     expect(dispatch(target, 'dragover').defaultPrevented).toBe(accepted);
@@ -135,7 +139,8 @@ it('会话页的标签栏不接收侧栏会话，其他项目的会话也不进�
 
 it('空工作组可接收首个会话，归档会话先请求恢复', async () => {
   await render(true);
-  const target = host.querySelector('section button')!;
+  expect(host.querySelector('section [data-prompt-menu-boundary]')!.textContent).toBe('');
+  const target = host.querySelector('section [data-prompt-menu-boundary]')!;
   await dragTo(target);
   expect(useNavigationStore.getState().restoreRequest).toMatchObject({
     title: '侧栏会话',
@@ -143,6 +148,60 @@ it('空工作组可接收首个会话，归档会话先请求恢复', async () =
   expect(group().tabs).toEqual([]);
 
   await render();
-  await dragTo(host.querySelector('section button')!);
+  await dragTo(host.querySelector('section [data-prompt-menu-boundary]')!);
   expect(group().tabs).toEqual(['chat:sidebar']);
+});
+
+async function tabDrag() {
+  for (const tab of ['chat:a', 'chat:b', 'chat:c'] as const)
+    useWorkbenchLayout.getState().openTab(tab);
+  await render();
+  const tabs = [...host.querySelectorAll<HTMLElement>('[data-tab]')];
+  const [a, b, c] = tabs;
+  for (const [index, tab] of tabs.entries()) {
+    const left = [0, 104, 308][index]!;
+    const width = index === 1 ? 200 : 100;
+    Object.defineProperties(tab, { offsetLeft: { value: left }, offsetWidth: { value: width } });
+    tab.getBoundingClientRect = () => new DOMRect(left, 0, width, 32);
+  }
+  const dispatch = dragEvents();
+  const drag = (element: Element, name: string, x: number) =>
+    act(async () => {
+      dispatch(element, name, x);
+    });
+  return { a: a!, b: b!, c: c!, drag };
+}
+
+it('同组向右拖到第二个标签后半段只换一位，保留当前页面', async () => {
+  const { a, b, drag } = await tabDrag();
+  await drag(a, 'dragstart', 50);
+  await drag(b, 'dragover', 225);
+  await drag(b, 'drop', 225);
+  expect(group().tabs).toEqual(['chat:b', 'chat:a', 'chat:c']);
+  expect(group().active).toBe('chat:c');
+});
+
+it('同组向左拖动时跨过的标签先让位，取消后恢复原顺序', async () => {
+  const { a, b, c, drag } = await tabDrag();
+  await drag(c, 'dragstart', 370);
+  await drag(a, 'dragover', 20);
+  expect(a.style.transform).toBe('translateX(104px)');
+  expect(b.style.transform).toBe(a.style.transform);
+  expect(group().tabs).toEqual(['chat:a', 'chat:b', 'chat:c']);
+  await drag(c, 'dragend', 20);
+  expect(a.style.transform).toBe('');
+  expect(b.style.transform).toBe('');
+  expect(group().tabs).toEqual(['chat:a', 'chat:b', 'chat:c']);
+});
+
+it('拖动经过固定标签时预览和落点都停在固定区外', async () => {
+  const { a, b, c, drag } = await tabDrag();
+  await act(async () => useWorkbenchLayout.getState().togglePin('chat:a', 'primary'));
+  await drag(c, 'dragstart', 370);
+  await drag(a, 'dragover', 20);
+  expect(a.style.transform).toBe('');
+  expect(b.style.transform).toBe('translateX(104px)');
+  await drag(a, 'drop', 20);
+  expect(group().tabs).toEqual(['chat:a', 'chat:c', 'chat:b']);
+  expect(group().pinned).toEqual(['chat:a']);
 });

@@ -63,11 +63,6 @@ function tabDocumentKey(tabId: TabId | null): string | null {
   return null;
 }
 
-function newChatForOwner() {
-  const { owner } = useWorkbenchLayout.getState();
-  void useNavigationStore.getState().newChat(owner?.kind === 'project' ? owner.id : null);
-}
-
 function NewChatLanding({ projectId }: { projectId: string | null }) {
   const { error } = useQuery({
     queryKey: ['chat', 'landing', projectId],
@@ -343,7 +338,7 @@ export function WorkbenchShell() {
                   {projectId !== null && projectId === emptyProject ? (
                     <NewChatLanding projectId={projectId} />
                   ) : (
-                    <Workbench bindings={bindings} onNewChat={newChatForOwner} />
+                    <Workbench bindings={bindings} />
                   )}
                 </>
               ) : (

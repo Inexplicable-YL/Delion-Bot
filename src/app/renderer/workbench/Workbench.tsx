@@ -8,13 +8,7 @@ import { findGroup, walkGroups } from './layout-schema';
 import { SplitNodeView } from './SplitNode';
 import { TabGroup } from './TabGroup';
 
-export function Workbench({
-  bindings,
-  onNewChat,
-}: {
-  bindings: KeybindingMap;
-  onNewChat: () => void;
-}) {
+export function Workbench({ bindings }: { bindings: KeybindingMap }) {
   const ready = useWorkbenchLayout((s) => s.ready);
   const root = useWorkbenchLayout((s) => s.root);
   const maximized = useWorkbenchLayout((s) => s.maximized);
@@ -77,9 +71,9 @@ export function Workbench({
 
   const maximizedGroup = maximized ? findGroup(root, maximized) : null;
   const content = maximizedGroup ? (
-    <TabGroup group={maximizedGroup} onNewChat={onNewChat} />
+    <TabGroup group={maximizedGroup} />
   ) : (
-    <SplitNodeView node={root} path={[]} onNewChat={onNewChat} />
+    <SplitNodeView node={root} path={[]} />
   );
 
   return (
