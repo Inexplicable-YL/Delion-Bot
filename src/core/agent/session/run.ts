@@ -1,3 +1,4 @@
+import { sessionCompaction } from '../turn/runner/compaction/session';
 import { waitingQuestion } from '../turn/execution/question-result';
 import { cancelQuestion, scheduleQuestion } from '../turn/runner/question-timeout';
 import { observeTurn } from '../turn/runner/report';
@@ -67,8 +68,7 @@ import {
   textOf,
   turnFailures,
 } from './projection';
-import { messageTokens, projectedUsage } from '../context/context-usage';
-import { hasCompactionProgress, isSummaryFailure } from '../context/compaction';
+
 import { resolveCompactionProfile } from '../context/provider-budget';
 import { preparePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
@@ -84,7 +84,6 @@ import {
   readySelection,
   sessionPreferences,
   row,
-  requirePiSync,
   compactionModel,
   modelAutoCompaction,
   storeModel,
@@ -1013,39 +1012,6 @@ async function updateMemory(messages: readonly string[]) {
     savePersonalization({ summary });
 }
 
-async function compactAboveSessionThreshold(entry: Live, threshold: number) {
-  const { session } = entry;
-  const usage = projectedUsage(session, session.getContextUsage(), entry.requestView);
-  if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
-  if (
-    !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      messageTokens(
-        message,
-        requirePiSync().estimateTokens,
-        session.model?.id,
-        session.model?.inputLimits?.images?.resize,
-        session.model,
-      ),
-    )
-  )
-    return;
-  entry.extraCompacting = true;
-  try {
-    try {
-      await session.compact(entry.run?.summaryFailed ? '--trim' : undefined);
-    } catch (error) {
-      if (entry.run?.cancelled || !(error instanceof Error) || !isSummaryFailure(error.message))
-        throw error;
-      await session.compact('--trim');
-    }
-  } catch (error) {
-    if (!/Nothing to compact|Already compacted|Compaction cancelled/i.test(String(error)))
-      console.error(i18nT('core.session_automatic_compression_failed'), error);
-  } finally {
-    entry.extraCompacting = false;
-  }
-}
-
 async function runTurn(
   id: string,
   entry: Live,
@@ -1106,6 +1072,13 @@ async function runTurn(
   let captureError: string | undefined;
   const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
+  const compaction = sessionCompaction(entry, {
+    enabled: autoCompact,
+    threshold: window,
+    customTrigger: autoCompaction !== undefined,
+    pending: () => awaitingAnswer || run.steers.length > 0,
+    error: (error) => console.error(i18nT('core.session_automatic_compression_failed'), error),
+  });
   const report = observeTurn(entry.session, {
     sessionId: id,
     turnId,
@@ -1137,7 +1110,7 @@ async function runTurn(
       turnId,
       entry.session.messages.some((message) => message.role === 'user'),
     );
-    if (autoCompact && model && !run.cancelled) await compactAboveSessionThreshold(entry, window);
+    await compaction.evaluate('admission');
     if (entry.hooks?.halted) run.cancelled = true;
     if (run.cancelled) status = 'stopped';
     else await start();
@@ -1151,199 +1124,189 @@ async function runTurn(
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
-    report({
-      status: status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
-      cancelled: run.cancelled,
-      goalLimited: run.goalLimited,
-      runaway: run.runaway,
-      hookHalted: Boolean(entry.hooks?.halted),
-    });
-    if (status !== 'completed' && entry.hooks) {
-      run.finishing = true;
-      await entry.hooks
-        .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
-          status,
-          error: entry.hooks.halted ?? failure,
-        })
-        .catch((error: unknown) => console.error(error));
-    }
-    reconcilePendingInputs(id);
-    settleTurn(
-      id,
-      turnId,
-      status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
-      failure,
-    );
-    run.finishing = true;
-    stopGoalClock(entry);
-    limitGoal(entry);
-    const activeGoal = entry.goal?.status === 'active' ? entry.goal : undefined;
-    if (activeGoal && (!awaitingAnswer || run.cancelled))
-      saveGoal(entry, { ...activeGoal, status: 'paused' });
-    let changesError: string | undefined;
+    report.finalizing();
+    const hookHalted = Boolean(entry.hooks?.halted);
     try {
-      await run.captured;
-      if (chat) {
-        await chatFiles.endChatTools(id);
-        await chatFiles.freezeChatTurn(
-          meta.parent_id ?? id,
-          id,
-          turnId,
-          startedAt,
-          status,
-          captureError,
-        );
-      } else {
-        if (!isRemoteSession(meta)) await projectHistory.endProjectTools(id);
-        if (!child)
-          await changes.freezeTurnChanges(
+      if (status !== 'completed' && entry.hooks) {
+        run.finishing = true;
+        await entry.hooks
+          .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
+            status,
+            error: entry.hooks.halted ?? failure,
+          })
+          .catch((error: unknown) => console.error(error));
+      }
+      reconcilePendingInputs(id);
+      settleTurn(
+        id,
+        turnId,
+        status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+        failure,
+      );
+      run.finishing = true;
+      stopGoalClock(entry);
+      limitGoal(entry);
+      const activeGoal = entry.goal?.status === 'active' ? entry.goal : undefined;
+      if (activeGoal && (!awaitingAnswer || run.cancelled))
+        saveGoal(entry, { ...activeGoal, status: 'paused' });
+      let changesError: string | undefined;
+      try {
+        await run.captured;
+        if (chat) {
+          await chatFiles.endChatTools(id);
+          await chatFiles.freezeChatTurn(
+            meta.parent_id ?? id,
             id,
             turnId,
-            entry.cwd,
             startedAt,
             status,
-            before,
             captureError,
-            scoped,
           );
+        } else {
+          if (!isRemoteSession(meta)) await projectHistory.endProjectTools(id);
+          if (!child)
+            await changes.freezeTurnChanges(
+              id,
+              turnId,
+              entry.cwd,
+              startedAt,
+              status,
+              before,
+              captureError,
+              scoped,
+            );
+        }
+      } catch (error) {
+        changesError = error instanceof Error ? error.message : String(error);
       }
-    } catch (error) {
-      changesError = error instanceof Error ? error.message : String(error);
-    }
-    const orphaned = takeSteers(entry, run);
-    const archived = Boolean(row(id).archived);
-    if (archived) for (const { inputId } of orphaned) removePendingInput(id, inputId);
-    const lostNotices = undeliveredNotices(run);
-    try {
-      releaseChatAttachments([
-        ...attachments,
-        ...run.steers.flatMap((steer) => steer.input.attachments),
-        ...(archived ? orphaned.flatMap((steer) => steer.input.attachments) : []),
-      ]);
-      const finishedThinking = [...(liveThinking.get(id) ?? [])].filter(
-        ([, time]) => time.finishedAt !== undefined,
-      );
-      if (finishedThinking.length)
-        entry.session.sessionManager.appendCustomEntry(
-          THINKING_TIME,
-          Object.fromEntries(finishedThinking),
+      const orphaned = takeSteers(entry, run);
+      const archived = Boolean(row(id).archived);
+      if (archived) for (const { inputId } of orphaned) removePendingInput(id, inputId);
+      const lostNotices = undeliveredNotices(run);
+      try {
+        releaseChatAttachments([
+          ...attachments,
+          ...run.steers.flatMap((steer) => steer.input.attachments),
+          ...(archived ? orphaned.flatMap((steer) => steer.input.attachments) : []),
+        ]);
+        const finishedThinking = [...(liveThinking.get(id) ?? [])].filter(
+          ([, time]) => time.finishedAt !== undefined,
         );
-      if (status === 'stopped' && run.cancelled === 'user' && !child && source === 'direct')
-        recordStoppedRun(entry.session.sessionManager, turnId, {
-          readOnly: run.readOnly,
-          goal: Boolean(activeGoal),
-        });
-      if (stopNotice)
-        entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
-          turnId,
-          reason: stopNotice,
-          ...(run.lastAssistant?.role === 'assistant' && {
-            at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
-          }),
-        });
-      if (autoCompact && model && status === 'completed' && !run.cancelled && !run.goalLimited) {
-        const usage = projectedUsage(
-          entry.session,
-          entry.session.getContextUsage(),
-          entry.requestView,
-        );
-        if (autoCompaction !== undefined && usage?.tokens != null && usage.tokens >= window)
-          await compactAboveSessionThreshold(entry, window);
-        else if (
-          !run.summaryFailed &&
-          usage?.tokens != null &&
-          usage.tokens >= window * 0.8 &&
-          hasCompactionProgress(entry.session.sessionManager.getBranch(), window, (message) =>
-            messageTokens(
-              message,
-              requirePiSync().estimateTokens,
-              model.id,
-              model.inputLimits?.images?.resize,
-              model,
-            ),
-          )
-        )
-          entry.requestView?.precompute?.();
-      }
-      entry.hooks?.finish();
-      if (archived) await entry.hooks?.end('archive');
-      entry.run = undefined;
-      liveSteps.delete(id);
-      liveProjection.delete(id);
-      liveThinking.delete(id);
-      if (entry.session.sessionFile) storeSessionFile(id, entry.session.sessionFile);
-      touch(id, entry);
-      runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
-      publish(id);
-      if (awaitingAnswer) {
-        hostPorts().notifier.notifyAwaitingAnswer(id);
-        if (!archived && !run.cancelled && autoAnswer) {
-          const goal = entry.goal;
-          scheduleQuestion(
-            entry,
-            { turnId, content: autoAnswer },
-            {
-              eligible: () =>
-                live.get(id) === entry &&
-                !entry.run &&
-                !entry.stale &&
-                !row(id).archived &&
-                entry.goal?.objective === goal?.objective &&
-                entry.goal?.status === 'active' &&
-                sessionPreferences().goalQuestionPolicy === 'skip',
-              busy: () => entry.session.isCompacting || !!entry.extraCompacting,
-              deliver: ({ turnId, content }) =>
-                runTurn(id, entry, turnId, [], () =>
-                  entry.session.sendCustomMessage(
-                    {
-                      customType: 'nisyro-question-timeout',
-                      display: false,
-                      content,
-                      details: { turnId },
-                    },
-                    { triggerTurn: true },
+        if (finishedThinking.length)
+          entry.session.sessionManager.appendCustomEntry(
+            THINKING_TIME,
+            Object.fromEntries(finishedThinking),
+          );
+        if (status === 'stopped' && run.cancelled === 'user' && !child && source === 'direct')
+          recordStoppedRun(entry.session.sessionManager, turnId, {
+            readOnly: run.readOnly,
+            goal: Boolean(activeGoal),
+          });
+        if (stopNotice)
+          entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
+            turnId,
+            reason: stopNotice,
+            ...(run.lastAssistant?.role === 'assistant' && {
+              at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
+            }),
+          });
+        if (status === 'completed' && !archived) await compaction.evaluate('settlement');
+        entry.hooks?.finish();
+        if (archived) await entry.hooks?.end('archive');
+        entry.run = undefined;
+        liveSteps.delete(id);
+        liveProjection.delete(id);
+        liveThinking.delete(id);
+        if (entry.session.sessionFile) storeSessionFile(id, entry.session.sessionFile);
+        touch(id, entry);
+        runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
+        publish(id);
+        if (awaitingAnswer) {
+          hostPorts().notifier.notifyAwaitingAnswer(id);
+          if (!archived && !run.cancelled && autoAnswer) {
+            const goal = entry.goal;
+            scheduleQuestion(
+              entry,
+              { turnId, content: autoAnswer },
+              {
+                eligible: () =>
+                  live.get(id) === entry &&
+                  !entry.run &&
+                  !entry.stale &&
+                  !row(id).archived &&
+                  entry.goal?.objective === goal?.objective &&
+                  entry.goal?.status === 'active' &&
+                  sessionPreferences().goalQuestionPolicy === 'skip',
+                busy: () => entry.session.isCompacting || !!entry.extraCompacting,
+                deliver: ({ turnId, content }) =>
+                  runTurn(id, entry, turnId, [], () =>
+                    entry.session.sendCustomMessage(
+                      {
+                        customType: 'nisyro-question-timeout',
+                        display: false,
+                        content,
+                        details: { turnId },
+                      },
+                      { triggerTurn: true },
+                    ),
                   ),
-                ),
-              failed: (error) => console.error(i18nT('core.continue_to_fail_after'), error),
-            },
-          );
+                failed: (error) => console.error(i18nT('core.continue_to_fail_after'), error),
+              },
+            );
+          }
+        } else if (status !== 'stopped' && !child) {
+          const notifier = hostPorts().notifier;
+          if (typeof source === 'object') {
+            if (source.delivered())
+              notifier.notifyRunFinished(id, status, 'schedule', source.title);
+          } else if (status === 'completed' && run.completedGoal) {
+            notifier.notifyRunFinished(id, status, 'goal', run.completedGoal);
+          } else if (
+            status === 'completed' &&
+            (source === 'background' || run.receivedTask) &&
+            !runningTasks(id).length &&
+            !lostNotices.length
+          ) {
+            notifier.notifyRunFinished(id, status, 'background');
+          } else if (
+            status === 'failed' ||
+            source === 'direct' ||
+            sessionPreferences().notifyProgress
+          ) {
+            notifier.notifyRunFinished(id, status);
+          }
         }
-      } else if (status !== 'stopped' && !child) {
-        const notifier = hostPorts().notifier;
-        if (typeof source === 'object') {
-          if (source.delivered()) notifier.notifyRunFinished(id, status, 'schedule', source.title);
-        } else if (status === 'completed' && run.completedGoal) {
-          notifier.notifyRunFinished(id, status, 'goal', run.completedGoal);
-        } else if (
-          status === 'completed' &&
-          (source === 'background' || run.receivedTask) &&
-          !runningTasks(id).length &&
-          !lostNotices.length
-        ) {
-          notifier.notifyRunFinished(id, status, 'background');
-        } else if (
-          status === 'failed' ||
-          source === 'direct' ||
-          sessionPreferences().notifyProgress
-        ) {
-          notifier.notifyRunFinished(id, status);
+        checkpointSession(id, entry.session.sessionFile ?? '');
+        if (entry.stale) disposeLive(id, entry);
+      } finally {
+        if (entry.run === run) {
+          entry.run = undefined;
+          liveSteps.delete(id);
+          liveProjection.delete(id);
+          liveThinking.delete(id);
         }
       }
-      checkpointSession(id, entry.session.sessionFile ?? '');
-      if (entry.stale) disposeLive(id, entry);
+      if (!archived) {
+        if (!run.cancelled || run.cancelled === 'goal')
+          for (const steer of orphaned)
+            void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
+              console.error(i18nT('core.failed_to_send_queue'), error),
+            );
+        for (const notice of lostNotices)
+          void deliverTaskNotice(id, notice, !run.cancelled).catch((error: unknown) =>
+            console.error(i18nT('core.background_task_notification_delivery'), error),
+          );
+      }
     } finally {
       finishRun();
-    }
-    if (!archived) {
-      if (!run.cancelled || run.cancelled === 'goal')
-        for (const steer of orphaned)
-          void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
-            console.error(i18nT('core.failed_to_send_queue'), error),
-          );
-      for (const notice of lostNotices)
-        void deliverTaskNotice(id, notice, !run.cancelled).catch((error: unknown) =>
-          console.error(i18nT('core.background_task_notification_delivery'), error),
-        );
+      report({
+        status: status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+        cancelled: run.cancelled,
+        goalLimited: run.goalLimited,
+        runaway: run.runaway,
+        hookHalted,
+        compaction: compaction.snapshot(),
+      });
     }
   }
   return status;

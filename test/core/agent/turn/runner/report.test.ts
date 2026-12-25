@@ -52,3 +52,36 @@ it('settles interrupted calls and closes subscriptions exactly once', () => {
   close({ status: 'failed' });
   expect(unsubscribe).toHaveBeenCalledTimes(1);
 });
+
+it('accounts for stalled tool work and incomplete delivery without logging call identities', () => {
+  let now = 0;
+  const report = new TurnReport(identity, () => now);
+  report.observe({
+    type: 'tool_execution_start',
+    toolName: 'read',
+    toolCallId: 'private-identifier',
+    args: {},
+  });
+  now = 14;
+  report.finalizing();
+  now = 20;
+  const evaluation = report.finish({ status: 'completed' })?.evaluation;
+  expect(evaluation).toMatchObject({
+    outcome: 'incomplete',
+    delivery: { actions: { active: 1 } },
+    time: { toolWorkMs: 20, peakTools: 1 },
+  });
+  expect(JSON.stringify(evaluation)).not.toContain('private-identifier');
+});
+it('treats waiting for user input as a valid terminal outcome', () => {
+  let now = 1;
+  const report = new TurnReport(identity, () => now);
+  now = 7;
+  report.finalizing();
+  now = 12;
+  const result = report.finish({ status: 'waiting_input' });
+  expect(result?.evaluation).toMatchObject({
+    outcome: 'waiting_input',
+    time: { phases: { idle: { ms: 6 }, finalization: { ms: 5 } } },
+  });
+});

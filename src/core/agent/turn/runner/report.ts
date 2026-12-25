@@ -1,3 +1,7 @@
+import { PhaseClock } from './evaluation/phase-clock';
+import { DeliveryEvidence } from './evaluation/delivery';
+import { assessTurn } from './evaluation/assessment';
+import type { CompactionScheduler } from './compaction/scheduler';
 import { AttemptLedger, registerAttempts } from './attempts';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { channel } from 'node:diagnostics_channel';
@@ -13,6 +17,7 @@ export interface TurnIdentity {
   readOnly: boolean;
 }
 interface Settlement {
+  compaction?: ReturnType<CompactionScheduler['snapshot']>;
   status: 'completed' | 'stopped' | 'failed' | 'waiting_input';
   cancelled?: boolean | 'goal' | 'user';
   runaway?: string;
@@ -34,6 +39,8 @@ export class TurnReport {
   private agent = new Intervals();
   private step = new Intervals();
   private started: number;
+  private readonly phases: PhaseClock;
+  private readonly delivery: DeliveryEvidence;
   private firstEvent?: number;
   private lastEvent?: number;
   private firstReply?: number;
@@ -57,6 +64,8 @@ export class TurnReport {
   ) {
     this.attempts = new AttemptLedger(now);
     this.started = now();
+    this.phases = new PhaseClock(this.started);
+    this.delivery = new DeliveryEvidence(this.started);
   }
   observe = (event: AgentSessionEvent) => {
     if (this.closed) return;
@@ -65,6 +74,8 @@ export class TurnReport {
     this.lastEvent = now;
     this.events++;
     try {
+      this.phases.observe(event, now);
+      this.delivery.observe(event, now);
       this.requests.observe(event, now);
       switch (event.type) {
         case 'agent_start':
@@ -117,6 +128,9 @@ export class TurnReport {
       this.skipped++;
     }
   };
+  finalizing() {
+    if (!this.closed) this.phases.finalize(this.now());
+  }
   finish(settlement: Settlement) {
     if (this.closed) return;
     this.closed = true;
@@ -125,6 +139,12 @@ export class TurnReport {
       timestamp === undefined ? undefined : Math.max(0, Math.round(timestamp - this.started));
     return {
       schemaVersion: 1,
+      evaluation: assessTurn(
+        settlement.status,
+        this.delivery.finish(now),
+        this.phases.finish(now),
+        settlement.compaction,
+      ),
       ...this.identity,
       status: settlement.status,
       outcome: outcome(settlement),
@@ -161,7 +181,7 @@ export function observeTurn(session: Pick<AgentSession, 'subscribe'>, identity: 
   const unsubscribe = session.subscribe(report.observe);
   const release = registerAttempts(identity, report.attempts);
   let closed = false;
-  return (settlement: Settlement) => {
+  const close = (settlement: Settlement) => {
     if (closed) return;
     closed = true;
     release();
@@ -169,4 +189,5 @@ export function observeTurn(session: Pick<AgentSession, 'subscribe'>, identity: 
     const summary = report.finish(settlement);
     if (summary && reports.hasSubscribers) reports.publish(summary);
   };
+  return Object.assign(close, { finalizing: () => report.finalizing() });
 }

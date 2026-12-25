@@ -1,3 +1,4 @@
+import { NativeTranscript } from './wire/transcript';
 import { randomUUID } from 'node:crypto';
 import { hash } from 'node:crypto';
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai';
@@ -44,69 +45,6 @@ function projection(payload: unknown) {
   const serialized = JSON.stringify(body);
   if (Buffer.byteLength(serialized) <= maxCapture) return serialized;
 }
-interface ResponseShape {
-  tools: number;
-  text: number;
-  thinking: number;
-  finish: boolean;
-}
-function blocks(value: unknown, shape: ResponseShape) {
-  if (typeof value === 'string') {
-    shape.text++;
-    return;
-  }
-  if (!Array.isArray(value)) return;
-  for (const block of value) {
-    if (!record(block)) continue;
-    switch (block.type) {
-      case 'text':
-      case 'output_text':
-      case 'refusal':
-        shape.text++;
-        break;
-      case 'reasoning':
-      case 'thinking':
-      case 'redacted_thinking':
-        shape.thinking++;
-        break;
-      case 'tool_use':
-      case 'function_call':
-      case 'custom_tool_call':
-        shape.tools++;
-        break;
-      case 'message':
-        if (Array.isArray(block.content))
-          for (const part of block.content)
-            if (record(part) && part.type === 'output_text') shape.text++;
-        break;
-    }
-  }
-}
-function responseShape(value: unknown, api: Api): ResponseShape | undefined {
-  if (!record(value)) return;
-  const shape = { tools: 0, text: 0, thinking: 0, finish: false };
-  if (api === 'anthropic-messages') {
-    blocks(value.content, shape);
-    shape.finish = typeof value.stop_reason === 'string';
-    return shape;
-  }
-  if (api === 'openai-completions') {
-    if (!Array.isArray(value.choices)) return;
-    const choice = value.choices[0];
-    if (!record(choice) || !record(choice.message)) return;
-    const message = choice.message;
-    blocks(message.content, shape);
-    if (Array.isArray(message.tool_calls)) shape.tools = message.tool_calls.length;
-    if (typeof message.reasoning_content === 'string') shape.thinking++;
-    shape.finish = typeof choice.finish_reason === 'string';
-    return shape;
-  }
-  if (api === 'openai-responses' || api === 'openai-codex-responses') {
-    blocks(value.output, shape);
-    shape.finish = value.status === 'completed' || value.status === 'incomplete';
-    return shape;
-  }
-}
 export class WireHistory {
   private previous?: ComparableCall;
   private generation = 0;
@@ -130,7 +68,7 @@ export class WireHistory {
       captureEpoch: epoch,
     };
     let request: ComparableCall | undefined;
-    const response = new WireShape(model.api);
+    const response = new NativeTranscript(model.api);
     let count = 0;
     let done = false;
     const capture = (payload: unknown) => {
@@ -168,56 +106,8 @@ export class WireHistory {
           }
         : undefined;
       if (!count) return relation ? { prefix: relation } : undefined;
-      const shape = response.shape;
-      const projected = message.content.filter((part) => part.type === 'toolCall').length;
-      return {
-        events: count,
-        shape,
-        prefix: relation,
-        toolCountMismatch: shape.finish && shape.tools !== projected,
-      };
+      return { events: count, prefix: relation, ...response.finish(message) };
     };
     return { capture, observe, finish };
-  }
-}
-
-class WireShape {
-  readonly shape: ResponseShape = { tools: 0, text: 0, thinking: 0, finish: false };
-  private calls = new Set<number>();
-  constructor(private api: Api) {}
-  observe(event: unknown) {
-    if (!record(event) || this.shape.finish) return;
-    const shape = this.shape;
-    if (this.api === 'openai-completions' && Array.isArray(event.choices)) {
-      const first = event.choices[0];
-      if (!record(first)) return;
-      const part = first.delta;
-      if (record(part)) {
-        if (typeof part.content === 'string') shape.text = 1;
-        if (typeof part.reasoning_content === 'string') shape.thinking = 1;
-        if (Array.isArray(part.tool_calls))
-          for (const tool of part.tool_calls)
-            if (record(tool) && typeof tool.index === 'number' && this.calls.size < 4096)
-              this.calls.add(tool.index);
-        shape.tools = this.calls.size;
-      }
-      shape.finish = typeof first.finish_reason === 'string';
-      return;
-    }
-    if (this.api === 'anthropic-messages') {
-      if (event.type === 'message_start' && record(event.message))
-        blocks(event.message.content, shape);
-      if (event.type === 'content_block_start') blocks([event.content_block], shape);
-      if (
-        event.type === 'message_stop' ||
-        (event.type === 'message_delta' &&
-          record(event.delta) &&
-          typeof event.delta.stop_reason === 'string')
-      )
-        shape.finish = true;
-      return;
-    }
-    const full = responseShape(event.response ?? event, this.api);
-    if (full) Object.assign(shape, full);
   }
 }
