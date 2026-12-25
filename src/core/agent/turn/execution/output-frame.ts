@@ -1,3 +1,4 @@
+import { snapshotDiagnostics } from './output-diagnostics';
 import { types } from 'node:util';
 import type { AssistantMessage, AssistantMessageEvent, Usage } from '@earendil-works/pi-ai';
 import { OutputError } from './output';
@@ -137,11 +138,7 @@ export function envelope(input: AssistantMessage, final: boolean): AssistantMess
     if (typeof input.endTurn !== 'boolean') throw new OutputError('invalid_metadata');
     result.endTurn = input.endTurn;
   }
-  if (input.diagnostics !== undefined) {
-    if (!Array.isArray(input.diagnostics) || input.diagnostics.length > 128)
-      throw new OutputError('invalid_metadata');
-    result.diagnostics = metadata(input.diagnostics, 1024 * 1024);
-  }
+  if (input.diagnostics !== undefined) result.diagnostics = snapshotDiagnostics(input.diagnostics);
   if (input.deferred !== undefined) result.deferred = metadata(input.deferred, 256 * 1024);
   return result;
 }
