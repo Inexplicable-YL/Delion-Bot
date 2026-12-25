@@ -7,13 +7,19 @@ export interface SystemReminderTask {
 }
 
 export interface SystemReminderInput {
+  pending?: readonly string[];
   sections?: Readonly<Record<string, string | null>>;
   backgroundTasks?: readonly SystemReminderTask[];
   backgroundTaskAge?: number;
 }
 
-export interface SystemReminderProvider {
+export type ReminderFramework = 'main' | 'subagent' | 'sidechat' | 'reviewer';
+
+export interface SystemReminderProvider<Input = SystemReminderInput> {
   name: string;
   priority?: SystemReminderPriority;
-  build(input: SystemReminderInput): string | undefined;
+  framework?: ReminderFramework;
+  intervals?: readonly number[];
+  cooldownMs?: number;
+  build(input: Input): string | undefined;
 }

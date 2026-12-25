@@ -59,8 +59,13 @@ import { planCompaction } from './context/compaction-plan';
 import { inspectProjection } from './context/report/projection';
 import { requestEstimate, requestProjection, requestTokens } from './context/context-usage';
 import { runtimeContextUpdate, type RuntimeContextSections } from './context/runtime-context';
-import { backgroundTaskReminderUpdate } from './context/system-reminder';
-import type { SystemReminderInput } from './context/system-reminder';
+import {
+  SessionReminders,
+  type ReminderFramework,
+  type ReminderSkill,
+  type SystemReminderTask,
+} from './context/system-reminder';
+import type { QuestionPolicy } from '../capabilities/ask-user';
 import {
   permissionSnapshot,
   projectSnapshot,
@@ -104,13 +109,18 @@ export interface OpenSessionInput {
   meter?: RequestMeter;
   compactionSelection?: () => SessionModel | undefined;
   preferLocalCompaction?: () => boolean;
-  questionPrompt?: () => string | undefined;
+  questionPolicy?: () => QuestionPolicy;
   personalContext?: () => string | undefined;
   goalPrompt?: (
     messages: readonly AgentMessage[],
   ) => { prompt: string; round?: string } | undefined;
   goalBudget?: () => string | undefined;
-  systemReminders?: () => Pick<SystemReminderInput, 'backgroundTasks'>;
+  reminderFramework?: ReminderFramework;
+  systemReminders?: () => {
+    backgroundTasks?: readonly SystemReminderTask[];
+    workspace?: 'chat' | 'project' | 'remote';
+    readOnly?: boolean;
+  };
   cwd: string;
   file?: string;
   inMemory?: SessionManager;
@@ -144,6 +154,7 @@ export interface OpenSessionInput {
   shellPath: string;
   skillPaths: string[];
   scopedResources?: {
+    skillCatalog?: () => readonly ReminderSkill[];
     selectedSkills: Map<string, SkillOrigin>;
     agentsFiles: { path: string; content: string }[];
     skillPrompt: (
@@ -212,6 +223,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const { permissions } = input;
+  const reminders = new SessionReminders(input.reminderFramework ?? 'reviewer');
   const scope = new TraceScope(input.auditSessionId, input.turnId);
   const audit = input.auditSessionId
     ? toolAudit(input.auditSessionId, () => hostPorts().database(), scope)
@@ -406,6 +418,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
         let pendingCheckpoint = '';
         api.on('session_compact', async ({ fromExtension, reason, compactionEntry }) => {
+          const checkpoint = reminders.afterCompaction(sessionManager.getBranch());
+          if (checkpoint) sessionManager.appendCustomEntry(checkpoint.type, checkpoint.data);
           if (!fromExtension && pendingCheckpoint)
             sessionManager.appendCustomMessageEntry('nisyro-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
@@ -431,7 +445,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           refreshScripts = true;
           ptc = nextPtc;
           if (input.ptc) api.setActiveTools(declaredTools());
-          const content = hooks?.takeContext();
+          const content = reminders.pending(hooks?.takeContext(), context.model ?? model);
           if (content)
             return { message: { customType: 'nisyro-hook-context', display: false, content } };
         });
@@ -872,7 +886,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     );
     const { prepared, inputLimit } = projection;
     const context = projection.context(previous ? await previous(prepared, signal) : prepared);
-    const hookContext = input.hooks?.takeContext();
+    const hookContext = reminders.pending(input.hooks?.takeContext(), currentModel);
     if (hookContext)
       context.push({
         role: 'custom',
@@ -911,10 +925,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.(context);
     const goalBudget = input.goalBudget?.();
-    const policy = input.questionPrompt?.();
+    const available = new Set(
+      permissions ? [...executable.keys()].filter(visible) : session.getActiveToolNames(),
+    );
+    const policy = available.has('ask_user') ? input.questionPolicy?.() : undefined;
     const background = input.personalContext?.();
     const baseSections: RuntimeContextSections = {
-      ...(policy && { question_policy: policy }),
       ...(background && { user_background: background }),
       ...(goal && { goal: goal.prompt }),
       ...(goalBudget && { goal_budget: goalBudget }),
@@ -930,11 +946,30 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     };
     signal?.throwIfAborted();
     const reminderInput = input.systemReminders?.();
-    const reminder = reminderInput
-      ? backgroundTaskReminderUpdate(context, reminderInput.backgroundTasks ?? [])
-      : undefined;
-    const requestContext = reminder ? [...context, reminder] : context;
-    if (reminder) {
+    const turn = reminders.prepare({
+      model: currentModel,
+      workspace: reminderInput?.workspace ?? 'chat',
+      backgroundTasks: reminderInput?.backgroundTasks,
+      tools: available,
+      fullAccess: permissions?.getMode() === 'full',
+      readOnly: reminderInput?.readOnly === true,
+      ptc,
+      catalog: scopedResources?.skillCatalog?.(),
+    });
+    const requestContext = turn.project(context, branch);
+    const budgetForReminders = () => ({
+      currentTokens: projection.fit(requestContext).tokens,
+      limitTokens: inputLimit,
+      estimateTokens: (content: string) =>
+        projection.estimate({
+          role: 'custom',
+          customType: 'nisyro-reminder',
+          display: false,
+          content,
+          timestamp: 0,
+        }),
+    });
+    for (const reminder of turn.updates(requestContext, branch, Date.now(), budgetForReminders)) {
       const id = session.sessionManager.appendCustomMessageEntry(
         reminder.customType,
         reminder.content,
@@ -942,6 +977,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         reminder.details,
       );
       reminder.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
+      requestContext.push(reminder);
     }
     const fitted = projection.fit(requestContext);
     publishIntegrity(
@@ -973,9 +1009,10 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       scope,
     );
     const update = runtimeContextUpdate(
-      context,
+      requestContext,
       baseSections,
       {
+        questionPolicy: policy,
         modelId: currentModel.id,
         tokens: usage.tokens,
         window: currentModel.contextWindow,
@@ -1001,7 +1038,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         update.details,
       );
       update.timestamp = Date.parse(session.sessionManager.getEntry(id)!.timestamp);
-      return projection.fit([...requestContext, update]).messages;
+      return projection.fit([...requestContext, ...turn.project([update])]).messages;
     }
     return fitted.messages;
   };

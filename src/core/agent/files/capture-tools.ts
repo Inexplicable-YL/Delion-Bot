@@ -14,6 +14,8 @@ export const readOnlyTools = new Set([
   'task_list',
   'task_stop',
   'ask_user',
+  'todo_write',
+  'todo_read',
   'get_goal',
   'update_goal',
   'exit_plan_mode',

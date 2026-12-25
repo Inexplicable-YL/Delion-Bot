@@ -215,7 +215,12 @@ export function projectMessages(
         const program =
           message.toolName === 'run_code'
             ? (message.details as
-                { previews?: Record<string, string>; siteDeployments?: unknown[] } | undefined)
+                | {
+                    previews?: Record<string, string>;
+                    siteDeployments?: unknown[];
+                    todoResult?: unknown;
+                  }
+                | undefined)
             : undefined;
         step.output = {
           ...toolOutput(message),
@@ -226,6 +231,7 @@ export function projectMessages(
                 ...(program && {
                   previews: program.previews,
                   siteDeployments: program.siteDeployments,
+                  ...(program.todoResult !== undefined && { todoResult: program.todoResult }),
                 }),
               },
             }),

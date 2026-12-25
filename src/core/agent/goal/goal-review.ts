@@ -76,6 +76,7 @@ export async function reviewGoal(
   const cancellation = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let requests = 0;
   const session = await openPiSession({
+    reminderFramework: 'reviewer',
     cwd,
     inMemory: pi.SessionManager.inMemory(cwd),
     selection: readySelection(meta).selection,

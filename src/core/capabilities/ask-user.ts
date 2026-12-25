@@ -11,13 +11,15 @@ const ASK_USER_POLICY_BODIES = {
 
 export type QuestionPolicy = keyof typeof ASK_USER_POLICY_BODIES;
 
-export function questionPolicyPrompt(policy: QuestionPolicy) {
-  if (policy === 'auto') return;
+export function questionPolicyPrompt(policy: QuestionPolicy, previous?: string | null) {
+  if (policy === 'auto' && !previous) return;
   return ['<ask-user-policy>', ASK_USER_POLICY_BODIES[policy], '</ask-user-policy>'].join('\n');
 }
 
-export const ASK_USER_PROMPT = `## Asking the user
-Make each question stand on its own. Include the context and consequences needed to decide. Ask about one concrete decision per question. Do not ask for what is already stated or discoverable. Use ask_user instead of writing multiple-choice questions in reply text.`;
+export const ASK_USER_PROMPT = `<ask-user-guidance>
+Resolve questions from the conversation and available files first. Use ask_user when missing facts or a choice of scope would change the deliverable. Handle routine execution details yourself.
+Group related decisions in one questionnaire, one decision per question. Explain consequences and offer 2–4 concrete options. The user can type a custom answer. A recommended option never grants permission. Use the dedicated workflow for approvals.
+</ask-user-guidance>`;
 
 const questionParameters: Record<string, unknown> = {
   type: 'object',

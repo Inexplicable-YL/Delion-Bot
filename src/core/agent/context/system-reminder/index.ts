@@ -34,8 +34,13 @@ export { normalizeTasks, systemReminderProviders } from './providers';
 export { SystemReminderRegistry } from './registry';
 export type { SystemReminderRender, SystemReminderRenderedProvider } from './registry';
 export { systemReminderService, SystemReminderService } from './service';
+export { SessionReminders } from './session';
+export { reminderConfig, reminderMode, COLD_START_COOLDOWN_MS } from './policy';
+export type { ReminderConfig, ReminderMode } from './policy';
+export type { ReminderSkill } from './session-providers';
 export { backgroundTaskReminderSnapshot, backgroundTaskReminderUpdate } from './task-updates';
 export type {
+  ReminderFramework,
   SystemReminderInput,
   SystemReminderPriority,
   SystemReminderProvider,

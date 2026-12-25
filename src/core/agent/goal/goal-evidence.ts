@@ -20,7 +20,7 @@ import { excerpt } from '../context/checkpoint';
 export const GOAL = 'nisyro-goal';
 
 const fileTools = new Set(['edit', 'write', 'read', 'delete', 'mkdir']);
-const controls = new Set(['get_goal', 'update_goal']);
+const controls = new Set(['get_goal', 'update_goal', 'todo_write', 'todo_read']);
 
 type Operation = {
   name: string;
@@ -276,6 +276,7 @@ function collectOperations(branch: readonly SessionEntry[], start: number, end: 
       if (facts?.taskPage) refreshTasks(facts.taskPage);
       const nested = message.toolName === 'run_code' ? programFacts(message.details) : undefined;
       for (const [callOffset, call] of (message.nestedCalls?.calls ?? []).entries()) {
+        if (controls.has(call.name)) continue;
         const observation = nested?.[call.id];
         if (call.name === 'task_list' && observation?.taskPage) refreshTasks(observation.taskPage);
         if (

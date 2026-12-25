@@ -37,6 +37,7 @@ const reviewReadOnlyTools = new Set([
   'task_output',
   'task_stop',
   'ask_user',
+  'todo_read',
 ]);
 
 export const permissionGates = {

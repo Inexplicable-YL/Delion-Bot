@@ -171,6 +171,33 @@ Agent 通过 `nisyro` 工具调用领域能力。传入 `command: "help"` 可查
 - 编辑重发在 Pi 会话树上分支，旧分支保留在 JSONL。
 - **会话导出**由主进程将当前 Pi 分支的核心对话和工具记录写成 `session.jsonl`，保留文件引用和回复评论，并与图片和上传附件一起保存为 ZIP。
 
+### 3.1 会话提醒与待办
+
+启动桌面应用前可将 `NISYRO_SYSTEM_REMINDERS` 设为 JSON 字符串。每个 Pi 会话打开时读取一次。未知字段或无效值会使整份配置回退到默认值，警告中不含配置原文。
+
+```json
+{
+  "disabledModelPrefixes": ["local/small-"],
+  "criticalOnlyModelPrefixes": ["compact-"],
+  "providers": {
+    "skill-catalog": { "cooldownMs": 21600000 },
+    "skill-evolution": { "intervals": [10, 20, 40] },
+    "background-tasks": { "intervals": [8, 16] },
+    "todo-state": { "intervals": [10], "staleUserMessages": 3, "completionTurns": 5 },
+    "media-output": { "enabled": false }
+  }
+}
+```
+
+前缀按模型 ID 或 `provider/id` 区分大小写匹配。禁用优先于仅关键提醒。禁用会关闭自动提醒，仍保留权限、项目指令和待处理的钩子上下文。仅关键提醒模式保留适用的待办、异步任务核查和交付提示。每项自动提醒都支持 `enabled`。周期数组按顺序取正整数，到末项后重复该间隔。
+
+- `skill-catalog` 默认冷却 6 小时，目录变化立即更新。`skill-evolution` 在成功读取技能后生效，和 `media-output` 一样默认间隔为 10、20、40 条用户消息。`async-audit` 默认为 5、10、20 条。
+- `background-tasks` 默认每 8 轮工具调用提醒一次，查询任务状态后重新计数。`ask-user-guidance` 仅在主会话可提问时提供。切换提问策略会单独更新运行上下文。
+- `secret-env` 默认不列出变量。顶层 `secretNames` 只接受变量名数组，切勿填入凭据。仅当本地主会话有完全访问权限且命令工具可用时，才会把存在的变量名发给模型。提醒不读取变量值。
+- `todo-state` 跟踪当前分支成功的 `todo_write`，默认每 10 次助手迭代检查一次，跨 5 轮可再次提醒。连续 3 条普通用户消息没有更新清单时停止提示。压缩后通过检查点恢复，清单保留在工具结果中。`todo_read` 可按版本读取、分页或比较变更。用返回的 `revision` 作为 `todo_write` 的 `expectedRevision` 可拒绝过时的覆盖。
+
+主进程可订阅 Node 诊断通道 `nisyro.agent.system-reminder.provider`。事件包含提醒名称、生成或跳过的原因、字节数和耗时，不含提醒正文。
+
 ## 4. 远程项目
 
 把远端 Linux 主机上的目录登记为项目。**本地内核 + 远程执行**：内核、模型密钥、会话 JSONL、skills 与系统提示都在本地，只有工具执行、终端、目录读取与文件预览落到 SSH 远端。

@@ -25,6 +25,8 @@ const builtin = new Set([
   'mkdir',
   'read_skill',
   'ask_user',
+  'todo_write',
+  'todo_read',
   'get_goal',
   'update_goal',
   'exit_plan_mode',

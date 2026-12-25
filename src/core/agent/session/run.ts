@@ -14,12 +14,9 @@ import {
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { chatInputLabel } from '../../protocol/chat-input';
-import {
-  askUserTool,
-  questionPolicyPrompt,
-  type QuestionPolicy,
-} from '../../capabilities/ask-user';
+import { askUserTool, type QuestionPolicy } from '../../capabilities/ask-user';
 import { MCP_INVOKE_TOOL, TOOL_SEARCH_TOOL } from '../../capabilities/tool-search';
+import { todoTools } from '../../capabilities/todo';
 import { planReview } from '../prompt/plan-mode';
 import { hostPorts } from '../../ports';
 import * as changes from '../files/changes';
@@ -237,6 +234,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       tools.push(
         ...gatedTools(permissionGates.subagent[mode], task, id, i18nT('core.promoter_agent')),
         askUserTool(questionPolicy),
+        ...todoTools(),
         review.tool,
         ...goalTools(id),
       );
@@ -319,7 +317,8 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
     selection,
     ...options,
     requestView,
-    questionPrompt: delegates ? () => questionPolicyPrompt(questionPolicy()) : undefined,
+    questionPolicy: delegates ? questionPolicy : undefined,
+    reminderFramework: delegates ? 'main' : 'subagent',
     goalPrompt: (messages) => {
       const current = live.get(id);
       const goal = current?.goal;
@@ -332,6 +331,8 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       return goalBudgetNotice({ ...current.goal, budget: tickGoal(current) });
     },
     systemReminders: () => ({
+      readOnly: live.get(id)?.run?.readOnly === true,
+      workspace: remote ? 'remote' : meta.project_id ? 'project' : 'chat',
       backgroundTasks: runningTasks(id).map(({ id, kind, label }) => ({ id, kind, label })),
     }),
 
