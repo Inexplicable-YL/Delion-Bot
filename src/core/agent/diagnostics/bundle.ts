@@ -324,7 +324,7 @@ export async function createBundle(
   writer.add('summary', 'summary/hooks.json', () => hookAudit({ limit: 1 }).summary);
   writer.add('summary', 'summary/trace.json', () => traceSummary(db, since));
   writer.add('summary', 'summary/counters.json', () => counters(db).session);
-  writer.add('summary', 'summary/retention.json', () => retentionPolicy(db));
+  writer.add('summary', 'summary/retention.json', () => retentionPolicy);
   writer.add('summary', 'sessions.json', () => ({
     ...audit,
     items: audit.items.map(({ sessionId, ...item }) => ({
@@ -394,7 +394,7 @@ export async function createBundle(
     await rm(temporary, { force: true });
     throw error;
   }
-  sweepBundles(now, retentionPolicy(db).artifactDays);
+  sweepBundles(now, retentionPolicy.artifactDays);
   logEvent('info', 'bundle', 'created', {
     data: { level, days, files: entries.length + 1, omitted: omitted.length },
   });

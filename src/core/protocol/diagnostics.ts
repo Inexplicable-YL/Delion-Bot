@@ -1,14 +1,5 @@
 import { z } from 'zod';
 
-export const retentionPolicySchema = z.object({
-  logDays: z.int().min(1).max(90).default(7),
-  logMegabytes: z.int().min(8).max(512).default(64),
-  recordDays: z.int().min(7).max(90).default(90),
-  taskDays: z.int().min(1).max(365).default(30),
-  artifactDays: z.int().min(1).max(90).default(30),
-});
-export type RetentionPolicy = z.output<typeof retentionPolicySchema>;
-
 export const healthLevels = ['ok', 'warning', 'error'] as const;
 const healthLevel = z.enum(healthLevels);
 export type HealthLevel = z.output<typeof healthLevel>;
@@ -135,21 +126,3 @@ export const bundleResultSchema = bundleSchema.extend({
   redactions: count,
 });
 export type BundleResult = z.output<typeof bundleResultSchema>;
-
-export const diagnosticsProcedures = {
-  diagnosticsHealth: {
-    input: z.object({ deep: z.boolean().default(false) }),
-    output: diagnosticsHealthSchema,
-  },
-  resetDiagnosticCounters: { input: z.undefined(), output: z.void() },
-  diagnosticsRetention: { input: z.undefined(), output: retentionPolicySchema },
-  setDiagnosticsRetention: {
-    input: retentionPolicySchema.partial(),
-    output: retentionPolicySchema,
-  },
-  diagnosticBundles: { input: z.undefined(), output: z.array(bundleSchema) },
-  createDiagnosticBundle: { input: bundleRequestSchema, output: bundleResultSchema },
-  revealDiagnosticBundle: { input: bundleNameSchema, output: z.void() },
-  saveDiagnosticBundle: { input: bundleNameSchema, output: z.string().nullable() },
-  deleteDiagnosticBundle: { input: bundleNameSchema, output: z.void() },
-};

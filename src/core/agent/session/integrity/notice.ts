@@ -18,9 +18,8 @@ export interface RepairNotice {
   text: string;
 }
 
-const issueText: Record<SessionIssue, (count: number) => string> = {
+const issueText: Record<Exclude<SessionIssue, 'truncated-tail'>, (count: number) => string> = {
   'missing-header': () => i18nT('core.session_issue_missing_header'),
-  'truncated-tail': () => i18nT('core.session_issue_truncated_tail'),
   'malformed-line': (value0) => i18nT('core.session_issue_malformed_line', { value0 }),
   'invalid-entry': (value0) => i18nT('core.session_issue_invalid_entry', { value0 }),
   'duplicate-id': (value0) => i18nT('core.session_issue_duplicate_id', { value0 }),
@@ -34,6 +33,7 @@ const issueText: Record<SessionIssue, (count: number) => string> = {
 
 export function describeIssues(issues: IssueCounts): string[] {
   return sessionIssues.flatMap((kind) => {
+    if (kind === 'truncated-tail') return [];
     const count = issues[kind] ?? 0;
     return count > 0 ? [issueText[kind](count)] : [];
   });
@@ -59,6 +59,7 @@ export function readRepairNotices(branch: readonly SessionEntry[]): RepairNotice
     const list = describeIssues(issues)
       .map((issue) => `- ${issue}`)
       .join('\n');
+    if (!list) return [];
     return [
       {
         id,

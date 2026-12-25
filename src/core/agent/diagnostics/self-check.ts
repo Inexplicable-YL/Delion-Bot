@@ -233,7 +233,7 @@ export async function selfCheck({
   const storage = await checkStorage(areas);
   const log = attempt<Section<'log'>>(
     'log',
-    () => checkLog(areas, retentionPolicy(db).logMegabytes * 1024 * 1024),
+    () => checkLog(areas, retentionPolicy.logMegabytes * 1024 * 1024),
     { status: 'error', enabled: false, files: 0, bytes: 0, limitBytes: 0, pending: 0, failures: 0 },
   );
   const list = attempt('counters', () => counters(db).total, []);

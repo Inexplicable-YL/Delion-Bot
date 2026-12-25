@@ -101,7 +101,7 @@ afterEach(() => {
 });
 
 describe('session file repair', () => {
-  it('removes a torn last line, keeps a backup and shows the repair in the history', () => {
+  it('repairs a torn last line with a backup and trace but no chat notice', () => {
     const intact = header + user('a', null, 'first') + user('b', 'a', 'second');
     const torn = intact + user('c', 'b', 'never finished').slice(0, 40);
     writeFileSync(file, torn);
@@ -112,11 +112,19 @@ describe('session file repair', () => {
     expect(texts()).toEqual(['first', 'second']);
     const [backup] = sessionBackups();
     expect(readFileSync(backup!.path, 'utf8')).toBe(torn);
-    expect(readRepairNotices(branch())).toHaveLength(1);
+    expect(readRepairNotices(branch())).toEqual([]);
     expect(count('repaired', 'session_files')).toBe(1);
     expect(queryTrace(db, { sessionId: ID, kinds: ['session'] }).entries).toMatchObject([
       { name: 'open', status: 'repaired', attributes: { 'truncated-tail': 1 } },
     ]);
+  });
+
+  it('still reports other damage when the last line is also torn', () => {
+    writeFileSync(file, header + user('a', null, 'first') + 'broken\n{"type"');
+    expect(open()?.issues).toEqual({ 'malformed-line': 1, 'truncated-tail': 1 });
+    const notices = readRepairNotices(branch());
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.text.match(/^- /gm)).toHaveLength(1);
   });
 
   it('reconnects history that Pi would lose behind an unreadable middle line', () => {

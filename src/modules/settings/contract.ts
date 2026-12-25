@@ -5,7 +5,6 @@ import { hookInspectionProcedures } from '../../core/protocol/hook-inspection';
 import { hookFileProcedures } from '../../core/protocol/hook-file-settings';
 import { hookSettingsSchema } from '../../core/protocol/hook-preferences';
 import { defineContract } from '../../core/protocol/contract';
-import { diagnosticsProcedures } from '../../core/protocol/diagnostics';
 import {
   personalizationSchema,
   sessionPreferencesSchema,
@@ -39,7 +38,6 @@ export type SettingsSectionId =
   | 'appearance'
   | 'shortcuts'
   | 'storage'
-  | 'diagnostics'
   | 'providers'
   | 'capabilities'
   | 'commands'
@@ -61,7 +59,6 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   appearance: 'settings.appearance',
   shortcuts: 'settings.shortcuts',
   storage: 'settings.storage_space',
-  diagnostics: 'settings.diagnostics',
   providers: 'settings.model_service',
   capabilities: 'settings.built_in_capabilities',
   commands: 'settings.personalization',
@@ -197,7 +194,6 @@ export const settingsContract = defineContract('settings', {
   autoClean: { input: z.undefined(), output: z.boolean() },
   setAutoClean: { input: z.boolean(), output: z.boolean() },
   clearCache: { input: z.undefined(), output: z.custom<CacheClearResult>() },
-  ...diagnosticsProcedures,
 });
 
 declare module '../../app/module' {

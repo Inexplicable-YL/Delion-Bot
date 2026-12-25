@@ -1,10 +1,6 @@
 import type { SqlDatabase } from '../../ports';
-import {
-  retentionPolicySchema,
-  sweepReportSchema,
-  type RetentionPolicy,
-  type SweepReport,
-} from '../../protocol/diagnostics';
+import { sweepReportSchema, type SweepReport } from '../../protocol/diagnostics';
+import { auditLimits } from '../schema';
 import { countDiagnostic, logEvent, reportWriteFailure, saveCounters } from './health';
 import { errorCode } from './redact';
 import { diagnosticsRuntime } from './runtime';
@@ -19,47 +15,31 @@ export interface AreaSweep {
 
 export interface RetentionArea {
   area: string;
-  sweep(policy: RetentionPolicy, now: number): AreaSweep;
+  sweep(policy: typeof retentionPolicy, now: number): AreaSweep;
 }
 
-const policyKey = 'diagnostics-retention';
+export const retentionPolicy = Object.freeze({
+  logDays: 7,
+  logMegabytes: 64,
+  recordDays: auditLimits.permission_decisions.days,
+  taskDays: 30,
+  artifactDays: 30,
+});
+
 const reportKey = 'diagnostics-last-sweep';
 const intervalMs = 6 * 60 * 60_000;
 export const dayMs = 24 * 60 * 60_000;
 
-function readKey(db: Database, key: string): unknown {
-  const row = db.prepare('SELECT value FROM workspace_settings WHERE key = ?').get(key) as
-    { value: string } | undefined;
-  if (!row) return undefined;
-  try {
-    return JSON.parse(row.value);
-  } catch {
-    countDiagnostic('corrupt', key);
-    return undefined;
-  }
-}
-
-function writeKey(db: Database, key: string, value: unknown) {
-  db.prepare('INSERT OR REPLACE INTO workspace_settings (key, value) VALUES (?, ?)').run(
-    key,
-    JSON.stringify(value),
-  );
-}
-
-export function retentionPolicy(db: Database): RetentionPolicy {
-  const stored = readKey(db, policyKey);
-  const values: Record<string, unknown> =
-    stored && typeof stored === 'object' && !Array.isArray(stored) ? { ...stored } : {};
-  const valid = Object.entries(retentionPolicySchema.shape).flatMap(([key, schema]) => {
-    const parsed = schema.safeParse(values[key]);
-    return parsed.success ? [[key, parsed.data] as const] : [];
-  });
-  return retentionPolicySchema.parse(Object.fromEntries(valid));
-}
-
 export function lastSweep(db: Database): SweepReport | null {
-  const parsed = sweepReportSchema.safeParse(readKey(db, reportKey));
-  return parsed.success ? parsed.data : null;
+  const row = db.prepare('SELECT value FROM workspace_settings WHERE key = ?').get(reportKey) as
+    { value: string } | undefined;
+  if (!row) return null;
+  try {
+    return sweepReportSchema.parse(JSON.parse(row.value));
+  } catch {
+    countDiagnostic('corrupt', reportKey);
+    return null;
+  }
 }
 
 const recordTables = [
@@ -105,11 +85,10 @@ export function sweepStorage(
   areas: readonly RetentionArea[],
   now = Date.now(),
 ): SweepReport {
-  const policy = retentionPolicy(database());
   const report: SweepReport = { at: now, areas: [] };
   for (const { area, sweep } of [...fileAreas, ...recordAreas(database), ...areas]) {
     try {
-      const { removed, bytes = 0, failed = 0 } = sweep(policy, now);
+      const { removed, bytes = 0, failed = 0 } = sweep(retentionPolicy, now);
       if (failed) countDiagnostic('write-failure', `retention_${area}`, failed);
       if (removed || failed) report.areas.push({ area, removed, bytes, failed });
     } catch (error) {
@@ -118,7 +97,9 @@ export function sweepStorage(
     }
   }
   try {
-    writeKey(database(), reportKey, report);
+    database()
+      .prepare('INSERT OR REPLACE INTO workspace_settings (key, value) VALUES (?, ?)')
+      .run(reportKey, JSON.stringify(report));
     saveCounters(database());
   } catch (error) {
     reportWriteFailure('retention_report', error);
@@ -127,37 +108,22 @@ export function sweepStorage(
   return report;
 }
 
-let sweep: (() => SweepReport) | undefined;
-
-export function saveRetentionPolicy(
-  db: Database,
-  patch: Partial<RetentionPolicy>,
-): RetentionPolicy {
-  const next = retentionPolicySchema.parse({ ...retentionPolicy(db), ...patch });
-  writeKey(db, policyKey, next);
-  sweep?.();
-  return next;
-}
-
 export function startRetention(
   database: () => Database,
   areas: readonly RetentionArea[],
 ): () => void {
-  const run = () => sweepStorage(database, areas);
   const safely = () => {
     try {
-      run();
+      sweepStorage(database, areas);
     } catch (error) {
       logEvent('error', 'retention', 'sweep-failed', { error, data: { code: errorCode(error) } });
     }
   };
   safely();
-  sweep = run;
   const timer = setInterval(safely, intervalMs);
   timer.unref();
   return () => {
     clearInterval(timer);
-    sweep = undefined;
     try {
       saveCounters(database());
     } catch (error) {

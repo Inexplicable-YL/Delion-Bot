@@ -8,7 +8,6 @@ import {
   dayMs,
   lastSweep,
   retentionPolicy,
-  saveRetentionPolicy,
   startRetention,
   sweepStorage,
 } from '../../../../src/core/data/diagnostics/retention';
@@ -33,30 +32,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const setting = (value: string) =>
-  db
-    .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('diagnostics-retention', ?)")
-    .run(value);
-
-it('keeps valid choices when another stored value is damaged', () => {
-  setting('{"logDays":3,"recordDays":"never","taskDays":-1}');
-  expect(retentionPolicy(db)).toEqual({
-    logDays: 3,
-    logMegabytes: 64,
-    recordDays: 90,
-    taskDays: 30,
-    artifactDays: 30,
-  });
-  setting('{broken');
-  expect(retentionPolicy(db).logDays).toBe(7);
+it('recovers from a corrupt sweep report on the next cleanup', () => {
+  db.prepare("INSERT INTO workspace_settings VALUES ('diagnostics-last-sweep', ?)").run('{broken');
+  expect(lastSweep(db)).toBeNull();
   expect(counters(db).total).toContainEqual(expect.objectContaining({ kind: 'corrupt' }));
+  const report = sweepStorage(() => db, []);
+  expect(lastSweep(db)).toEqual(report);
 });
 
-it('removes only records older than the limit from every audit table', () => {
-  const today = Date.now();
-  const cutoff = today - 10 * dayMs;
+it('enforces the built-in cutoff across audit tables even with a saved preference', () => {
+  const cutoff = Date.now() - dayMs;
+  const sweepAt = cutoff + retentionPolicy.recordDays * dayMs;
   const tables = ['tool_audit', 'model_attempts', 'trace_events', 'permission_decisions'];
-  saveRetentionPolicy(db, { recordDays: 10 });
+  db.prepare("INSERT INTO workspace_settings VALUES ('diagnostics-retention', ?)").run(
+    '{"recordDays":10}',
+  );
   const insert = (id: string, at: number) =>
     db.exec(`
       INSERT INTO tool_audit (session_id, trace_id, tool_call_id, tool_name, started_at, duration_ms,
@@ -70,7 +60,7 @@ it('removes only records older than the limit from every audit table', () => {
     `);
   insert('expired', cutoff - 1);
   insert('boundary', cutoff);
-  const report = sweepStorage(() => db, [], today);
+  const report = sweepStorage(() => db, [], sweepAt);
   for (const table of tables)
     expect(db.prepare(`SELECT session_id FROM ${table}`).all()).toEqual([
       { session_id: 'boundary' },
@@ -109,25 +99,15 @@ it('continues with the other areas when one fails and reports the failure', () =
   );
 });
 
-it('sweeps at startup, on schedule and after a change', () => {
+it('sweeps at startup and on schedule until stopped', () => {
   vi.useFakeTimers();
   const sweep = vi.fn(() => ({ removed: 0 }));
   const stop = startRetention(() => db, [{ area: 'probe', sweep }]);
   expect(sweep).toHaveBeenCalledTimes(1);
   vi.advanceTimersByTime(6 * 60 * 60_000);
   expect(sweep).toHaveBeenCalledTimes(2);
-  expect(saveRetentionPolicy(db, { taskDays: 7 }).taskDays).toBe(7);
-  expect(sweep).toHaveBeenLastCalledWith(
-    expect.objectContaining({ taskDays: 7 }),
-    expect.any(Number),
-  );
   stop();
   vi.advanceTimersByTime(12 * 60 * 60_000);
-  expect(sweep).toHaveBeenCalledTimes(3);
+  expect(sweep).toHaveBeenCalledTimes(2);
   vi.useRealTimers();
-});
-
-it('rejects limits outside the allowed range', () => {
-  expect(() => saveRetentionPolicy(db, { logDays: 0 })).toThrow();
-  expect(retentionPolicy(db).logDays).toBe(7);
 });

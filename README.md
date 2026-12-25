@@ -206,7 +206,7 @@ Use **Always allow** on eligible cards to remember a choice for the session or p
 
 Automatic checks may send your latest request and the proposed action to your selected model provider and consume tokens. The checker receives no tools, attachments or tool history.
 
-Restricted modes limit writes but do not isolate all reads or network access. Protect backups of the application data directory: it contains chat history, attachments, and service settings. Search API keys and custom headers reside in the local database. If something goes wrong, Settings → Diagnostics & logs runs a self-check and creates a diagnostic bundle on your computer. Nothing is uploaded; review the bundle before you share it. See the [privacy terms](docs/privacy.md) for service-specific data flows and the [security policy](SECURITY.md) for private reports.
+Restricted modes limit writes but do not isolate all reads or network access. Protect backups of the application data directory: it contains chat history, attachments, and service settings. Search API keys and custom headers reside in the local database. Error logs and crash reports stay on this device. Nisyro backs up damaged chat files locally before repairing them. See the [privacy terms](docs/privacy.md) for service-specific data flows and the [security policy](SECURITY.md) for private reports.
 
 ## Build from source
 
