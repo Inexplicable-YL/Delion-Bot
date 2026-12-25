@@ -56,7 +56,11 @@ import {
   updateSessionVisibility,
 } from '../../../../src/core/agent/session/commands';
 import { askSession, cancelRun, shutdownSessions } from '../../../../src/core/agent/session/run';
-import { listSessions, preloadPi } from '../../../../src/core/agent/session/store';
+import {
+  listSessions,
+  preloadPi,
+  readSubagentType,
+} from '../../../../src/core/agent/session/store';
 import { readStoredTask } from '../../../../src/core/agent/tasks/task-history';
 import { sessionTurnRecords } from '../../../../src/core/agent/session/turns';
 import { taskHistory } from '../../../../src/core/agent/tasks/tasks';
@@ -220,6 +224,73 @@ it('keeps an explicitly read-only delegation restricted across follow-ups from a
   expect(attempts.every((result) => result.output?.isError)).toBe(true);
   expect(fakeWrite.execute).not.toHaveBeenCalled();
 }, 30000);
+
+it('locks the subagent type at creation and rejects switching it on resume or steering', async () => {
+  const parent = (await newSession(null)).sessionId!;
+  const runs: { id: string; readOnly?: boolean; restrictToReads?: boolean }[] = [];
+  let steer: (() => Promise<unknown>) | undefined;
+  const delegate = taskTool(
+    { id: parent, publish: () => {}, deliver: async () => {} },
+    root,
+    async (id, _prompt, _signal, _onEvent, options) => {
+      runs.push({
+        id,
+        readOnly: options?.readOnly,
+        restrictToReads: options?.restrictToReads,
+      });
+      await steer?.();
+      return { status: 'completed', reply: 'done' };
+    },
+    true,
+  );
+  let calls = 0;
+  const call = (args: object) =>
+    delegate.execute(
+      `call-${calls++}`,
+      { description: 'work', prompt: 'go', ...args },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+  const start = async (args: object) => ((await call(args)).details as SubagentDetails).taskId;
+
+  const worker = await start({});
+  const explore = await start({ readOnly: true });
+  const verifier = await start({ agent: 'verifier' });
+  const locked = await start({ agent: 'worker', readOnly: true });
+  expect([worker, explore, verifier, locked].map(readSubagentType)).toEqual([
+    'worker',
+    'explore',
+    'verifier',
+    'worker',
+  ]);
+  expect(runs.map(({ restrictToReads }) => restrictToReads)).toEqual([false, false, false, true]);
+
+  await expect(call({ agent: 'worker', taskId: explore })).rejects.toThrow('cannot change');
+  await expect(call({ agent: 'explore', taskId: worker })).rejects.toThrow('cannot change');
+  await expect(call({ agent: 'admin' })).rejects.toThrow();
+  expect(runs).toHaveLength(4);
+  expect(children(parent)).toHaveLength(4);
+
+  steer = () => expect(call({ agent: 'worker', taskId: explore })).rejects.toThrow('cannot change');
+  await call({ taskId: explore });
+  expect(runs.at(-1)!.id).toBe(explore);
+  expect(readSubagentType(explore)).toBe('explore');
+
+  state
+    .db!.prepare('UPDATE workspace_settings SET value=? WHERE key=?')
+    .run('unknown', 'session-agent:' + worker);
+  expect(readSubagentType(worker)).toBe('explore');
+  state.db!.prepare('DELETE FROM workspace_settings WHERE key=?').run('session-agent:' + worker);
+  expect(readSubagentType(worker)).toBe('worker');
+
+  await deleteSession(parent);
+  expect(
+    state
+      .db!.prepare('SELECT key FROM workspace_settings WHERE key=?')
+      .all('session-agent:' + explore),
+  ).toEqual([]);
+});
 
 it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会话；续接时保留它自己的对话', async () => {
   const parent = (await newSession(null)).sessionId!;
