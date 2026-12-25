@@ -1,3 +1,8 @@
+import { PublicationRevision } from './capabilities/revision';
+import { capabilityVisible, canAccess, type Operation } from './capabilities/access';
+import { CapabilityInventory } from './capabilities/inventory';
+import { CapabilityLifecycle } from './capabilities/lifecycle';
+import { DelegationLedger } from './capabilities/delegation';
 import { DefinitionIntake } from './definition';
 import { disclosed, type CatalogStage } from './disclosure';
 import type { ToolDisclosure } from '../../../capabilities/tool-search';
@@ -18,6 +23,7 @@ export interface CatalogSource {
   stableTools: ToolDefinition[];
   disclosure?: ToolDisclosure;
   revision?: () => number;
+  revisionSignal?: () => AbortSignal;
   stageTools?: (tools: ToolDefinition[], window: number, model: string) => CatalogStage;
   prepareTools?: (tools: ToolDefinition[], window: number, model: string) => ToolDefinition[];
   loadTools(mode: ExecutionMode): Promise<ToolDefinition[]>;
@@ -45,6 +51,20 @@ export function permissionChanged() {
 }
 export class TurnCatalog {
   private current?: BoundCatalog;
+  private readonly lifecycle = new CapabilityLifecycle();
+  readonly delegations = new DelegationLedger({
+    lookup: (name) => this.lifecycle.inventory?.get(name),
+    loaded: (name) => this.canInvoke(name, MCP_INVOKE_TOOL),
+  });
+  capability(name: string) {
+    return this.lifecycle.inventory?.get(name);
+  }
+  connectorServer(name: string) {
+    return this.lifecycle.inventory?.server(name);
+  }
+  inventory() {
+    return this.lifecycle.inventory?.snapshot();
+  }
   private readonly publication = new Publication(
     (name) => (this.canDispatch(name) ? this.current?.executable.get(name)?.execute : undefined),
     permissionChanged,
@@ -52,16 +72,15 @@ export class TurnCatalog {
   private readonly prefixes = new CatalogPrefix();
   private serial = 0;
   private generation = 0;
-  private revision = new AbortController();
+  private readonly revision = new PublicationRevision();
   get signal() {
-    return this.revision.signal;
+    return this.revision.current(this.source?.revisionSignal);
   }
   private invalidate() {
-    const last = this.revision;
-    this.revision = new AbortController();
     this.generation++;
+    this.delegations.clear();
     this.rebuild();
-    last.abort(new Error('The active tool catalog changed.'));
+    this.revision.replace();
   }
   private disabled: ReadonlySet<string>;
   private program: boolean;
@@ -93,9 +112,7 @@ export class TurnCatalog {
   }
   visible(name: string) {
     if (this.disabled.has(name)) return false;
-    return this.program
-      ? name !== MCP_INVOKE_TOOL
-      : name !== 'run_code' && name !== 'save_run_code_script';
+    return capabilityVisible(name, this.program);
   }
   available() {
     return Array.from(this.current?.executable.keys() ?? [])
@@ -107,30 +124,40 @@ export class TurnCatalog {
     if (!current) return [];
     return this.available().flatMap((name) => current.executable.get(name) ?? []);
   }
-  canDispatch(name: string) {
-    return (
-      this.fresh &&
-      this.visible(name) &&
-      (!this.source ||
-        Boolean(this.current?.executable.has(name) && this.source.getMode() === this.current.mode))
+  private permitted(name: string, operation: Operation, parent?: string) {
+    const source = this.source;
+    if (!source)
+      return (
+        this.visible(name) && (operation !== 'bind' || (this.program && !directOnly.has(name)))
+      );
+    const current = this.current;
+    const inventory = this.lifecycle.inventory;
+    if (!current || !inventory) return false;
+    return canAccess(
+      {
+        inventory,
+        session: source.owner,
+        program: this.program,
+        mode: current.mode,
+        epoch: this.epoch,
+        fresh: this.fresh,
+        active: source.getMode() === current.mode,
+        lookup: (key) => current.executable.get(key),
+        loaded: (tool) => disclosed(source.disclosure, tool),
+      },
+      name,
+      operation,
+      parent,
     );
   }
+  canDispatch(name: string) {
+    return this.permitted(name, 'dispatch');
+  }
   canInvoke(name: string, parent?: string) {
-    if (!this.canDispatch(name)) return false;
-    const tool = this.current?.executable.get(name);
-    if (!tool) return !this.source;
-    if (parent && parent === 'run_code' && !this.canBind(name)) return false;
-    if (tool.exposure === 'deferred')
-      return (
-        (parent === 'run_code' || parent === MCP_INVOKE_TOOL) &&
-        disclosed(this.source?.disclosure, tool)
-      );
-    return parent !== MCP_INVOKE_TOOL;
+    return this.permitted(name, 'invoke', parent);
   }
   canBind(name: string) {
-    if (!this.program || directOnly.has(name) || !this.canDispatch(name)) return false;
-    const tool = this.current?.executable.get(name);
-    return tool?.exposure !== 'model-only';
+    return this.permitted(name, 'bind');
   }
   declared() {
     const tools = this.current?.declarations;
@@ -182,23 +209,43 @@ export class TurnCatalog {
         bindToolPermissions(this.wrap(tool), source.owner, mode, source.getMode),
       );
     }
+    const inventory = new CapabilityInventory({
+      active,
+      declarations,
+      disabled: this.disabled,
+      direct: directOnly,
+    });
+    const route = modelIdentity(model);
+    const publication = this.lifecycle.prepare({
+      owner: source.owner,
+      mode,
+      route,
+      inventory,
+      revision,
+      program: this.program,
+    });
     try {
       this.publication.publish(
         api,
         declarations.values(),
         () =>
+          publication.current() &&
           source.getMode() === mode &&
           revision === source.revision?.() &&
           (stage?.current?.() ?? true),
-        stage?.commit,
+        () => {
+          stage?.commit();
+          publication.commit();
+        },
       );
     } catch (error) {
+      publication.fail(this.publication.needsRecovery);
       if (this.publication.needsRecovery) this.invalidate();
       throw error;
     }
     this.current = {
       mode,
-      route: modelIdentity(model),
+      route,
       definitions: input,
       original: new Map(definitions.map((t) => [t.name, t])),
       revision,

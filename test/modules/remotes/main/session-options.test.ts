@@ -31,6 +31,8 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
 }));
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
   mcpToolDefinitions: () => [],
+  mcpCatalogRevision: () => 0,
+  mcpCatalogSignal: () => new AbortController().signal,
   executeMcpTool: vi.fn(),
 }));
 vi.mock('../../../../src/core/capabilities/tools', () => ({

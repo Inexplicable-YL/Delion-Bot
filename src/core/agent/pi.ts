@@ -152,6 +152,7 @@ export interface OpenSessionInput {
     beforeRequest?: () => Promise<void>;
     disclosure?: ToolDisclosure;
     revision?: CatalogSource['revision'];
+    revisionSignal?: CatalogSource['revisionSignal'];
     stageTools?: CatalogSource['stageTools'];
     stableTools: ToolDefinition[];
     prepareTools?: (

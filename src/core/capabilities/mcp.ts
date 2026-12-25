@@ -1,3 +1,4 @@
+import { CapabilityChanges } from '../agent/turn/assembly/capabilities/revision';
 import { isDeepStrictEqual } from 'node:util';
 import { t as i18nT } from '../protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
@@ -123,10 +124,9 @@ interface ManagedServer {
   connecting: { done: Promise<void>; open?: (url: string) => Promise<void> } | null;
 }
 
-let catalogRevision = 0;
-export function mcpCatalogRevision() {
-  return catalogRevision;
-}
+const changes = new CapabilityChanges();
+export const mcpCatalogRevision = changes.revision;
+export const mcpCatalogSignal = changes.signal;
 const servers = new Map<string, ManagedServer>();
 
 const toolOwner = new Map<string, string>();
@@ -221,7 +221,7 @@ let managedConfigs: () => Promise<ManagedMcpServerConfig[]> = async () => [];
 
 export function provideManagedMcp(configs: () => Promise<ManagedMcpServerConfig[]>): void {
   managedConfigs = configs;
-  catalogRevision++;
+  changes.advance();
 }
 
 async function syncFromConfigs(): Promise<Set<string>> {
@@ -236,7 +236,7 @@ async function syncFromConfigs(): Promise<Set<string>> {
     const existing = servers.get(config.id);
     if (existing) {
       if (!isDeepStrictEqual(existing.config, config)) {
-        catalogRevision++;
+        changes.advance();
         void closeConnection(existing);
       }
       existing.config = config;
@@ -268,7 +268,7 @@ async function syncFromConfigs(): Promise<Set<string>> {
 }
 
 function dropAdoptedTools(entry: ManagedServer): void {
-  if (entry.tools.length) catalogRevision++;
+  if (entry.tools.length) changes.advance();
   for (const { namespaced } of entry.tools)
     if (toolOwner.get(namespaced) === entry.config.id) toolOwner.delete(namespaced);
   entry.tools = [];
@@ -287,7 +287,7 @@ async function closeConnection(entry: ManagedServer): Promise<void> {
 
 async function discardServer(entry: ManagedServer) {
   servers.delete(entry.config.id);
-  catalogRevision++;
+  changes.advance();
   dropAdoptedTools(entry);
   await entry.oauth?.dispose();
   return closeConnection(entry);
@@ -317,7 +317,7 @@ function adoptTools(entry: ManagedServer, tools: Tool[]): void {
     }
   }
   entry.tools = adopted;
-  catalogRevision++;
+  changes.advance();
   entry.toolCount = tools.length;
   entry.error = skipped.length
     ? i18nT('core.tools_with_the_same', { value0: skipped.join('、') })

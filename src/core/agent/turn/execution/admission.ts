@@ -1,3 +1,5 @@
+import { delegationError } from '../assembly/capabilities/delegation';
+import { MCP_INVOKE_TOOL } from '../../../capabilities/tool-search';
 import type { TurnCatalog } from '../assembly/catalog';
 import { directOnly } from '../../../capabilities/run-code';
 import { isDeepStrictEqual } from 'node:util';
@@ -24,7 +26,7 @@ export class ToolAdmission {
   private seen = new Set<string>();
   constructor(
     private catalog: Pick<TurnCatalog, 'epoch' | 'ptc' | 'signal' | 'canDispatch' | 'canBind'> &
-      Partial<Pick<TurnCatalog, 'canInvoke'>>,
+      Partial<Pick<TurnCatalog, 'canInvoke' | 'delegations'>>,
   ) {}
   private check(call: ToolCall) {
     const { toolName: name, parentToolCallId: parent } = call;
@@ -50,6 +52,10 @@ export class ToolAdmission {
         '](args).'
       );
     const caller = parent ? this.tickets.get(parent)?.call.toolName : undefined;
+    if (parent && caller === MCP_INVOKE_TOOL && this.tickets.has(call.toolCallId)) {
+      const issue = this.catalog.delegations?.verify(parent, call.toolCallId, name, call.input);
+      if (issue) return delegationError(issue);
+    }
     if (this.catalog.canInvoke && !this.catalog.canInvoke(name, caller))
       return 'This tool needs a current schema and an authorized caller.';
   }
@@ -61,6 +67,14 @@ export class ToolAdmission {
     const reason = this.check(call);
     if (reason) return reason;
     const parent = call.parentToolCallId ? this.tickets.get(call.parentToolCallId) : undefined;
+    if (parent?.call.toolName === MCP_INVOKE_TOOL && this.catalog.delegations) {
+      const issue = this.catalog.delegations.claim(parent.call.toolCallId, {
+        id,
+        name: call.toolName,
+        input: call.input,
+      });
+      if (issue) return delegationError(issue);
+    }
     const release = new AbortController();
     const links = [this.catalog.signal, release.signal];
     if (parent) links.push(parent.signal);
@@ -107,6 +121,10 @@ export class ToolAdmission {
     if (reason) return reason;
     if (!validateToolArguments(ticket.call.input).valid) return 'Expected JSON tool arguments.';
     ticket.approved = structuredClone(ticket.call.input);
+    if (ticket.call.toolName === MCP_INVOKE_TOOL && this.catalog.delegations) {
+      const issue = this.catalog.delegations.authorize({ id, input: ticket.call.input });
+      if (issue) return delegationError(issue);
+    }
     ticket.state = 'ready';
   }
   start(id: string, name: string, input?: unknown) {
@@ -174,6 +192,8 @@ export class ToolAdmission {
     if (!ticket || !this.active(id) || ticket.children.size || !validateToolArguments(input).valid)
       return expired;
     const proposed = structuredClone(input);
+    const delegated = this.check({ ...ticket.call, input: proposed });
+    if (delegated) return delegated;
     const reviewed = { ...ticket.call, input: structuredClone(proposed) };
     ticket.state = 'checking';
     const reason = await authorize(reviewed);
@@ -187,6 +207,10 @@ export class ToolAdmission {
       !isDeepStrictEqual(proposed, reviewed.input)
     )
       return expired;
+    if (ticket.call.toolName === MCP_INVOKE_TOOL && this.catalog.delegations) {
+      const issue = this.catalog.delegations.authorize({ id, input: proposed });
+      if (issue) return delegationError(issue);
+    }
     ticket.approved = proposed;
     ticket.state = 'running';
   }
@@ -200,6 +224,7 @@ export class ToolAdmission {
     const ticket = this.tickets.get(id);
     if (!ticket) return;
     this.tickets.delete(id);
+    this.catalog.delegations?.release(id);
     if (ticket.call.parentToolCallId)
       this.tickets.get(ticket.call.parentToolCallId)?.children.delete(id);
     for (const child of ticket.children) this.finish(child);

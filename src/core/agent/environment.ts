@@ -1,3 +1,4 @@
+import { ownConnector } from './turn/assembly/capabilities/ownership';
 import { prepareDisclosure } from './turn/assembly/disclosure';
 import { ManagedSkills } from './turn/assembly/managed-skills';
 import { t as i18nT } from '../protocol/i18n';
@@ -23,7 +24,7 @@ import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-
 import { getAgentInstruction, getProjectChatContext, personalContext } from './prompt/instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
 import { loadPi, type OpenSessionInput } from './pi';
-import { mcpToolDefinitions, mcpCatalogRevision } from '../capabilities/mcp';
+import { mcpToolDefinitions, mcpCatalogRevision, mcpCatalogSignal } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
 import { runCodeScripts } from '../capabilities/run-code-scripts';
 import { createRunCodeTool } from '../capabilities/run-code';
@@ -274,6 +275,7 @@ ${
           disclosure,
           stableTools: builtinTools('full'),
           revision: mcpCatalogRevision,
+          revisionSignal: mcpCatalogSignal,
           stageTools(tools, window, model) {
             const definition = tools.find((tool) => tool.name === 'run_code');
             const program = definition && programs.get(definition.execute);
@@ -714,11 +716,25 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
       },
     };
     if (decision === 'deny') return [];
-    if (mode === 'full') return [tool];
+    const binding =
+      mode === 'full'
+        ? tool
+        : confirmTool(tool, session, (args) =>
+            connectorConfirmation(
+              source,
+              definition.name,
+              approvalKey,
+              args,
+              verifiedRead,
+              decision,
+            ),
+          );
     return [
-      confirmTool(tool, session, (args) =>
-        connectorConfirmation(source, definition.name, approvalKey, args, verifiedRead, decision),
-      ),
+      ownConnector(binding, {
+        server: tool.namespace?.name ?? source.name,
+        approvalKey,
+        readOnly: verifiedRead,
+      }),
     ];
   });
 }

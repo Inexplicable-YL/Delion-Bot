@@ -15,6 +15,7 @@ vi.mock('../../../src/core/capabilities/skills', () => ({
 }));
 vi.mock('../../../src/core/capabilities/mcp', () => ({
   mcpCatalogRevision: () => 0,
+  mcpCatalogSignal: () => new AbortController().signal,
   mcpToolDefinitions: async () => [],
 }));
 
