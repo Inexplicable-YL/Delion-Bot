@@ -13,6 +13,14 @@ interface Assembly {
   bindings: readonly Declaration[];
   mode: string;
   epoch: number;
+  attempts?: number;
+  updates?: {
+    toolsChanged: boolean;
+    permissionChanged: boolean;
+    scriptsChanged: boolean;
+    collaborationChanged: boolean;
+    projectChanged: boolean;
+  };
 }
 const assemblies = channel('nisyro.agent.turn.assembly');
 const changes = channel('nisyro.agent.turn.prefix');
@@ -60,6 +68,8 @@ export class AssemblyObservation {
       if (changed.length) changes.publish({ ...id, changed });
       assemblies.publish({
         ...id,
+        preparationAttempts: input.attempts,
+        updates: input.updates,
         declared: input.tools.length,
         executable: input.bindings.length,
         fingerprint: current,

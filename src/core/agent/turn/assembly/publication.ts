@@ -31,9 +31,17 @@ function identify(tool: ToolDefinition) {
     promptGuidelines,
   ]);
 }
+function detached(tool: ToolDefinition): ToolDefinition {
+  return {
+    ...tool,
+    parameters: structuredClone(tool.parameters),
+    ...(tool.namespace && { namespace: structuredClone(tool.namespace) }),
+    ...(tool.promptGuidelines && { promptGuidelines: structuredClone(tool.promptGuidelines) }),
+  };
+}
 function capture(tool: ToolDefinition) {
   const effective = bindToolTimeout(tool);
-  const definition = { ...tool, parameters: structuredClone(effective.parameters) };
+  const definition = detached({ ...tool, parameters: effective.parameters });
   return { definition, identity: identify(definition) };
 }
 export class Publication {
@@ -53,8 +61,7 @@ export class Publication {
   private bind(record: Installed): ToolDefinition {
     const { name } = record.definition;
     return {
-      ...record.definition,
-      parameters: structuredClone(record.definition.parameters),
+      ...detached(record.definition),
       execute: (...args) => {
         if (!this.usable || this.installed.get(name)?.token !== record.token)
           return Promise.resolve(this.unavailable());

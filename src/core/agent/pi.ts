@@ -1,3 +1,5 @@
+import { RequestPreparation } from './turn/assembly/preparation';
+import { requestPlan } from './turn/assembly/request-plan';
 import { AssemblyObservation } from './turn/assembly/observation';
 import type { FileTransport } from './turn/provider/payload';
 import { TurnProgress } from './turn/execution/progress/observer';
@@ -54,7 +56,7 @@ import { exceedsEditBudget } from './tools/edit-budget';
 import { roundedIntegerPath } from './stream/tool-argument-stream';
 import { guardStream, type RequestMeter } from './stream/stream-guard';
 import { guardRunaway } from './tools/runaway-guard';
-import { PLAN_PROMPT, PLAN_RESEARCH_PROMPT, DEFAULT_PROMPT } from './prompt/collaboration-prompt';
+
 import type { ExecutionMode } from './sandbox/mode';
 import {
   MEMORY_EXTRACTION_PROMPT,
@@ -74,12 +76,7 @@ import {
   type SystemReminderTask,
 } from './context/system-reminder';
 import type { QuestionPolicy } from '../capabilities/ask-user';
-import {
-  permissionSnapshot,
-  projectSnapshot,
-  type RequestView,
-  scriptCatalogUpdate,
-} from './context/request-prefix';
+import { type RequestView } from './context/request-prefix';
 import { splitMeta } from './session/message-input';
 import {
   loadPi,
@@ -224,8 +221,6 @@ function projectInstructionText(
     .join('\n\n');
 }
 
-const COLLABORATION_STATE = 'nisyro-collaboration-state';
-
 export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
   const pi = await loadPi();
   const { getCurrentSystemMessage } = await import('@earendil-works/pi-ai');
@@ -237,7 +232,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const audit = input.auditSessionId
     ? toolAudit(input.auditSessionId, () => hostPorts().database(), scope)
     : undefined;
-  let refreshScripts = true;
+  const preparation = new RequestPreparation();
   let ptc = input.ptc?.enabled ?? false;
   const turnCatalog = new TurnCatalog(permissions, input.disabledTools, ptc, (tool) =>
     wrapToolExecution(tool),
@@ -401,7 +396,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             sessionManager.appendCustomMessageEntry('nisyro-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
           segments.clear();
-          refreshScripts = true;
+          preparation.reset();
           readFiles.clear();
           turnCatalog.rebuild();
           assembly.reset();
@@ -421,12 +416,15 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               current.id,
             );
           }
-          refreshScripts = true;
+          preparation.reset();
           ptc = nextPtc;
           turnCatalog.setProgram(ptc);
           if (input.ptc) turnCatalog.activate(api);
         });
         api.on('session_tree', () => {
+          preparation.reset();
+          assembly.reset();
+          turnCatalog.rebuild();
           segments.clear();
           readFiles.clear();
         });
@@ -579,7 +577,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         api.on('tool_result', async (event) => {
           const { toolName, toolCallId, input: args, isError } = event;
           admission.finish(toolCallId);
-          if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
+          if (toolName === 'save_run_code_script' && !isError) preparation.reset();
           if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
             const key = fileKey(args.path);
             if (key !== null) readFiles.add(key);
@@ -702,9 +700,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       (count, prompt) => count + (splitMeta(prompt).meta.images?.length ?? 0),
       0,
     );
-  let collaborationPrompt: string | null | undefined;
-  let activeCollaboration: string | null | undefined;
-  let collaborationResolved = false;
   if (audit) session.subscribe(audit.observe);
   if (scopedResources) {
     const { selectedSkills } = scopedResources;
@@ -728,118 +723,63 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
 
     session.agent.prepareRequest = async (request, signal) => {
       signal?.throwIfAborted();
-      await permissions.beforeRequest?.();
-      const loadedMode = await turnCatalog.refresh(api, request.model, signal);
-      const available = turnCatalog.available();
-      const messages = sessionManager.buildSessionContext().messages;
-      const changes = getToolStateChanges(
-        getCurrentTools(messages),
-        session.agent.state.tools.map(toToolDeclaration),
-      );
-      if (changes.toolsAdded.length || changes.toolsRemoved.length)
-        sessionManager.appendMessage({
-          role: 'system',
-          content: '',
-          timestamp: Date.now(),
-          ...changes,
-        });
-      view.canReadSession = available.includes('session_read');
-      const canReview = available.includes('exit_plan_mode');
-      const prefix = turnCatalog.prefix(
-        request.model,
-        permissions.prompt(loadedMode, new Set(available)),
-      );
-      const catalog = ptc ? runCodeCatalog(prefix.tools, request.model) : '';
-      assembly.record({
-        model: request.model.id,
-        mode: loadedMode,
-        epoch: turnCatalog.epoch,
-        tools: session.agent.state.tools,
-        bindings: prefix.tools,
-        prompt: prefix.prompt,
-        program: catalog,
-      });
-      const snapshot = permissionSnapshot(
-        messages,
-        prefix.prompt,
-        loadedMode,
-        permissions.projectId,
-        catalog,
-      );
-      if (snapshot.changed)
-        sessionManager.appendCustomMessageEntry(
-          snapshot.type,
-          snapshot.content,
-          false,
-          snapshot.details,
-        );
-      if (ptc && input.ptc?.scriptCatalog && refreshScripts) {
-        const paths = await input.ptc.scriptCatalog(signal ?? new AbortController().signal);
-        signal?.throwIfAborted();
-        const update = scriptCatalogUpdate(messages, paths, request.model.contextWindow);
-        if (update)
-          sessionManager.appendCustomMessageEntry(
-            update.type,
-            update.content,
-            false,
-            update.details,
+      await preparation.prepare(
+        {
+          catalog: turnCatalog,
+          currentMode: () => permissions.getMode(),
+          load: async (cancellation) => {
+            await permissions.beforeRequest?.();
+            cancellation.throwIfAborted();
+            return turnCatalog.refresh(api, request.model, cancellation);
+          },
+          readScripts: input.ptc?.scriptCatalog,
+          model: request.model,
+          branch: () => sessionManager.getLeafId(),
+        },
+        signal,
+        ({ mode, epoch, scripts, attempts }) => {
+          const available = turnCatalog.available();
+          const messages = sessionManager.buildSessionContext().messages;
+          const tools = session.agent.state.tools;
+          const changes = getToolStateChanges(
+            getCurrentTools(messages),
+            tools.map(toToolDeclaration),
           );
-        refreshScripts = false;
-      }
-      if (!collaborationResolved) {
-        const collaborationState = sessionManager
-          .getBranch()
-          .findLast((entry) => entry.type === 'custom' && entry.customType === COLLABORATION_STATE);
-        const storedPrompt =
-          collaborationState?.type === 'custom' &&
-          collaborationState.data &&
-          typeof collaborationState.data === 'object' &&
-          'prompt' in collaborationState.data
-            ? (collaborationState.data as { prompt: unknown }).prompt
-            : undefined;
-        const collaborationEntry = sessionManager
-          .getBranch()
-          .findLast(
-            (entry) =>
-              entry.type === 'message' &&
-              entry.message.role === 'system' &&
-              entry.message.sections?.collaboration_mode,
+          const prefix = turnCatalog.prefix(
+            request.model,
+            permissions.prompt(mode, new Set(available)),
           );
-        activeCollaboration =
-          storedPrompt === null || typeof storedPrompt === 'string'
-            ? storedPrompt
-            : collaborationEntry?.type === 'message' && collaborationEntry.message.role === 'system'
-              ? collaborationEntry.message.sections?.collaboration_mode
-              : undefined;
-        collaborationResolved = true;
-      }
-      const planPrompt = `<collaboration_mode>\n${PLAN_PROMPT}\n</collaboration_mode>`;
-      const researchPrompt = `<collaboration_mode>\n${PLAN_RESEARCH_PROMPT}\n</collaboration_mode>`;
-      collaborationPrompt =
-        loadedMode === 'plan'
-          ? canReview
-            ? planPrompt
-            : researchPrompt
-          : activeCollaboration === planPrompt && canReview
-            ? `<collaboration_mode>\n${DEFAULT_PROMPT}\n</collaboration_mode>`
-            : activeCollaboration === researchPrompt || (!canReview && activeCollaboration)
-              ? null
-              : activeCollaboration;
-      if (collaborationPrompt !== undefined && collaborationPrompt !== activeCollaboration) {
-        activeCollaboration = collaborationPrompt;
-        sessionManager.appendCustomEntry(COLLABORATION_STATE, { prompt: collaborationPrompt });
-      }
-      view.prefix = {
-        catalog,
-        catalogId: snapshot.details.catalogId,
-        includeScripts: Boolean(ptc && input.ptc?.scriptCatalog),
-        collaboration: activeCollaboration,
-      };
-      const project = projectSnapshot(
-        messages,
-        projectInstructionText(input.projectInstructions?.() ?? []),
+          const catalog = turnCatalog.ptc ? runCodeCatalog(prefix.tools, request.model) : '';
+          const publish = requestPlan(sessionManager, view, {
+            messages,
+            changes,
+            available,
+            mode,
+            projectId: permissions.projectId,
+            permission: prefix.prompt,
+            catalog,
+            includeScripts: Boolean(turnCatalog.ptc && input.ptc?.scriptCatalog),
+            paths: scripts,
+            window: request.model.contextWindow,
+            project: projectInstructionText(input.projectInstructions?.() ?? []),
+          });
+          return () => {
+            const updates = publish();
+            assembly.record({
+              model: request.model.id,
+              mode,
+              epoch,
+              tools,
+              bindings: prefix.tools,
+              prompt: prefix.prompt,
+              program: catalog,
+              attempts,
+              updates,
+            });
+          };
+        },
       );
-      if (project) sessionManager.appendCustomMessageEntry(project.type, project.content, false);
+      signal?.throwIfAborted();
       const result = await previous?.(request, signal);
       return result || undefined;
     };
