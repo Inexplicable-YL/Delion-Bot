@@ -1,10 +1,14 @@
 import { expect, it } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { CapabilityInventory } from '../../../../../../src/core/agent/turn/assembly/capabilities/inventory';
-import { ownConnector } from '../../../../../../src/core/agent/turn/assembly/capabilities/ownership';
+import { connectorDigest } from '../../../../../../src/core/capabilities/connector-results';
+import {
+  bindOrigin,
+  ownConnector,
+} from '../../../../../../src/core/agent/turn/assembly/capabilities/ownership';
 import { CapabilityLifecycle } from '../../../../../../src/core/agent/turn/assembly/capabilities/lifecycle';
 import { DelegationLedger } from '../../../../../../src/core/agent/turn/assembly/capabilities/delegation';
-function inventory(owner = 'one', name = 'mcp_docs') {
+function connector(owner: string, name = 'mcp_docs') {
   const tool: ToolDefinition = {
     name,
     label: 'tool',
@@ -16,7 +20,10 @@ function inventory(owner = 'one', name = 'mcp_docs') {
       return { content: [], details: undefined };
     },
   };
-  ownConnector(tool, { server: 'docs', approvalKey: owner, readOnly: true });
+  return ownConnector(tool, { server: 'docs', approvalKey: owner, readOnly: true });
+}
+function inventory(owner = 'one', name = 'mcp_docs') {
+  const tool = connector(owner, name);
   const tools = new Map([[name, tool]]);
   return new CapabilityInventory({
     active: tools,
@@ -25,6 +32,19 @@ function inventory(owner = 'one', name = 'mcp_docs') {
     direct: new Set(['run_code']),
   });
 }
+it('keeps disclosed schemas usable through wrappers only for the original connector authority', () => {
+  const source = connector('approved');
+  const wrapper = { ...source, execute: source.execute.bind(source) };
+  const replacement = connector('different');
+  const originalDigest = connectorDigest(source);
+  const replacementDigest = connectorDigest(replacement);
+  expect(connectorDigest(bindOrigin(source, wrapper))).toBe(originalDigest);
+  expect(replacementDigest).not.toBe(originalDigest);
+  expect(() => bindOrigin(replacement, wrapper)).toThrow(/ownership mismatch/);
+  expect(() => bindOrigin(source, { ...wrapper, name: 'mcp_other' })).toThrow(/ownership mismatch/);
+  expect(connectorDigest(wrapper)).toBe(originalDigest);
+  expect(connectorDigest(replacement)).toBe(replacementDigest);
+});
 it('distinguishes changed connector authority without emitting names or configuration', () => {
   const one = inventory('private-owner');
   const next = inventory('other-owner');

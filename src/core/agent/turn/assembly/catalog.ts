@@ -1,3 +1,4 @@
+import { bindOrigin } from './capabilities/ownership';
 import { dependencyOf, DisclosureContinuity } from './capabilities/dependencies';
 import { PublicationRevision } from './capabilities/revision';
 import { capabilityVisible, canAccess, type Operation } from './capabilities/access';
@@ -217,7 +218,7 @@ export class TurnCatalog {
         declarations.set(name, { ...stable, parameters: tool.parameters });
       executable.set(
         name,
-        bindToolPermissions(this.wrap(tool), source.owner, mode, source.getMode),
+        bindOrigin(tool, bindToolPermissions(this.wrap(tool), source.owner, mode, source.getMode)),
       );
     }
     const inventory = new CapabilityInventory({

@@ -25,6 +25,15 @@ export function ownConnector<T extends ToolDefinition>(tool: T, source: Connecto
   });
   return tool;
 }
+export function bindOrigin(original: ToolDefinition, wrapped: ToolDefinition) {
+  const origin = origins.get(original.execute);
+  if (!origin) return wrapped;
+  const existing = origins.get(wrapped.execute);
+  if (original.name !== wrapped.name || (existing && existing.key !== origin.key))
+    throw new Error('Connector ownership mismatch');
+  origins.set(wrapped.execute, origin);
+  return wrapped;
+}
 export function ownerOf(tool: ToolDefinition): ToolOwner {
   const connector = origins.get(tool.execute);
   if (connector) return { ...connector };
