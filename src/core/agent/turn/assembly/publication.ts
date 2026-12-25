@@ -71,7 +71,12 @@ export class Publication {
       },
     };
   }
-  publish(api: Registrar, tools: Iterable<ToolDefinition>, stillCurrent: () => boolean) {
+  publish(
+    api: Registrar,
+    tools: Iterable<ToolDefinition>,
+    stillCurrent: () => boolean,
+    commit?: () => void,
+  ) {
     if (this.publishing) throw new Error('Cannot publish a tool catalog recursively');
     const next = new Map<string, Installed>();
     const changes: Installed[] = [];
@@ -91,6 +96,7 @@ export class Publication {
     try {
       for (const record of changes) api.registerTool(this.bind(record));
       if (!stillCurrent()) throw new Error('Permissions changed during tool registration');
+      commit?.();
       this.installed = next;
       this.uncertain = false;
     } catch (error) {

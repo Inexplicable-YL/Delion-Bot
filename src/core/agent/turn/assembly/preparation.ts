@@ -2,6 +2,7 @@ import { waitFor } from '../provider/source';
 import { modelIdentity, type ModelKey } from './prefix';
 import type { ExecutionMode } from '../../sandbox/mode';
 interface Source {
+  readonly fresh?: boolean;
   readonly epoch: number;
   readonly mode: ExecutionMode | undefined;
   readonly ptc: boolean;
@@ -57,6 +58,7 @@ export class RequestPreparation {
           return (
             generation === this.invalidation &&
             catalog.epoch === epoch &&
+            catalog.fresh !== false &&
             catalog.mode === mode &&
             dependencies.currentMode() === mode &&
             catalog.ptc === program &&

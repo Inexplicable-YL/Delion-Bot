@@ -6,7 +6,7 @@ import { requestPlan } from './turn/assembly/request-plan';
 import { AssemblyObservation } from './turn/assembly/observation';
 import type { FileTransport } from './turn/provider/payload';
 import { TurnProgress } from './turn/execution/progress/observer';
-import { TurnCatalog } from './turn/assembly/catalog';
+import { TurnCatalog, type CatalogSource } from './turn/assembly/catalog';
 import { ToolAdmission } from './turn/execution/admission';
 import { completeAuxiliary } from './turn/provider/completion';
 import { t as i18nT } from '../protocol/i18n';
@@ -150,6 +150,8 @@ export interface OpenSessionInput {
     getMode: () => ExecutionMode;
     beforeRequest?: () => Promise<void>;
     disclosure?: ToolDisclosure;
+    revision?: CatalogSource['revision'];
+    stageTools?: CatalogSource['stageTools'];
     stableTools: ToolDefinition[];
     prepareTools?: (
       tools: ToolDefinition[],

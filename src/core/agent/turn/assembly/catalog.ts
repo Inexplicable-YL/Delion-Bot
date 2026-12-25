@@ -1,3 +1,6 @@
+import { DefinitionIntake } from './definition';
+import { disclosed, type CatalogStage } from './disclosure';
+import type { ToolDisclosure } from '../../../capabilities/tool-search';
 import { Publication } from './publication';
 import { CatalogPrefix, modelIdentity, type ModelKey } from './prefix';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -13,13 +16,18 @@ export interface CatalogSource {
   mode: ExecutionMode;
   getMode(): ExecutionMode;
   stableTools: ToolDefinition[];
+  disclosure?: ToolDisclosure;
+  revision?: () => number;
+  stageTools?: (tools: ToolDefinition[], window: number, model: string) => CatalogStage;
   prepareTools?: (tools: ToolDefinition[], window: number, model: string) => ToolDefinition[];
   loadTools(mode: ExecutionMode): Promise<ToolDefinition[]>;
 }
 interface BoundCatalog {
+  revision?: number;
   mode: ExecutionMode;
   route: string;
   definitions: ToolDefinition[];
+  original: ReadonlyMap<string, ToolDefinition>;
   executable: ReadonlyMap<string, ToolDefinition>;
   declarations: ReadonlyMap<string, ToolDefinition>;
 }
@@ -34,15 +42,6 @@ export function permissionChanged() {
     details: { errorCode: 'PERMISSION_CHANGED' },
     isError: true,
   };
-}
-function unique(tools: readonly ToolDefinition[]) {
-  const names = new Map<string, ToolDefinition>();
-  for (const tool of tools) {
-    if (!tool.name.trim() || tool.name.includes('\0')) throw new Error('Invalid tool identifier');
-    if (names.has(tool.name)) throw new Error('Ambiguous tool registration: ' + tool.name);
-    names.set(tool.name, tool);
-  }
-  return names;
 }
 export class TurnCatalog {
   private current?: BoundCatalog;
@@ -81,6 +80,9 @@ export class TurnCatalog {
   get mode() {
     return this.current?.mode;
   }
+  get fresh() {
+    return this.publication.usable && this.current?.revision === this.source?.revision?.();
+  }
   get ptc() {
     return this.program;
   }
@@ -107,11 +109,23 @@ export class TurnCatalog {
   }
   canDispatch(name: string) {
     return (
-      this.publication.usable &&
+      this.fresh &&
       this.visible(name) &&
       (!this.source ||
         Boolean(this.current?.executable.has(name) && this.source.getMode() === this.current.mode))
     );
+  }
+  canInvoke(name: string, parent?: string) {
+    if (!this.canDispatch(name)) return false;
+    const tool = this.current?.executable.get(name);
+    if (!tool) return !this.source;
+    if (parent && parent === 'run_code' && !this.canBind(name)) return false;
+    if (tool.exposure === 'deferred')
+      return (
+        (parent === 'run_code' || parent === MCP_INVOKE_TOOL) &&
+        disclosed(this.source?.disclosure, tool)
+      );
+    return parent !== MCP_INVOKE_TOOL;
   }
   canBind(name: string) {
     if (!this.program || directOnly.has(name) || !this.canDispatch(name)) return false;
@@ -129,7 +143,15 @@ export class TurnCatalog {
     this.prefixes.clear();
   }
   prefix(model: ModelKey, prompt: string) {
-    return this.prefixes.project(model, this.generation, prompt, this.bindings());
+    const intake = new DefinitionIntake();
+    const bindings = this.bindings().map((tool) => {
+      const original = this.current?.original.get(tool.name);
+      if (!original || original.namespace || original.name !== tool.name || this.source?.stageTools)
+        return tool;
+      const latest = intake.capture(original);
+      return { ...tool, parameters: latest.parameters, description: latest.description };
+    });
+    return this.prefixes.project(model, this.generation, prompt, bindings);
   }
   activate(api: CatalogApi) {
     const names = this.declared();
@@ -138,16 +160,21 @@ export class TurnCatalog {
   register(api: CatalogApi, definitions: ToolDefinition[], mode: ExecutionMode, model: ModelKey) {
     const source = this.source;
     if (!source) return;
+    const revision = source.revision?.();
+    const intake = new DefinitionIntake();
+    const input = Array.from(intake.collect(definitions).values());
+    const stage = source.stageTools?.(input, model.contextWindow, model.id);
     const prepared =
-      source.prepareTools?.(definitions, model.contextWindow, model.id) ?? definitions;
-    const active = unique(prepared);
-    const declarations = unique(source.stableTools);
+      stage?.tools ?? source.prepareTools?.(input, model.contextWindow, model.id) ?? input;
+    const active = intake.collect(prepared);
+    const declarations = intake.collect(source.stableTools);
     const executable = new Map<string, ToolDefinition>();
     for (const name of [...active.keys()].sort()) {
       const tool = active.get(name);
       if (!tool) continue;
       const stable = declarations.get(name);
-      if (!stable || stable.exposure !== tool.exposure) declarations.set(name, tool);
+      if (!stable || stable.exposure !== tool.exposure || tool.namespace || stable.namespace)
+        declarations.set(name, tool);
       else if (stable.parameters !== tool.parameters)
         declarations.set(name, { ...stable, parameters: tool.parameters });
       executable.set(
@@ -156,7 +183,15 @@ export class TurnCatalog {
       );
     }
     try {
-      this.publication.publish(api, declarations.values(), () => source.getMode() === mode);
+      this.publication.publish(
+        api,
+        declarations.values(),
+        () =>
+          source.getMode() === mode &&
+          revision === source.revision?.() &&
+          (stage?.current?.() ?? true),
+        stage?.commit,
+      );
     } catch (error) {
       if (this.publication.needsRecovery) this.invalidate();
       throw error;
@@ -164,7 +199,9 @@ export class TurnCatalog {
     this.current = {
       mode,
       route: modelIdentity(model),
-      definitions,
+      definitions: input,
+      original: new Map(definitions.map((t) => [t.name, t])),
+      revision,
       executable,
       declarations,
     };
@@ -178,7 +215,7 @@ export class TurnCatalog {
       signal?.throwIfAborted();
       const mode = source.getMode();
       const last = this.current;
-      const changed = last.mode !== mode || this.publication.needsRecovery;
+      const changed = last.mode !== mode || this.publication.needsRecovery || !this.fresh;
       const tools = changed ? await source.loadTools(mode) : last.definitions;
       signal?.throwIfAborted();
       if (serial !== this.serial) throw new Error('Tool catalog refresh superseded');

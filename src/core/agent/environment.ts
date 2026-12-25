@@ -1,3 +1,4 @@
+import { prepareDisclosure } from './turn/assembly/disclosure';
 import { ManagedSkills } from './turn/assembly/managed-skills';
 import { t as i18nT } from '../protocol/i18n';
 import { dirname } from 'node:path';
@@ -22,14 +23,13 @@ import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-
 import { getAgentInstruction, getProjectChatContext, personalContext } from './prompt/instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
 import { loadPi, type OpenSessionInput } from './pi';
-import { mcpToolDefinitions } from '../capabilities/mcp';
+import { mcpToolDefinitions, mcpCatalogRevision } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
 import { runCodeScripts } from '../capabilities/run-code-scripts';
 import { createRunCodeTool } from '../capabilities/run-code';
 import { createProgramOutput } from '../capabilities/run-code-output';
 import {
   createToolDisclosure,
-  discloseConnectorTools,
   MCP_INVOKE_TOOL,
   toolDisclosurePrompt,
   TOOL_SEARCH_TOOL,
@@ -186,11 +186,11 @@ export function agentEnvironment() {
         ? undefined
         : runCodeScripts(owner.id, project, instructions?.check);
       const requestView: NonNullable<OpenSessionInput['requestView']> = {};
-      let program: ReturnType<typeof createRunCodeTool>;
+      const program = createRunCodeTool(owner.id, disclosure, scripts?.load);
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
-        program = createRunCodeTool(owner.id, disclosure, scripts?.load);
+
         return [
           ...fileTools,
           ...(command ? [command] : []),
@@ -205,7 +205,7 @@ export function agentEnvironment() {
           ...sessionCapabilities(meta, owner.id, current, requestView, instructions?.check),
         ];
       };
-      let connectorTools = new Set<ToolDefinition>();
+      const connectorTools = new WeakSet<ToolDefinition['execute']>();
       let connectorWindow = Infinity;
       let connectorModel: string | undefined;
       const loadTools = async (current: ExecutionMode) => {
@@ -225,7 +225,7 @@ export function agentEnvironment() {
                 mirroredSkills.set(skill.name, skill);
         }
         const connectors = await mcpTools(owner.id, current);
-        connectorTools = new Set(connectors);
+        for (const connector of connectors) connectorTools.add(connector.execute);
         return [...builtinTools(current), ...connectors];
       };
       const customTools = await loadTools(mode);
@@ -267,20 +267,24 @@ ${
           getMode: () => readPermissionMode(owner.id),
           disclosure,
           stableTools: builtinTools('full'),
-          prepareTools(tools, contextWindow, modelId) {
-            connectorModel = modelId;
-            connectorWindow = contextWindow;
-            const connectors = tools.filter((tool) => connectorTools.has(tool));
-            return [
-              ...tools.filter((tool) => !connectorTools.has(tool)),
-              ...discloseConnectorTools(
-                disclosure,
-                connectors,
-                !disabled.has(TOOL_SEARCH_TOOL),
-                contextWindow,
-                modelId,
-              ),
-            ];
+          revision: mcpCatalogRevision,
+          stageTools(tools, window, model) {
+            const connectors = new Set(
+              tools.filter((tool) => connectorTools.has(tool.execute)).map((tool) => tool.name),
+            );
+            return prepareDisclosure({
+              disclosure,
+              tools,
+              connectors,
+              disabled,
+              window,
+              model,
+              enabled: !disabled.has(TOOL_SEARCH_TOOL),
+              publish: (id, size) => {
+                connectorModel = id;
+                connectorWindow = size;
+              },
+            });
           },
           loadTools,
           prompt(current, available) {

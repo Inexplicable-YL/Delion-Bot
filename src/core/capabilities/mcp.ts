@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { t as i18nT } from '../protocol/i18n';
 import { createHash, randomUUID } from 'node:crypto';
 import { addAbortListener } from 'node:events';
@@ -122,6 +123,10 @@ interface ManagedServer {
   connecting: { done: Promise<void>; open?: (url: string) => Promise<void> } | null;
 }
 
+let catalogRevision = 0;
+export function mcpCatalogRevision() {
+  return catalogRevision;
+}
 const servers = new Map<string, ManagedServer>();
 
 const toolOwner = new Map<string, string>();
@@ -216,6 +221,7 @@ let managedConfigs: () => Promise<ManagedMcpServerConfig[]> = async () => [];
 
 export function provideManagedMcp(configs: () => Promise<ManagedMcpServerConfig[]>): void {
   managedConfigs = configs;
+  catalogRevision++;
 }
 
 async function syncFromConfigs(): Promise<Set<string>> {
@@ -228,8 +234,13 @@ async function syncFromConfigs(): Promise<Set<string>> {
     }
   for (const config of configs) {
     const existing = servers.get(config.id);
-    if (existing) existing.config = config;
-    else
+    if (existing) {
+      if (!isDeepStrictEqual(existing.config, config)) {
+        catalogRevision++;
+        void closeConnection(existing);
+      }
+      existing.config = config;
+    } else
       servers.set(config.id, {
         config,
         client: null,
@@ -257,7 +268,9 @@ async function syncFromConfigs(): Promise<Set<string>> {
 }
 
 function dropAdoptedTools(entry: ManagedServer): void {
-  for (const { namespaced } of entry.tools) toolOwner.delete(namespaced);
+  if (entry.tools.length) catalogRevision++;
+  for (const { namespaced } of entry.tools)
+    if (toolOwner.get(namespaced) === entry.config.id) toolOwner.delete(namespaced);
   entry.tools = [];
 }
 
@@ -274,6 +287,8 @@ async function closeConnection(entry: ManagedServer): Promise<void> {
 
 async function discardServer(entry: ManagedServer) {
   servers.delete(entry.config.id);
+  catalogRevision++;
+  dropAdoptedTools(entry);
   await entry.oauth?.dispose();
   return closeConnection(entry);
 }
@@ -302,6 +317,7 @@ function adoptTools(entry: ManagedServer, tools: Tool[]): void {
     }
   }
   entry.tools = adopted;
+  catalogRevision++;
   entry.toolCount = tools.length;
   entry.error = skipped.length
     ? i18nT('core.tools_with_the_same', { value0: skipped.join('、') })
@@ -463,7 +479,7 @@ export async function mcpToolDefinitions(managedOnly = false): Promise<DynamicTo
         approvalKey: 'connector-tool:' + JSON.stringify([approvalId, tool.name]),
         readOnly,
         execute: (input, signal, requireReadOnly) =>
-          executeMcpTool(namespaced, input, config, signal, requireReadOnly && tool),
+          executeMcpTool(namespaced, input, config, signal, requireReadOnly && tool, tool),
       });
     }
   }
@@ -497,6 +513,7 @@ export async function executeMcpTool(
   expectedConfig?: McpServerConfig,
   signal?: AbortSignal,
   expectedReadOnlyTool?: Tool | false,
+  expectedDefinition?: Tool,
 ): Promise<
   | {
       ok: true;
@@ -579,7 +596,11 @@ export async function executeMcpTool(
         message: `MCP server ${entry.config.name} does not provide the tool ${name}`,
       },
     };
-  if (expectedReadOnlyTool && (!managedIds.has(entry.config.id) || !declaredReadOnly(tool)))
+  if (
+    (expectedDefinition && !isDeepStrictEqual(tool, expectedDefinition)) ||
+    (expectedConfig && !isDeepStrictEqual(expectedConfig, entry.config)) ||
+    (expectedReadOnlyTool && (!managedIds.has(entry.config.id) || !declaredReadOnly(tool)))
+  )
     return {
       ok: false,
       error: { code: 'NOT_CONFIGURED', message: 'The connector tool changed; start a new call' },

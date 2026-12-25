@@ -23,7 +23,8 @@ export class ToolAdmission {
   private tickets = new Map<string, Ticket>();
   private seen = new Set<string>();
   constructor(
-    private catalog: Pick<TurnCatalog, 'epoch' | 'ptc' | 'signal' | 'canDispatch' | 'canBind'>,
+    private catalog: Pick<TurnCatalog, 'epoch' | 'ptc' | 'signal' | 'canDispatch' | 'canBind'> &
+      Partial<Pick<TurnCatalog, 'canInvoke'>>,
   ) {}
   private check(call: ToolCall) {
     const { toolName: name, parentToolCallId: parent } = call;
@@ -48,6 +49,9 @@ export class ToolAdmission {
         JSON.stringify(name) +
         '](args).'
       );
+    const caller = parent ? this.tickets.get(parent)?.call.toolName : undefined;
+    if (this.catalog.canInvoke && !this.catalog.canInvoke(name, caller))
+      return 'This tool needs a current schema and an authorized caller.';
   }
   reserve(call: ToolCall) {
     const id = call.toolCallId;
