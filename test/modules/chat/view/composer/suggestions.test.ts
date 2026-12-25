@@ -54,6 +54,26 @@ it('优先列出已连接连接器、可用技能，再列能力和通用建议'
   ]);
 });
 
+it('组间权重微弱递减，连接器不会独占推荐位', () => {
+  expect(randomSuggestionOrder(() => 0.5).map(({ group }) => group)).toEqual([
+    ...Array(13).fill('connector'),
+    ...Array(7).fill('skill'),
+    ...Array(2).fill('capability'),
+    ...Array(7).fill('starter'),
+  ]);
+  let index = 0;
+  const boosted = randomSuggestionOrder(() => {
+    const current = index++;
+    return current === 20 ? 0.999 : 0.001;
+  });
+  expect(boosted[0]?.id).toBe('web-fetch');
+  const picked = pickChatSuggestions(
+    boosted,
+    availability(['gmail', 'slack', 'notion', 'github'], { webFetch: true }),
+  );
+  expect(picked.some(({ group }) => group !== 'connector')).toBe(true);
+});
+
 it('新连接器、技能和通用建议都在候选中', () => {
   const ids = new Set(order.map(({ id }) => id));
   for (const id of ['googledocs', 'googlesheets', 'linear', 'jira', 'discord', 'figma']) {

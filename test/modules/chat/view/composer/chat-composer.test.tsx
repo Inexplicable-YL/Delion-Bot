@@ -607,6 +607,7 @@ it('附件添加完成前显示加载卡片并拦截发送，相同内容不会�
 });
 
 it('新对话只建议可用的 Agent 操作，点击时将任务写入聊天草稿', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
   const webSearchKey = ['capabilities', 'webSearchOptions'];
   const entries = [{ id: 'search-id', name: 'Search', provider: 'brave' }];
   queryClient.setQueryDefaults(['capabilities'], { staleTime: Infinity });
@@ -679,6 +680,7 @@ it('新对话只建议可用的 Agent 操作，点击时将任务写入聊天草
 });
 
 it('新对话的技能建议附带技能 token，并过滤未启用技能', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
   queryClient.setQueryDefaults(['capabilities'], { staleTime: Infinity });
   queryClient.setQueryData(['capabilities', 'builtin'], []);
   queryClient.setQueryData(
