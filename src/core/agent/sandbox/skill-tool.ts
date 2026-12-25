@@ -1,3 +1,5 @@
+import { readManagedSkill } from '../turn/assembly/skills/reader';
+import { validateSkillRequest } from '../turn/assembly/skills/authority';
 import { ManagedSkills } from '../turn/assembly/managed-skills';
 import { readSkillFile, skillSizeLimit as maxSkillBytes } from '../turn/assembly/skill-read';
 import { skillPage, type SkillRequest } from './skill-pages';
@@ -135,9 +137,14 @@ export function scopedSkillTool(
     } as ToolDefinition['parameters'],
     async execute(_id, request: SkillRequest, signal, _update, context) {
       const { name, query = '', offset = 0, limit = 50 } = request;
-      const instructions = (body: string) => {
+      const instructions = (body: string, authority: string) => {
         try {
-          const { text, details } = skillPage(body, request, context.model?.contextWindow ?? 65536);
+          const { text, details } = skillPage(
+            body,
+            request,
+            context.model?.contextWindow ?? 65536,
+            authority,
+          );
           return { content: [{ type: 'text' as const, text }], details };
         } catch (error) {
           return text(error instanceof Error ? error.message : 'Invalid skill page.', true);
@@ -150,6 +157,8 @@ export function scopedSkillTool(
       });
       try {
         signal?.throwIfAborted();
+        const error = validateSkillRequest(request);
+        if (error) return text(error, true);
         const catalog =
           projectSkills ?? (project ? await scopedProjectSkills(project, signal) : undefined);
         signal?.throwIfAborted();
@@ -176,29 +185,30 @@ export function scopedSkillTool(
             ),
           );
         }
-        const requested = selectedSkills.get(name);
-        const entry = directory.resolve(name, requested);
-        if (!entry) return text('The skill does not exist or is disabled.', true);
-        let body: string | undefined;
-        if (entry.source === 'project') {
-          if (!project) return text('The skill does not exist or is disabled.', true);
-          const deadline = AbortSignal.timeout(10000);
-          const result = await inspectCommandPath(
-            [project],
-            entry.path,
-            { action: 'read', limit: maxSkillBytes + 1 },
-            signal ? AbortSignal.any([signal, deadline]) : deadline,
-          );
-          if (result.error) return text(result.error, true);
-          const bytes = Buffer.from(result.data ?? '', 'base64');
-          if (bytes.length <= maxSkillBytes)
-            body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        } else body = await readSkillFile(entry.path, signal);
-        signal?.throwIfAborted();
-        if (body === undefined) return text('Unable to read the skill instructions.', true);
-        if (selectedSkills.get(name) !== requested || !snapshot().matches(entry, requested))
-          return text('The skill instructions changed.', true);
-        return instructions(body);
+        const result = await readManagedSkill({
+          name,
+          selected: selectedSkills,
+          signal,
+          resolve: (name, origin) => snapshot().resolve(name, origin),
+          parse: async (body) =>
+            (await loadPi()).parseFrontmatter<SkillFrontmatter>(body).frontmatter,
+          read: async (entry, cancellation) => {
+            if (entry.source !== 'project') return readSkillFile(entry.path, cancellation);
+            if (!project) return;
+            const result = await inspectCommandPath(
+              [project],
+              entry.path,
+              { action: 'read', limit: maxSkillBytes + 1 },
+              cancellation,
+            );
+            if (result.error || result.limited || result.nextByteOffset) return;
+            const bytes = Buffer.from(result.data ?? '', 'base64');
+            if (bytes.length <= maxSkillBytes)
+              return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+          },
+        });
+        if ('error' in result) return text(result.error, true);
+        return instructions(result.body, result.revision);
       } catch {
         signal?.throwIfAborted();
         return text('Unable to read the skill instructions.', true);

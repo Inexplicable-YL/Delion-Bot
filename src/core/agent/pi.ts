@@ -1,3 +1,4 @@
+import { clearSelections, selectSkills } from './turn/assembly/skills/selection';
 import { ContextRecovery } from './turn/runner/compaction/recovery/coordinator';
 import { CompactionSources } from './turn/runner/compaction/source';
 import { ResultDelivery } from './turn/execution/results/delivery';
@@ -675,15 +676,14 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   if (scopedResources) {
     const { selectedSkills } = scopedResources;
     session.subscribe((event) => {
-      if (event.type === 'agent_settled') selectedSkills.clear();
+      if (event.type === 'agent_settled') clearSelections(selectedSkills);
       if (event.type !== 'message_end' || event.message.role !== 'user') return;
       const { content } = event.message;
       const text =
         typeof content === 'string'
           ? content
           : content.find((block) => block.type === 'text')?.text;
-      for (const { token } of splitMeta(text ?? '').meta.tokens ?? [])
-        if (token.kind === 'skill') selectedSkills.set(token.name, token.origin);
+      selectSkills(selectedSkills, splitMeta(text ?? '').meta.tokens ?? []);
     });
   }
   if (permissions && permissionApi) {

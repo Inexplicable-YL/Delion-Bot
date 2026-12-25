@@ -16,12 +16,12 @@ export interface SkillRequest {
   revision?: string;
 }
 
-export function skillPage(body: string, request: SkillRequest, window: number) {
+export function skillPage(body: string, request: SkillRequest, window: number, authority = '') {
   const { offset, limit = 50, query, outline, section, revision } = request;
   const budget = Math.max(2048, Math.min(24576, Math.floor(window / 2)));
   if (outline && section !== undefined) throw new Error('Choose either outline or section.');
   if (section !== undefined && query) throw new Error('Omit query when reading a section.');
-  const digest = createHash('sha256').update(body).digest('hex').slice(0, 16);
+  const digest = createHash('sha256').update(authority).update(body).digest('hex').slice(0, 16);
   if (revision && digest !== revision)
     throw new Error('Skill changed. Read again without a revision or offset.');
   if (
