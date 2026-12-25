@@ -1,3 +1,5 @@
+import { enqueueNotice } from '../turn/runner/input/notices';
+import { finishSteering, steeringPending } from '../turn/runner/input/ownership';
 import { TurnCapture } from '../turn/runner/capture';
 import { TurnSettlement } from '../turn/runner/settlement';
 import { sessionCompaction } from '../turn/runner/compaction/session';
@@ -96,7 +98,12 @@ import {
 import { generateSessionTitles } from './title';
 import { removePendingInput } from './inputs';
 import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
-import { noticeMessage, undeliveredNotices, unrecordedTaskNotices } from './task-notices';
+import {
+  noticeDelivery,
+  noticeMessage,
+  undeliveredNotices,
+  unrecordedTaskNotices,
+} from './task-notices';
 import { repairDanglingToolResults } from './repair';
 import { prepareResume } from './resume';
 import { checkpointSession, forgetSession, recordInterruptedCalls } from './integrity/check';
@@ -757,41 +764,46 @@ function unfinishedTurn(entry: Live): string | undefined {
   return last.turnId;
 }
 
-async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
-  if (closingSessions || notice.collected) return;
-  if (row(id).archived) return;
-  const entry = await ensureLive(id);
-  if (closingSessions || notice.collected || row(id).archived) return;
-  if (
-    !wake ||
-    (entry.goal?.status === 'blocked' &&
-      exhausted(entry.goal.budget) &&
-      entry.goalTasks?.has(notice.details.taskId))
-  ) {
-    await entry.session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
-    return;
-  }
-  const run = entry.run;
-  if (run && !run.finishing && !run.cancelled && entry.session.isStreaming) {
-    run.notices.push(notice);
-    return;
-  }
-  if (run || entry.session.isCompacting) {
-    await (run ? run.done : entry.session.waitForIdle());
-    return deliverTaskNotice(id, notice, wake);
-  }
-  const turnId = unfinishedTurn(entry) ?? randomUUID();
-  const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
-  await runTurn(
-    id,
-    entry,
-    turnId,
-    [],
-    () => entry.session.sendCustomMessage(message, { triggerTurn: true }),
-    'background',
-  );
+function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
+  return noticeDelivery.deliver(id, notice, wake, async (item, dispatch) => {
+    while (dispatch.current() && !closingSessions) {
+      if (row(id).archived) return;
+      const entry = await ensureLive(id);
+      if (closingSessions || !dispatch.current() || row(id).archived) return;
+      const run = entry.run;
+      const shouldWake =
+        dispatch.shouldWake() &&
+        !(
+          entry.goal?.status === 'blocked' &&
+          exhausted(entry.goal.budget) &&
+          entry.goalTasks?.has(item.details.taskId)
+        );
+      if (!shouldWake) {
+        await entry.session.sendCustomMessage(noticeMessage(item), { triggerTurn: false });
+        return;
+      }
+      if (run && !run.finishing && !run.cancelled && entry.session.isStreaming) {
+        enqueueNotice(run.notices, item);
+        return;
+      }
+      if (run || entry.session.isCompacting) {
+        await (run ? run.done : entry.session.waitForIdle());
+        continue;
+      }
+      const turnId = unfinishedTurn(entry) ?? randomUUID();
+      const message = noticeMessage({ ...item, details: { ...item.details, turnId } });
+      await runTurn(
+        id,
+        entry,
+        turnId,
+        [],
+        () => entry.session.sendCustomMessage(message, { triggerTurn: true }),
+        'background',
+      );
+      return;
+    }
+  });
 }
-
 async function deliverPendingTaskNotices(id: string, entry: Live) {
   for (const notice of unrecordedTaskNotices(id, entry)) {
     try {
@@ -1077,7 +1089,7 @@ async function runTurn(
     enabled: autoCompact,
     threshold: window,
     customTrigger: autoCompaction !== undefined,
-    pending: () => awaitingAnswer || run.steers.length > 0,
+    pending: () => awaitingAnswer || run.steers.length > 0 || steeringPending(run),
     error: (error) => console.error(i18nT('core.session_automatic_compression_failed'), error),
   });
   const report = observeTurn(entry.session, {
@@ -1143,8 +1155,9 @@ async function runTurn(
         }),
     });
     try {
+      run.finishing = true;
+      await finishSteering(run);
       if (status !== 'completed' && entry.hooks) {
-        run.finishing = true;
         await entry.hooks
           .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
             status,
@@ -1161,7 +1174,6 @@ async function runTurn(
           failure,
         ),
       );
-      run.finishing = true;
       settlement.record('clock', () => {
         stopGoalClock(entry);
         limitGoal(entry);
