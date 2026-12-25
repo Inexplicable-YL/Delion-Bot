@@ -1,3 +1,4 @@
+import { CompactionSources } from './turn/runner/compaction/source';
 import { ResultDelivery } from './turn/execution/results/delivery';
 import { ToolPreflight } from './turn/execution/preflight';
 import { TurnExecutor } from './turn/execution/executor';
@@ -364,6 +365,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           toolHooks?.reset();
           admission.reset();
         });
+        const sources = new CompactionSources();
         let pendingCheckpoint = '';
         api.on('session_compact', async ({ fromExtension, reason, compactionEntry }) => {
           const checkpoint = reminders.afterCompaction(sessionManager.getBranch());
@@ -371,6 +373,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           if (!fromExtension && pendingCheckpoint)
             sessionManager.appendCustomMessageEntry('nisyro-checkpoint', pendingCheckpoint, false);
           pendingCheckpoint = '';
+          sources.clear();
           segments.clear();
           preparation.reset();
           readFiles.clear();
@@ -401,116 +404,134 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           preparation.reset();
           assembly.reset();
           turnCatalog.rebuild();
+          sources.clear();
           segments.clear();
           readFiles.clear();
         });
-        api.on('session_before_compact', async (event) => {
-          const verdict = await hooks?.beforeCompact(
-            event.reason,
-            event.customInstructions,
-            event.signal,
-          );
-          if (verdict?.block) return { cancel: true };
-          pendingCheckpoint = '';
-          const activeModel = session.model ?? model;
-          const attemptId = compactionDiagnostics.begin({
-            reason: event.reason,
-            model: activeModel.id,
-            beforeTokens: event.preparation.tokensBefore,
-            beforeMessages:
-              event.preparation.messagesToSummarize.length +
-              event.preparation.turnPrefixMessages.length,
+        api.on('session_before_compact', async (original) => {
+          const source = sources.begin({
+            branch: original.branchEntries,
+            readBranch: () => sessionManager.getBranch(),
+            model: () => session.model ?? model,
+            signal: original.signal,
           });
-          const entryIds = new Set(
-            event.branchEntries.map(({ id }) => id).filter((id): id is string => Boolean(id)),
-          );
-          const audit = (
-            result: {
-              summary: string;
-              details?: unknown;
-              tokensBefore: number;
-              firstKeptEntryId: string;
-            },
-            modelId: string,
-            sourceMessages?: readonly AgentMessage[],
-          ) => {
-            const auditResult = auditCompaction({
-              summary: result.summary,
-              details: result.details,
-              beforeTokens: result.tokensBefore,
-              firstKeptEntryId: result.firstKeptEntryId,
-              entryIds,
-              modelId,
-              window: activeModel.contextWindow,
-              reason: event.reason,
-              ...(sourceMessages?.length && { sourceMessages }),
-            });
-            publishCompactionAudit(auditResult, { reason: event.reason });
-            return auditResult;
-          };
-          let plan;
+          const event = { ...original, signal: source.signal };
           try {
-            plan = await planCompaction(
-              event.reason === 'threshold' && input.preferLocalCompaction?.()
-                ? { ...event, customInstructions: '--trim' }
-                : event,
-              activeModel,
-              pi.estimateTokens,
-              input.compactionSelection,
-              view,
+            const verdict = await hooks?.beforeCompact(
+              event.reason,
+              event.customInstructions,
+              event.signal,
             );
-          } catch (error) {
-            compactionDiagnostics.fail(attemptId, error);
-            throw error;
-          }
-          if (plan.kind === 'cancel') {
-            compactionDiagnostics.finish(attemptId, { outcome: 'cancelled' });
-            hooks?.compactionFinished();
-            return { cancel: true };
-          }
-          if (plan.kind === 'trim') {
-            const auditResult = audit(plan.compaction, activeModel.id);
-            compactionDiagnostics.finish(attemptId, {
-              outcome: 'trim',
-              audit: auditResult.summary,
-            });
-            return { compaction: plan.compaction };
-          }
-          pendingCheckpoint = plan.evidence;
-          try {
-            const compaction = await segments.compact(plan, event);
-            if (compaction) {
-              const auditResult = audit(
-                compaction,
-                plan.target?.model.id ?? activeModel.id,
-                plan.messages,
-              );
-              compactionDiagnostics.finish(attemptId, {
-                outcome: 'summary',
-                audit: auditResult.summary,
-                ...(auditResult.metrics?.segments !== undefined && {
-                  segments: auditResult.metrics.segments,
-                }),
-                ...(compaction.usage && { usage: compaction.usage }),
-                ...(plan.target && { targetModel: plan.target.model.id }),
-              });
-              return { compaction };
-            }
-            compactionDiagnostics.finish(attemptId, { outcome: 'cancelled' });
-          } catch (error) {
-            event.signal.throwIfAborted();
-            if (plan.target) {
-              compactionDiagnostics.fail(attemptId, error);
-              return;
-            }
+            if (verdict?.block || source.changed()) return { cancel: true };
             pendingCheckpoint = '';
-            const emergency = plan.emergency().compaction;
-            const auditResult = audit(emergency, activeModel.id, plan.messages);
-            compactionDiagnostics.finish(attemptId, {
-              outcome: 'trim',
-              audit: auditResult.summary,
+            const activeModel = session.model ?? model;
+            const attemptId = compactionDiagnostics.begin({
+              reason: event.reason,
+              model: activeModel.id,
+              beforeTokens: event.preparation.tokensBefore,
+              beforeMessages:
+                event.preparation.messagesToSummarize.length +
+                event.preparation.turnPrefixMessages.length,
             });
-            return { compaction: emergency };
+            const entryIds = new Set(
+              event.branchEntries.map(({ id }) => id).filter((id): id is string => Boolean(id)),
+            );
+            const audit = (
+              result: {
+                summary: string;
+                details?: unknown;
+                tokensBefore: number;
+                firstKeptEntryId: string;
+              },
+              modelId: string,
+              sourceMessages?: readonly AgentMessage[],
+            ) => {
+              const auditResult = auditCompaction({
+                summary: result.summary,
+                details: result.details,
+                beforeTokens: result.tokensBefore,
+                firstKeptEntryId: result.firstKeptEntryId,
+                entryIds,
+                modelId,
+                window: activeModel.contextWindow,
+                reason: event.reason,
+                ...(sourceMessages?.length && { sourceMessages }),
+              });
+              publishCompactionAudit(auditResult, { reason: event.reason });
+              return auditResult;
+            };
+            const cancel = () => {
+              pendingCheckpoint = '';
+              compactionDiagnostics.finish(attemptId, { outcome: 'cancelled' });
+              hooks?.compactionFinished();
+              return { cancel: true as const };
+            };
+            let plan;
+            try {
+              plan = await planCompaction(
+                event.reason === 'threshold' && input.preferLocalCompaction?.()
+                  ? { ...event, customInstructions: '--trim' }
+                  : event,
+                activeModel,
+                pi.estimateTokens,
+                input.compactionSelection,
+                view,
+              );
+            } catch (error) {
+              if (source.changed()) return cancel();
+              compactionDiagnostics.fail(attemptId, error);
+              throw error;
+            }
+            if (plan.kind === 'cancel' || !source.valid(event.preparation.firstKeptEntryId))
+              return cancel();
+            if (plan.kind === 'trim') {
+              const auditResult = audit(plan.compaction, activeModel.id);
+              compactionDiagnostics.finish(attemptId, {
+                outcome: 'trim',
+                audit: auditResult.summary,
+              });
+              return { compaction: plan.compaction };
+            }
+            pendingCheckpoint = plan.evidence;
+            try {
+              const compaction = await segments.compact(plan, event);
+              if (!source.valid(event.preparation.firstKeptEntryId)) return cancel();
+              if (compaction) {
+                const auditResult = audit(
+                  compaction,
+                  plan.target?.model.id ?? activeModel.id,
+                  plan.messages,
+                );
+                compactionDiagnostics.finish(attemptId, {
+                  outcome: 'summary',
+                  audit: auditResult.summary,
+                  ...(auditResult.metrics?.segments !== undefined && {
+                    segments: auditResult.metrics.segments,
+                  }),
+                  ...(compaction.usage && { usage: compaction.usage }),
+                  ...(plan.target && { targetModel: plan.target.model.id }),
+                });
+                return { compaction };
+              }
+              compactionDiagnostics.finish(attemptId, { outcome: 'cancelled' });
+            } catch (error) {
+              if (!source.valid(event.preparation.firstKeptEntryId)) return cancel();
+              event.signal.throwIfAborted();
+              if (plan.target) {
+                compactionDiagnostics.fail(attemptId, error);
+                return;
+              }
+              pendingCheckpoint = '';
+              const emergency = plan.emergency().compaction;
+              const auditResult = audit(emergency, activeModel.id, plan.messages);
+              compactionDiagnostics.finish(attemptId, {
+                outcome: 'trim',
+                audit: auditResult.summary,
+              });
+              return { compaction: emergency };
+            }
+          } finally {
+            sources.end(source);
           }
         });
         const preflight = new ToolPreflight({
