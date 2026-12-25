@@ -18,6 +18,7 @@ interface ToolEnvironment {
   checkEdit: (name: string, input: Record<string, unknown>) => string | undefined;
   denied: (id: string) => void;
   audit?: (id: string, work: () => Promise<Result>) => Promise<Result>;
+  executed?: (id: string, input: unknown) => void;
   pendingImages: () => number;
   sessionId?: string;
   turnId?: () => string | undefined;
@@ -79,6 +80,7 @@ export class TurnExecutor {
       const execute = async (): Promise<Result> => {
         signal?.throwIfAborted();
         if (!lease.approved(args)) return revoked();
+        environment.executed?.(id, args);
         const prepared = tool.name === 'run_code' ? programContext(context, environment) : context;
         const update = updates.begin();
         events.begin();
@@ -117,6 +119,7 @@ export class TurnExecutor {
       throw error;
     } finally {
       updates.close();
+
       lease.complete();
       events.finish(disposition);
     }

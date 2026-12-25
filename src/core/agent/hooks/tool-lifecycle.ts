@@ -1,3 +1,4 @@
+import { HookWindow } from '../turn/execution/results/hook-window';
 import type {
   SessionManager,
   ToolCallEventResult,
@@ -14,7 +15,7 @@ import { saveResultProjection } from './result-projection';
 import type { SessionHooks } from './runner';
 
 interface Call extends ToolOperation {
-  reviewSignal: AbortSignal;
+  closeReview: () => void;
   started: number;
   context?: string;
   validate: ValidateRewrite;
@@ -93,12 +94,14 @@ function resultPatch(
 }
 
 export class HookToolLifecycle {
+  private readonly lifetime = new HookWindow();
   private readonly calls = new Map<string, Call>();
   private readonly seen = new Set<string>();
 
   constructor(private readonly hooks: SessionHooks) {}
 
   reset() {
+    this.lifetime.reset();
     this.calls.clear();
     this.seen.clear();
   }
@@ -113,9 +116,12 @@ export class HookToolLifecycle {
     this.seen.add(id);
     const server = name.startsWith('mcp_') ? definition()?.namespace?.name : undefined;
     const parent = parentId ? this.calls.get(parentId) : undefined;
+    const review = this.lifetime.open(this.hooks.signal, signal);
     const call: Call = {
       hooks: this.hooks,
-      reviewSignal: signal ? AbortSignal.any([this.hooks.signal, signal]) : this.hooks.signal,
+      reviewSignal: review.signal,
+      closeReview: review.close,
+      turn: this.hooks.currentTurn,
       id,
       parentId,
       name,
@@ -127,7 +133,20 @@ export class HookToolLifecycle {
       promptId: this.hooks.currentPrompt,
     };
     this.calls.set(id, call);
-    return preflight(call);
+    try {
+      const verdict = await preflight(call);
+      if (!review.live() || this.calls.get(id) !== call) {
+        if (this.calls.get(id) === call) this.calls.delete(id);
+        return { block: true, reason: 'Tool operation superseded.' };
+      }
+      if (verdict?.block) this.calls.delete(id);
+      return verdict;
+    } catch (cause) {
+      if (this.calls.get(id) === call) this.calls.delete(id);
+      throw cause;
+    } finally {
+      if (this.calls.get(id) !== call) review.close();
+    }
   }
 
   async execute<T>(
@@ -137,11 +156,12 @@ export class HookToolLifecycle {
   ) {
     const call = this.calls.get(id);
     if (!call) return run();
+    call.reviewSignal.throwIfAborted();
     try {
       return await withToolOperation(call, run);
     } catch (error) {
       if (!(error instanceof HookRewrite)) throw error;
-      call.hooks.signal.throwIfAborted();
+      call.reviewSignal.throwIfAborted();
       call.rewritten = true;
       call.authorization = undefined;
       const replacement = await call.validate(error.input);
@@ -150,37 +170,58 @@ export class HookToolLifecycle {
       replaceArguments(call.input, replacement);
       const blocked = await preflight(call);
       if (blocked?.block) throw new Error(blocked.reason);
+      call.reviewSignal.throwIfAborted();
       const reason = await recheck(call.input);
       if (reason) throw new Error(reason);
       call.hooks.signal.throwIfAborted();
       call.reviewSignal.throwIfAborted();
       if (this.calls.get(id) !== call) throw new Error('Tool operation superseded.');
-      return withToolOperation(call, run);
+      return await withToolOperation(call, run);
+    } finally {
+      call.closeReview();
     }
   }
 
-  async after(event: ToolResultEvent, manager: Pick<SessionManager, 'appendCustomEntry'>) {
+  abandon(id: string) {
+    const call = this.calls.get(id);
+    if (!call) return;
+    this.calls.delete(id);
+    call.closeReview();
+  }
+  async after(
+    event: ToolResultEvent,
+    manager: Pick<SessionManager, 'appendCustomEntry'>,
+    owner?: AbortSignal,
+  ) {
     const { toolCallId: id, toolName: name, parentToolCallId: parentId, input } = event;
     const call = this.calls.get(id);
+    if (call && (call.name !== name || call.parentId !== parentId)) return;
     this.calls.delete(id);
-    if (this.hooks.signal.aborted) return;
-    const data: HookPayload = {
-      tool_name: name,
-      mcp_server: call?.server,
-      tool_input: call?.input ?? input,
-      tool_use_id: id,
-      parent_tool_use_id: parentId,
-      ...resultPayload(event, call?.origin),
-      ...(call && { tool_duration_ms: Date.now() - call.started, prompt_id: call.promptId }),
-    };
-    const verdict = await this.hooks.emit(
-      data.is_error ? 'PostToolUseFailure' : 'PostToolUse',
-      data,
-      this.hooks.signal,
-    );
-    if (parentId) return resultPatch(event, verdict, call?.context);
-    const context = combine(call?.context, verdict.context);
-    if (context || verdict.result !== undefined)
-      saveResultProjection(manager, { id, name, context, result: verdict.result });
+    call?.closeReview();
+    const post = this.lifetime.open(this.hooks.signal, owner);
+    try {
+      if (!post.live()) return;
+      const data: HookPayload = {
+        tool_name: name,
+        mcp_server: call?.server,
+        tool_input: call?.input ?? input,
+        tool_use_id: id,
+        parent_tool_use_id: parentId,
+        ...resultPayload(event, call?.origin),
+        ...(call && { tool_duration_ms: Date.now() - call.started, prompt_id: call.promptId }),
+      };
+      const verdict = await this.hooks.emit(
+        data.is_error ? 'PostToolUseFailure' : 'PostToolUse',
+        data,
+        post.signal,
+      );
+      if (!post.live()) return;
+      if (parentId) return resultPatch(event, verdict, call?.context);
+      const context = combine(call?.context, verdict.context);
+      if (context || verdict.result !== undefined)
+        saveResultProjection(manager, { id, name, context, result: verdict.result });
+    } finally {
+      post.close();
+    }
   }
 }

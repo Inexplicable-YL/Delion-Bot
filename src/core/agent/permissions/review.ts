@@ -1,7 +1,7 @@
 import { addAbortListener } from 'node:events';
 import { requestApproval, type Approval, type ApprovalRequest } from '../../ports';
 import { t } from '../../protocol/i18n';
-import { hookApproval } from '../hooks/permissions';
+import { approvalWindow, hookApproval } from '../hooks/permissions';
 import { goalMeter } from '../goal/goal';
 import { modelRuntime } from '../model/model-runtime';
 import { live } from '../session/live';
@@ -62,16 +62,32 @@ export async function authorize(
   action?: ReviewAction,
   canRewrite = false,
 ): Promise<Approval> {
-  const { session, signal, grant } = request;
+  const { session, grant } = request;
+  const entry = live.get(session);
+  const hooks = entry?.hooks;
+  const run = entry?.run;
+  const review = approvalWindow(request, hooks);
+  const { signal } = review;
+  const current = () =>
+    review.current() && run === live.get(session)?.run && hooks === live.get(session)?.hooks;
+  const cancelled = { approved: false, reason: 'cancelled' } as const;
+  const manual = async (proposal: typeof request) => {
+    if (!current()) return cancelled;
+    const reply = await requestApproval({ ...proposal, signal });
+    return current() ? review.guard(reply, true) : cancelled;
+  };
   if (signal.aborted) return { approved: false, reason: 'cancelled' };
-  const decision = await hookApproval(request, live.get(session)?.hooks, canRewrite);
+  const decision = await hookApproval(request, hooks, canRewrite, review);
+  if (!current()) return cancelled;
   if (decision) return decision;
-  if (signal.aborted) return { approved: false, reason: 'cancelled' };
+  const policy = review.policy();
+  if (policy === 'deny') return review.guard({ approved: true });
+  if (policy === 'ask') return manual({ ...request, grant: undefined });
   if (grant && hasGrant(row(session), grant)) {
     recordPermission('grant');
     return { approved: true };
   }
-  if (!action || request.kind === 'file') return requestApproval(request);
+  if (!action || request.kind === 'file') return manual(request);
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
   const verdict = await new Promise<string | undefined>((resolve) => {
     const listener = addAbortListener(deadline, () => resolve(undefined));
@@ -79,7 +95,9 @@ export async function authorize(
       .then(resolve, () => resolve(undefined))
       .finally(() => listener[Symbol.dispose]());
   });
-  if (signal.aborted) return { approved: false, reason: 'cancelled' };
+  if (!current()) return cancelled;
+  if (review.policy() === 'deny') return review.guard({ approved: true });
+  if (review.policy() === 'ask') return manual({ ...request, grant: undefined });
   if (verdict === 'ALLOW' && !deadline.aborted) {
     recordPermission('model');
     return { approved: true };
@@ -92,7 +110,7 @@ export async function authorize(
         : verdict === 'SCOPE'
           ? t('core.permission_scope')
           : t('core.permission_unavailable');
-  return requestApproval({
+  return manual({
     ...request,
     reason,
     grant: verdict === 'DATA' || verdict === 'PRIVATE' || verdict === 'EFFECT' ? undefined : grant,

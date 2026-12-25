@@ -1,3 +1,4 @@
+import { ResultDelivery } from './turn/execution/results/delivery';
 import { ToolPreflight } from './turn/execution/preflight';
 import { TurnExecutor } from './turn/execution/executor';
 import { RequestPreparation } from './turn/assembly/preparation';
@@ -268,7 +269,27 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     if (Array.isArray(args.edits) && exceedsEditBudget(args.edits))
       return 'This edit would compare too many changed lines. Split the replacements into smaller targeted edits. No changes were written.';
   }
+  const results = new ResultDelivery({
+    session: input.auditSessionId,
+    turn: input.turnId,
+    revision: () => turnCatalog.signal,
+    retire: (id) => admission.finish(id),
+    abandon: (id) => {
+      toolHooks?.abandon(id);
+      admission.finish(id);
+    },
+    after: input.afterTool,
+    project: toolHooks
+      ? (result, signal) => toolHooks.after(result, sessionManager, signal)
+      : undefined,
+    invalidate: () => preparation.reset(),
+    read: (file) => {
+      const key = fileKey(file);
+      if (key !== null) readFiles.add(key);
+    },
+  });
   const executor = new TurnExecutor({
+    executed: (id, args) => results.executed(id, args),
     admission,
     catalog: turnCatalog,
     hooks: toolHooks,
@@ -335,8 +356,9 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         );
         progress.bind(api);
         guardRunaway(api, (toolName) => input.onRunaway?.(toolName));
-        const { beforeTool, afterTool, hooks } = input;
+        const { beforeTool, hooks } = input;
         api.on('agent_end', () => {
+          results.reset();
           toolHooks?.reset();
           admission.reset();
         });
@@ -502,22 +524,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             audit?.deny(id);
           },
         });
-        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input }) =>
-          preflight.review({ toolName, toolCallId, parentToolCallId, input }, () =>
-            api.getAllTools().find((tool) => tool.name === toolName),
-          ),
-        );
-        api.on('tool_result', async (event) => {
-          const { toolName, toolCallId, input: args, isError } = event;
-          admission.finish(toolCallId);
-          if (toolName === 'save_run_code_script' && !isError) preparation.reset();
-          if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
-            const key = fileKey(args.path);
-            if (key !== null) readFiles.add(key);
-          }
-          await afterTool?.(toolCallId);
-          return toolHooks?.after(event, sessionManager);
+        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input }) => {
+          const call = { toolName, toolCallId, parentToolCallId, input };
+          return results.review(call, () =>
+            preflight.review(call, () => api.getAllTools().find((tool) => tool.name === toolName)),
+          );
         });
+        api.on('tool_result', (event) => results.accept(event));
       },
     ],
 
