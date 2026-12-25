@@ -1,0 +1,166 @@
+import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import { channel } from 'node:diagnostics_channel';
+import { RequestActivity } from './requests';
+import { ToolActivity } from './tools';
+import { Intervals } from './activity';
+const channelName = 'nisyro.agent.turn.report';
+const reports = channel(channelName);
+export interface TurnIdentity {
+  sessionId: string;
+  turnId: string;
+  source: 'direct' | 'background' | 'scheduled' | 'subagent';
+  readOnly: boolean;
+}
+interface Settlement {
+  status: 'completed' | 'stopped' | 'failed' | 'waiting_input';
+  cancelled?: boolean | 'goal' | 'user';
+  runaway?: string;
+  goalLimited?: boolean;
+  hookHalted?: boolean;
+}
+function outcome(value: Settlement) {
+  if (value.status === 'waiting_input') return 'waiting_input';
+  if (value.cancelled === 'user') return 'user_cancelled';
+  if (value.cancelled === 'goal' || value.goalLimited) return 'goal_budget';
+  if (value.hookHalted) return 'hook_halted';
+  if (value.runaway) return 'repeated_tool';
+  return value.status;
+}
+export class TurnReport {
+  private requests = new RequestActivity();
+  private tools = new ToolActivity();
+  private agent = new Intervals();
+  private step = new Intervals();
+  private started: number;
+  private firstEvent?: number;
+  private lastEvent?: number;
+  private firstReply?: number;
+  private firstAction?: number;
+  private skipped = 0;
+  private agentEnds = 0;
+  private retryingEnds = 0;
+  private settled = 0;
+  private aborted = 0;
+  private stepEnds = 0;
+  private maxSteering = 0;
+  private maxFollowUps = 0;
+  private queued = 0;
+  private userMessages = 0;
+  private customMessages = 0;
+  private events = 0;
+  private closed = false;
+  constructor(
+    private identity: TurnIdentity,
+    private now: () => number = () => performance.now(),
+  ) {
+    this.started = now();
+  }
+  observe = (event: AgentSessionEvent) => {
+    if (this.closed) return;
+    const now = this.now();
+    this.firstEvent ??= now;
+    this.lastEvent = now;
+    this.events++;
+    try {
+      this.requests.observe(event, now);
+      switch (event.type) {
+        case 'agent_start':
+          this.agent.start(now);
+          break;
+        case 'agent_end':
+          this.agent.stop(now);
+          this.agentEnds++;
+          if (event.willRetry) this.retryingEnds++;
+          break;
+        case 'agent_settled':
+          this.settled++;
+          if (event.aborted) this.aborted++;
+          break;
+        case 'turn_start':
+          this.step.start(now);
+          break;
+        case 'turn_end':
+          this.step.stop(now);
+          this.stepEnds++;
+          break;
+        case 'message_end':
+          if (event.message.role === 'user') this.userMessages++;
+          else if (event.message.role === 'custom') this.customMessages++;
+          break;
+        case 'message_update':
+          if (
+            event.assistantMessageEvent.type === 'text_delta' &&
+            event.assistantMessageEvent.delta.length
+          )
+            this.firstReply ??= now;
+          break;
+        case 'tool_execution_start':
+          this.firstAction ??= now;
+          this.tools.start(event, now);
+          break;
+        case 'tool_execution_update':
+          this.tools.update(event);
+          break;
+        case 'tool_execution_end':
+          this.tools.end(event, now);
+          break;
+        case 'queue_update':
+          this.queued++;
+          this.maxSteering = Math.max(this.maxSteering, event.steering.length);
+          this.maxFollowUps = Math.max(this.maxFollowUps, event.followUp.length);
+          break;
+      }
+    } catch {
+      this.skipped++;
+    }
+  };
+  finish(settlement: Settlement) {
+    if (this.closed) return;
+    this.closed = true;
+    const now = this.now();
+    const elapsed = (timestamp?: number) =>
+      timestamp === undefined ? undefined : Math.max(0, Math.round(timestamp - this.started));
+    return {
+      schemaVersion: 1,
+      ...this.identity,
+      status: settlement.status,
+      outcome: outcome(settlement),
+      events: this.events,
+      skipped: this.skipped,
+      durationMs: elapsed(now),
+      firstEventMs: elapsed(this.firstEvent),
+      lastEventMs: elapsed(this.lastEvent),
+      firstReplyMs: elapsed(this.firstReply),
+      firstActionMs: elapsed(this.firstAction),
+      agent: {
+        ...this.agent.snapshot(now),
+        ends: this.agentEnds,
+        retrying: this.retryingEnds,
+        settled: this.settled,
+        aborted: this.aborted,
+      },
+      steps: { ...this.step.snapshot(now), ends: this.stepEnds },
+      queue: {
+        updates: this.queued,
+        steeringPeak: this.maxSteering,
+        followUpPeak: this.maxFollowUps,
+        userMessages: this.userMessages,
+        customMessages: this.customMessages,
+      },
+      requests: this.requests.snapshot(now),
+      tools: this.tools.close(now),
+    };
+  }
+}
+export function observeTurn(session: Pick<AgentSession, 'subscribe'>, identity: TurnIdentity) {
+  const report = new TurnReport(identity);
+  const unsubscribe = session.subscribe(report.observe);
+  let closed = false;
+  return (settlement: Settlement) => {
+    if (closed) return;
+    closed = true;
+    unsubscribe();
+    const summary = report.finish(settlement);
+    if (summary && reports.hasSubscribers) reports.publish(summary);
+  };
+}

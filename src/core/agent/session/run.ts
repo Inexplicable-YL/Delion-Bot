@@ -1,3 +1,5 @@
+import { observeTurn } from '../turn/runner/report';
+import { settleResponse, type TurnStatus } from '../turn/execution/settlement';
 import { t as i18nT } from '../../protocol/i18n';
 import { storeNotice } from '../hooks/display';
 import { SessionHooks } from '../hooks/runner';
@@ -26,7 +28,7 @@ import { foreignChatPath } from '../files/chat-paths';
 import { agentEnvironment } from '../environment';
 import { releaseChatAttachments } from '../files/media';
 import { openPiSession, summarizePreferences } from '../pi';
-import { RUNAWAY_STOP_AFTER } from '../tools/runaway-guard';
+
 import { personalization, savePersonalization } from '../prompt/instruction';
 import { usableLlmProviders } from '../model/providers';
 import { taskTool, type RunSubagent, type SubagentResult } from '../tasks/subagent';
@@ -120,14 +122,7 @@ import {
 } from '../goal/goal';
 import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
 import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
-import {
-  decideOutputLimitRecovery,
-  EMPTY_REPLY_REMINDER,
-  emptyReply,
-  emptyReplyDisposition,
-  outputLimitMode,
-  OUTPUT_BUDGET_RETRIES,
-} from '../context/output-limit';
+import { emptyReply, emptyReplyDisposition, OUTPUT_BUDGET_RETRIES } from '../context/output-limit';
 export { emptyReply, OUTPUT_BUDGET_RETRIES };
 import { onSessionEvent, touch, runEvent } from './events';
 
@@ -746,9 +741,6 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   return snapshot(id);
 }
 
-const OUTPUT_BUDGET_RETRY = 'nisyro-output-budget-retry';
-const EMPTY_REPLY_RETRY = 'nisyro-empty-reply-retry';
-
 function unfinishedTurn(entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
     (message) => !message.extension && !message.compacted,
@@ -1015,8 +1007,6 @@ async function updateMemory(messages: readonly string[]) {
     savePersonalization({ summary });
 }
 
-type TurnStatus = 'completed' | 'failed' | 'stopped';
-
 async function compactAboveSessionThreshold(entry: Live, threshold: number) {
   const { session } = entry;
   const usage = projectedUsage(session, session.getContextUsage(), entry.requestView);
@@ -1110,6 +1100,12 @@ async function runTurn(
   let captureError: string | undefined;
   const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
+  const report = observeTurn(entry.session, {
+    sessionId: id,
+    turnId,
+    source: child ? 'subagent' : typeof source === 'object' ? 'scheduled' : source,
+    readOnly: run.readOnly === true,
+  });
   try {
     if (isRemoteSession(meta)) captureError = i18nT('core.remote_sessions_do_not');
     else if (!child && chat)
@@ -1139,112 +1135,23 @@ async function runTurn(
     if (entry.hooks?.halted) run.cancelled = true;
     if (run.cancelled) status = 'stopped';
     else await start();
-    const latest = () => run.lastAssistant;
-    for (
-      let retry = 0;
-      retry < OUTPUT_BUDGET_RETRIES && !run.cancelled && !run.runaway && !run.goalLimited;
-      retry += 1
-    ) {
-      const decision = decideOutputLimitRecovery(latest(), retry);
-      if (decision.kind !== 'retry') break;
-      await entry.session.sendCustomMessage(
-        {
-          customType: OUTPUT_BUDGET_RETRY,
-          display: false,
-          content: decision.prompt,
-          details: { turnId },
-        },
-        { triggerTurn: true },
-      );
-    }
-    if (!run.cancelled && !run.runaway && !run.goalLimited && emptyReply(latest()))
-      await entry.session.sendCustomMessage(
-        {
-          customType: EMPTY_REPLY_RETRY,
-          display: false,
-          content: EMPTY_REPLY_REMINDER,
-          details: { turnId },
-        },
-        { triggerTurn: true },
-      );
-    for (
-      let round = 0;
-      entry.hooks && !run.cancelled && !run.runaway && !run.goalLimited;
-      round++
-    ) {
-      const reply = latest();
-      if (
-        reply?.role !== 'assistant' ||
-        reply.stopReason !== 'stop' ||
-        emptyReply(reply) ||
-        reply.content.some((block) => block.type === 'toolCall')
-      )
-        break;
-      const verdict = await entry.hooks.emit(
-        child ? 'SubagentStop' : 'Stop',
-        {
-          last_assistant_message: textOf(reply.content.filter((block) => block.type === 'text')),
-          stop_hook_active: round > 0,
-        },
-        entry.hooks.signal,
-      );
-      if (!verdict.followUp || round >= 2 || run.cancelled || entry.hooks.halted) break;
-      await entry.session.sendCustomMessage(
-        {
-          customType: 'nisyro-hook-follow-up',
-          display: false,
-          content: verdict.followUp,
-          details: { turnId },
-        },
-        { triggerTurn: true },
-      );
-    }
-    const last = latest();
-    const lastLimitMode = outputLimitMode(last);
-    if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
-      status = 'stopped';
-    else if (run.goalLimited) status = 'completed';
-    else if (run.runaway) {
-      status = 'failed';
-      failure = i18nT('core.obtained_the_same_result', {
-        value0: run.runaway,
-        value1: RUNAWAY_STOP_AFTER,
-      });
-      stopNotice = failure;
-    } else if (lastLimitMode) {
-      status = 'failed';
-      failure =
-        lastLimitMode === 'tool_call'
-          ? i18nT('core.output_limit_tool_call_exhausted', {
-              value0: OUTPUT_BUDGET_RETRIES,
-            })
-          : i18nT('core.after_writing_times_the', { value0: OUTPUT_BUDGET_RETRIES });
-      stopNotice = failure;
-    } else if (emptyReply(last)) {
-      status = 'failed';
-      failure = i18nT('core.the_model_returned_empty');
-      stopNotice = failure;
-    } else if (last?.role === 'assistant' && last.stopReason === 'error') {
-      status = 'failed';
-      failure = modelError(last);
-    } else if (last?.role === 'assistant') {
-      const final = last.content.at(-1);
-      if (final?.type === 'toolCall' && final.name === 'ask_user') {
-        const result = entry.session.messages.findLast(
-          (message) => message.role === 'toolResult' && message.toolCallId === final.id,
-        );
-        if (result?.role === 'toolResult' && !result.isError) {
-          const details = result.details as { async?: boolean; autoAnswer?: string } | undefined;
-          awaitingAnswer = !details?.async;
-          autoAnswer = details?.autoAnswer;
-        }
-      }
-    }
+    ({ status, failure, stopNotice, awaitingAnswer, autoAnswer } = await settleResponse(
+      entry,
+      run,
+      child,
+    ));
   } catch (error) {
     status = run.cancelled ? 'stopped' : 'failed';
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
+    report({
+      status: status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+      cancelled: run.cancelled,
+      goalLimited: run.goalLimited,
+      runaway: run.runaway,
+      hookHalted: Boolean(entry.hooks?.halted),
+    });
     if (status !== 'completed' && entry.hooks) {
       run.finishing = true;
       await entry.hooks

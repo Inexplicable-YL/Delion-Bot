@@ -1,3 +1,4 @@
+import { shortenPtcReturnValue } from '../agent/turn/execution/structured-return';
 import { hash } from 'node:crypto';
 import { saveToolOutput } from '../agent/sandbox/command-output';
 
@@ -17,36 +18,17 @@ function headTail(text: string, budget: number) {
 }
 
 function returnPreview(text: string, budget: number) {
-  if (text.startsWith('{') || text.startsWith('[')) {
-    try {
-      const data = JSON.parse(text);
-      for (const [size, items] of [
-        [8192, Infinity],
-        [1024, Infinity],
-        [128, Infinity],
-        [128, 128],
-        [64, 16],
-      ] as const) {
-        const preview = JSON.stringify(data, (_key, value: unknown) => {
-          if (typeof value === 'string' && Buffer.byteLength(value) > size)
-            return headTail(value, size);
-          if (Array.isArray(value) && value.length > items)
-            return [
-              ...value.slice(0, items / 2),
-              `… [${value.length - items} items omitted] …`,
-              ...value.slice(-items / 2),
-            ];
-          return value;
-        });
-        if (Buffer.byteLength(preview) <= budget) return preview;
-      }
-    } catch {
-      return headTail(text, budget);
-    }
-  }
-  return headTail(text, budget);
+  if (!/^\s*[[{]/.test(text) || budget < 128 * 2) return headTail(text, budget);
+  const { text: preview, report } = shortenPtcReturnValue(text, budget - 128);
+  if (report.mode === 'head') return headTail(text, budget);
+  if (report.mode === 'none') return preview;
+  const notice =
+    '[Structured preview of ' +
+    Buffer.byteLength(text) +
+    ' bytes. Some fields or values were shortened.]';
+  const result = preview + '\n' + notice;
+  return Buffer.byteLength(result) <= budget ? result : preview;
 }
-
 export interface SavedProgramOutput {
   path: string;
   bytes: number;

@@ -1,3 +1,8 @@
+import { repairRuntimeToolInput } from '../agent/turn/assembly/repair';
+import { validateToolArguments as inspectArguments } from '../agent/turn/execution/value';
+import { toolSignature } from '../agent/turn/assembly/schema-signature';
+import { issueListingTooCostly } from '../agent/turn/assembly/schema-cost';
+import { Redactor } from '../data/diagnostics/redact';
 import {
   boundedProgramCatalog,
   inspectParameters,
@@ -148,12 +153,22 @@ export function runCodeCatalog(tools: ToolDefinition[], model?: CatalogModel) {
     ({ name, exposure }) =>
       !directOnly.has(name) && exposure !== 'deferred' && exposure !== 'model-only',
   );
+  const aliases = new Set<string>();
   const lines = [
     'Current run_code tools. Use only these bindings inside run_code, even for one call. Signatures describe JSON arguments and result.data. Brackets after types describe constraints. oneOf requires exactly one match. Success data is structured content, decoded JSON or plain text.',
-    ...children.map(
-      ({ name, description, parameters }) =>
-        `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.trim()}`,
-    ),
+    ...children.map(({ name, description, parameters }) => {
+      if (
+        Object.hasOwn(parameters, '$defs') ||
+        Object.hasOwn(parameters, 'definitions') ||
+        Object.hasOwn(parameters, '$ref')
+      ) {
+        const shape = toolSignature(name, parameters, 'Promise<ToolResult>', aliases);
+        return [...shape.aliases, ...shape.lines, description.trim()].join('\n');
+      }
+      if (issueListingTooCostly(parameters, {}))
+        return `tools[${JSON.stringify(name)}](args:object) ? ${description.trim()}`;
+      return `tools[${JSON.stringify(name)}](args:${argumentType(parameters)})${Object.hasOwn(signatures, name) ? ' → ' + signatures[name] : ''} — ${description.trim()}`;
+    }),
     ...(children.some(({ name }) => name === TOOL_SEARCH_TOOL)
       ? [
           `On-demand connector tools are not listed here or in Object.keys(tools). Load them with tools.${TOOL_SEARCH_TOOL}({query}), then call tools.NAME.`,
@@ -400,7 +415,7 @@ export function createRunCodeTool(
         };
       };
       const executeChild = async ({ requestId, name, args: json }: Request) => {
-        const args = JSON.parse(json);
+        let args = JSON.parse(json);
         if (!names.includes(name) && !unloaded.includes(name)) throw new Error('Tool unavailable.');
         const refuse = (code: string, message: string) =>
           worker.postMessage({
@@ -420,6 +435,18 @@ export function createRunCodeTool(
           );
         if (!args || typeof args !== 'object' || Array.isArray(args))
           return refuse('PTC_INVALID_ARGUMENTS', 'Expected a tool argument object.');
+        if (!inspectArguments(args).valid)
+          return refuse('PTC_INVALID_ARGUMENTS', 'Tool arguments exceed the JSON limits.');
+        const declared = context.tools.find((tool) => tool.name === name);
+        if (declared && name.startsWith('mcp_')) {
+          const checked = repairRuntimeToolInput(declared.parameters, args);
+          if (
+            checked.validation.valid &&
+            checked.value !== args &&
+            inspectArguments(checked.value).valid
+          )
+            args = checked.value;
+        }
         dispatched.set(requestId, name);
         const index = calls.length;
         const bytes = Buffer.byteLength(json);
@@ -469,7 +496,7 @@ export function createRunCodeTool(
           id: toolCall.id,
           status: isError ? 'error' : 'ok',
           durationMs,
-          ...(isError && { error: text.slice(0, 500) }),
+          ...(isError && { error: new Redactor({ strict: true }).text(text, 500) }),
         };
         const facts = toolFacts(name, result.details);
         if (!isError && name === 'todo_write') {

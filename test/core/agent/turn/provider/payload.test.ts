@@ -1,0 +1,191 @@
+import { WireHistory } from '../../../../../src/core/agent/turn/provider/wire-observation';
+import { it, expect, vi } from 'vitest';
+import {
+  createAssistantMessageEventStream,
+  type Model,
+  type AssistantMessage,
+} from '@earendil-works/pi-ai';
+const model: Model<'openai-completions'> = {
+  id: 'm',
+  name: 'm',
+  provider: 'test',
+  api: 'openai-completions',
+  baseUrl: '',
+  input: ['text', 'image'],
+  reasoning: false,
+  contextWindow: 8000,
+  maxTokens: 4096,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+};
+const partial: AssistantMessage = {
+  role: 'assistant',
+  api: model.api,
+  provider: model.provider,
+  model: model.id,
+  content: [],
+  timestamp: 1,
+  stopReason: 'pending',
+  usage: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { ...model.cost, total: 0 },
+  },
+};
+
+import {
+  RequestPayload,
+  type FileTransport,
+} from '../../../../../src/core/agent/turn/provider/payload';
+import { completeAuxiliary } from '../../../../../src/core/agent/turn/provider/completion';
+import { withLLMRetry } from '../../../../../src/core/agent/turn/provider/llm-retry';
+import { summarizeProviderError } from '../../../../../src/core/agent/turn/provider/provider-error-summary';
+const origin = 'https://model.example';
+const route = { ...model, api: 'anthropic-messages' as const, baseUrl: origin + '/v1' };
+const config: FileTransport = {
+  provider: model.provider,
+  origin,
+  endpoint: origin + '/files',
+  referenceScheme: 'file://',
+  ttlSeconds: 300,
+  headers: {},
+};
+const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'YQ==' } };
+const body = { messages: [{ role: 'user', content: [image, image] }] };
+const signal = new AbortController().signal;
+it('deduplicates uploads and does not mutate history', async () => {
+  const fetch = vi.fn(async () =>
+    Response.json({ base_resp: { status_code: 0 }, file: { file_id: 'one' } }),
+  );
+  const request = new RequestPayload({ ...config, fetch });
+  const first = await request.patch(route, body, signal);
+  expect(first).toEqual({
+    messages: [
+      {
+        role: 'user',
+        content: Array.from({ length: 2 }, () => ({
+          type: 'image',
+          source: { type: 'url', url: 'file://one' },
+        })),
+      },
+    ],
+  });
+  expect(await request.patch(route, body, signal)).toEqual(first);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(image.source.type).toBe('base64');
+});
+it('keeps inline data when a route changes or an upload fails', async () => {
+  const fetch = vi.fn(async () => new Response('', { status: 503 }));
+  const request = new RequestPayload({ ...config, fetch });
+  expect(
+    await request.patch({ ...route, baseUrl: 'https://other.example' }, body, signal),
+  ).toBeUndefined();
+  expect(await request.patch(model, body, signal)).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await request.patch(route, body, signal)).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it('sends no requests after cancellation', async () => {
+  const fetch = vi.fn();
+  const request = new RequestPayload({ ...config, fetch });
+  await expect(request.patch(route, body, AbortSignal.abort())).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('does not include arbitrary error content in diagnostics', () => {
+  const report = summarizeProviderError(
+    JSON.stringify({
+      error: {
+        message: 'private project notes',
+        code: 'rate_limit_exceeded',
+        secret: 'private-key',
+      },
+    }),
+  );
+  expect(JSON.stringify(report)).not.toContain('private');
+});
+function answer(error?: string) {
+  const stream = createAssistantMessageEventStream();
+  if (error)
+    stream.push({
+      type: 'error',
+      reason: 'error',
+      error: { ...partial, stopReason: 'error', errorMessage: error },
+    });
+  else
+    stream.push({
+      type: 'done',
+      reason: 'stop',
+      message: { ...partial, stopReason: 'stop', content: [{ type: 'text', text: 'ok' }] },
+    });
+  return stream;
+}
+it('returns auxiliary completions through the stream adapter', async () => {
+  expect(
+    (await completeAuxiliary('title', () => answer(), model, { messages: [] })).stopReason,
+  ).toBe('stop');
+});
+it('recovers a transient failure once and settles the logical call once', async () => {
+  let n = 0;
+  const settle = vi.fn();
+  const complete = withLLMRetry(() => answer(++n === 1 ? '503 Service unavailable' : undefined), {
+    scope: 'title',
+    sessionId: 's',
+    turnId: 't',
+    policy: { maxRetries: 1 },
+    sleep: async () => {},
+    onCallSettled: settle,
+  });
+  const stream = await complete(model, { messages: [] });
+  const events = [];
+  for await (const event of stream) events.push(event.type);
+  expect(events).toEqual(['done']);
+  expect(n).toBe(2);
+  expect((await stream.result()).stopReason).toBe('stop');
+  expect(settle).toHaveBeenCalledTimes(1);
+});
+
+it('separates retries and reports only counts and content-free prefix changes', () => {
+  const history = new WireHistory();
+  const first = history.begin(model);
+  first.capture({ messages: [{ role: 'user', content: 'secret' }] });
+  first.observe({ choices: [{ index: 0, delta: { content: 'secret' } }] });
+  const failure = first.finish({ ...partial, stopReason: 'error' });
+  expect(failure).toMatchObject({ events: 1 });
+  expect(JSON.stringify(failure)).not.toContain('secret');
+  const req = history.begin(model);
+  req.capture({ messages: [{ role: 'user', content: 'secret' }] });
+  req.observe({
+    choices: [{ index: 0, delta: { role: 'assistant', content: 'secret' }, finish_reason: 'stop' }],
+  });
+  const result = req.finish({ ...partial, stopReason: 'stop' });
+  expect(result).toMatchObject({ events: 1, shape: { text: 1, tools: 0, finish: true } });
+  expect(JSON.stringify(result)).not.toContain('secret');
+  const next = history.begin(model);
+  next.capture({
+    messages: [
+      { role: 'user', content: 'secret' },
+      { role: 'assistant', content: 'done' },
+    ],
+  });
+  expect(next.finish({ ...partial, stopReason: 'stop' })?.prefix?.relation).toBe('APPEND_ONLY');
+});
+it('recognizes a completed Messages call and a Responses function call', () => {
+  const history = new WireHistory();
+  const req = history.begin(route);
+  req.observe({ type: 'message_start', message: { role: 'assistant', content: [] } });
+  req.observe({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+  req.observe({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } });
+  req.observe({ type: 'message_delta', delta: { stop_reason: 'end_turn' } });
+  expect(req.finish(partial)).toMatchObject({ shape: { finish: true, text: 1 } });
+  const response = history.begin({ ...model, api: 'openai-responses' });
+  response.observe({
+    type: 'response.completed',
+    response: {
+      status: 'completed',
+      output: [{ type: 'function_call', name: 'read', arguments: '{}' }],
+    },
+  });
+  expect(response.finish(partial)).toMatchObject({ shape: { tools: 1 }, toolCountMismatch: true });
+});

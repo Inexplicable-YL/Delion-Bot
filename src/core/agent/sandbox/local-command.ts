@@ -1,3 +1,4 @@
+import { protectedWrite } from '../turn/policy/command';
 import { stopCommand } from './stop-command';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -320,6 +321,23 @@ export function sandboxCommandTool(
         );
       if (permission.decision === 'deny')
         return commandResult({ error: permission.error, errorCode: 'PERMISSION_DENIED' }, true);
+      if (
+        !remote &&
+        (await protectedWrite(
+          policy,
+          command,
+          [hostPorts().paths.storage(), hostPorts().paths.userData()],
+          cancellation,
+          executionShell,
+        ))
+      )
+        return commandResult(
+          {
+            error: 'This command targets protected application state.',
+            errorCode: 'PERMISSION_DENIED',
+          },
+          true,
+        );
       if (permission.decision === 'ask') {
         const approval = await authorize(
           {

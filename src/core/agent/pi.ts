@@ -1,3 +1,9 @@
+import { AssemblyObservation } from './turn/assembly/observation';
+import type { FileTransport } from './turn/provider/payload';
+import { TurnProgress } from './turn/execution/progress/observer';
+import { TurnCatalog, permissionChanged } from './turn/assembly/catalog';
+import { ToolAdmission } from './turn/execution/admission';
+import { completeAuxiliary } from './turn/provider/completion';
 import { t as i18nT } from '../protocol/i18n';
 import type { SessionHooks } from './hooks/runner';
 import { hookModelHistory } from './hooks/result-projection';
@@ -38,10 +44,10 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SkillOrigin } from '../protocol/capabilities';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
 import { hostPorts } from '../ports';
-import { directOnly, PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
-import { MCP_INVOKE_TOOL, type ToolDisclosure } from '../capabilities/tool-search';
+import { PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
+import { type ToolDisclosure } from '../capabilities/tool-search';
 import { connectorRecovery } from './context/connector-recovery';
-import { bindToolPermissions } from './permissions/live-permissions';
+
 import { bindToolTimeout } from './tools/tool-timeout';
 import { followServerRetryDelay } from './stream/retry-hint';
 import { exceedsEditBudget } from './tools/edit-budget';
@@ -104,6 +110,7 @@ export function isPiProjectSkill(path: string, cwd: string): boolean {
 }
 
 export interface OpenSessionInput {
+  files?: FileTransport;
   hooks?: SessionHooks;
   requestView?: RequestView;
   auditSessionId?: string;
@@ -232,9 +239,13 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     : undefined;
   let refreshScripts = true;
   let ptc = input.ptc?.enabled ?? false;
-  const visible = (name: string) =>
-    !input.disabledTools.includes(name) &&
-    (ptc ? name !== MCP_INVOKE_TOOL : name !== 'run_code' && name !== 'save_run_code_script');
+  const turnCatalog = new TurnCatalog(permissions, input.disabledTools, ptc, (tool) =>
+    wrapToolExecution(tool),
+  );
+  const visible = (name: string) => turnCatalog.visible(name);
+  const assembly = new AssemblyObservation(input.auditSessionId ?? '', () => input.turnId?.());
+  const admission = new ToolAdmission(turnCatalog);
+  const progress = new TurnProgress(input.auditSessionId, input.turnId);
   let nextPtc = ptc;
   const view: RequestView = input.requestView ?? {};
   const calibration = new ToolCalibration();
@@ -249,10 +260,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     visible('session_read') && input.customTools.some((tool) => tool.name === 'session_read');
   const toolHooks = input.hooks ? new HookToolLifecycle(input.hooks) : undefined;
   const executionTools = new Set<string>();
-  const pendingCalls = new Map<
-    string,
-    Parameters<NonNullable<OpenSessionInput['beforeTool']>>[0]
-  >();
+
   let pendingImageCount = () => 0;
   const readFiles = new Set<string>();
   const fileKey = input.fileKey ?? ((path: string) => toolFilePath(path, input.cwd));
@@ -269,35 +277,40 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     return {
       ...timed,
       async execute(id, args, signal, onUpdate, context) {
-        const call = pendingCalls.get(id);
-        pendingCalls.delete(id);
-        if (call) {
-          const reason = await input.beforeTool?.(call);
-          if (reason) {
-            audit?.deny(id);
-            return {
-              content: [{ type: 'text', text: reason }],
-              details: undefined,
-              isError: true,
-            };
-          }
+        const call = admission.start(id, tool.name);
+        if (!call) {
+          progress.deny(id);
+          audit?.deny(id);
+          return permissionChanged();
+        }
+        const reason = await input.beforeTool?.(call);
+        if (reason) {
+          progress.deny(id);
+          audit?.deny(id);
+          return {
+            content: [{ type: 'text', text: reason }],
+            details: undefined,
+            isError: true,
+          };
         }
         signal?.throwIfAborted();
         const execute = () => {
+          signal?.throwIfAborted();
+          if (!admission.active(id)) return Promise.resolve(permissionChanged());
           const runCodeContext =
             tool.name === 'run_code'
               ? Object.create(context, {
                   [PENDING_IMAGE_COUNT]: { value: pendingImageCount },
                 })
               : context;
-          if (permissions && tool.name === 'run_code')
+          if (tool.name === 'run_code')
             return timed.execute(
               id,
               args,
               signal,
               onUpdate,
               Object.create(runCodeContext, {
-                tools: { value: context.tools.filter(({ name }) => executable.has(name)) },
+                tools: { value: context.tools.filter(({ name }) => turnCatalog.canBind(name)) },
               }),
             );
           return timed.execute(id, args, signal, onUpdate, runCodeContext);
@@ -316,58 +329,6 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     };
   };
   let permissionApi: ExtensionAPI | undefined;
-  const registered = new Map<string, ToolDefinition['exposure']>();
-  let executable = new Map<string, ToolDefinition>();
-  const declaredTools = () =>
-    [
-      ...new Set([
-        ...(permissions?.stableTools.map(({ name }) => name) ?? []),
-        ...[...executable.keys()].sort(),
-      ]),
-    ].filter((name) => visible(name) && registered.get(name) !== 'deferred');
-  let permissionTools = input.customTools;
-  let registeredModel = model;
-  const registerPermissions = (
-    api: ExtensionAPI,
-    definitions: ToolDefinition[],
-    mode: ExecutionMode,
-    active = model,
-  ) => {
-    if (!permissions) return;
-    permissionTools = definitions;
-    registeredModel = active;
-    const tools =
-      permissions.prepareTools?.(definitions, active.contextWindow, active.id) ?? definitions;
-    executable = new Map(
-      tools.map((tool) => [
-        tool.name,
-        bindToolPermissions(wrapToolExecution(tool), permissions.owner, mode, permissions.getMode),
-      ]),
-    );
-    for (const tool of [...permissions.stableTools, ...tools]) {
-      if (registered.has(tool.name) && registered.get(tool.name) === tool.exposure) continue;
-      registered.set(tool.name, tool.exposure);
-      api.registerTool({
-        ...tool,
-        parameters: bindToolTimeout(tool).parameters,
-        async execute(...args) {
-          return (
-            executable.get(tool.name)?.execute(...args) ?? {
-              content: [
-                {
-                  type: 'text',
-                  text: 'This operation is unavailable under the current session permissions.',
-                },
-              ],
-
-              details: { errorCode: 'PERMISSION_CHANGED' },
-              isError: true,
-            }
-          );
-        },
-      });
-    }
-  };
   const agentDir = piAgentDir();
   const settingsManager = pi.SettingsManager.inMemory({
     steeringMode: 'all',
@@ -405,18 +366,19 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       (api) => {
         if (permissions) {
           permissionApi = api;
-          registerPermissions(api, input.customTools, permissions.mode);
+          turnCatalog.register(api, input.customTools, permissions.mode, model);
         }
         followServerRetryDelay(
           api,
           settingsManager,
           () => (input.retryAfterLimit?.() ?? defaultSessionPreferences.retryAfterLimit) * 1000,
         );
+        progress.bind(api);
         guardRunaway(api, (toolName) => input.onRunaway?.(toolName));
         const { beforeTool, afterTool, hooks } = input;
         api.on('agent_end', () => {
           toolHooks?.reset();
-          pendingCalls.clear();
+          admission.reset();
         });
         let pendingCheckpoint = '';
         api.on('session_compact', async ({ fromExtension, reason, compactionEntry }) => {
@@ -428,6 +390,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           segments.clear();
           refreshScripts = true;
           readFiles.clear();
+          turnCatalog.rebuild();
+          assembly.reset();
           if (input.ptc && !input.inMemory) nextPtc = input.ptc.refresh();
           await hooks?.afterCompact(reason, compactionEntry.summary);
         });
@@ -446,7 +410,8 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           }
           refreshScripts = true;
           ptc = nextPtc;
-          if (input.ptc) api.setActiveTools(declaredTools());
+          turnCatalog.setProgram(ptc);
+          if (input.ptc) turnCatalog.activate(api);
         });
         api.on('session_tree', () => {
           segments.clear();
@@ -562,14 +527,11 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           }
         });
         api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
-          if (ptc && !parentToolCallId && !directOnly.has(toolName)) {
-            if (!executable.has(toolName)) audit?.deny(toolCallId);
-            return {
-              block: true,
-              reason: !executable.has(toolName)
-                ? `${toolName} is unavailable under current permissions.`
-                : `${toolName} did not run. Use run_code with return await tools[${JSON.stringify(toolName)}](args).`,
-            };
+          const denied = admission.reserve({ toolName, toolCallId, parentToolCallId, input: args });
+          if (denied) {
+            progress.deny(toolCallId);
+            audit?.deny(toolCallId);
+            return { block: true, reason: denied };
           }
           if (toolHooks) {
             const blocked = await toolHooks.before(
@@ -577,22 +539,26 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               () => api.getAllTools().find((tool) => tool.name === toolName),
             );
             if (blocked?.block) {
+              progress.deny(toolCallId);
               audit?.deny(toolCallId);
               return blocked;
             }
           }
           const invalid = validateEdit(toolName, args);
           if (invalid) return { block: true, reason: invalid };
-          if (executionTools.has(toolName)) {
-            pendingCalls.set(toolCallId, { toolName, toolCallId, input: args });
-            return;
+          const expired = admission.admit(toolCallId);
+          if (expired) {
+            progress.deny(toolCallId);
+            audit?.deny(toolCallId);
+            return { block: true, reason: expired };
           }
+          if (executionTools.has(toolName)) return;
           const reason = await beforeTool?.({ toolName, toolCallId, input: args });
           return reason ? { block: true, reason } : undefined;
         });
         api.on('tool_result', async (event) => {
           const { toolName, toolCallId, input: args, isError } = event;
-          pendingCalls.delete(toolCallId);
+          admission.finish(toolCallId);
           if (toolName === 'save_run_code_script' && !isError) refreshScripts = true;
           if (toolName === 'read' && !args.inspect && !isError && typeof args.path === 'string') {
             const key = fileKey(args.path);
@@ -709,6 +675,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     scope,
     measuredMeter,
     requestTrace,
+    input.files,
   );
   pendingImageCount = () =>
     [...session.getSteeringMessages(), ...session.getFollowUpMessages()].reduce(
@@ -738,30 +705,12 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       await import('@earendil-works/pi-ai');
     const api = permissionApi;
     const previous = session.agent.prepareRequest;
-    let loadedMode = permissions.mode;
+
     session.agent.prepareRequest = async (request, signal) => {
       signal?.throwIfAborted();
       await permissions.beforeRequest?.();
-      for (
-        let current = permissions.getMode();
-        current !== loadedMode;
-        current = permissions.getMode()
-      ) {
-        const nextTools = await permissions.loadTools(current);
-        signal?.throwIfAborted();
-        if (permissions.getMode() !== current) continue;
-        registerPermissions(api, nextTools, current, request.model);
-        loadedMode = current;
-      }
-      if (
-        permissions.prepareTools &&
-        (registeredModel.contextWindow !== request.model.contextWindow ||
-          registeredModel.id !== request.model.id)
-      )
-        registerPermissions(api, permissionTools, loadedMode, request.model);
-      const available = [...executable.keys()].filter(visible).sort();
-      const declared = declaredTools();
-      if (api.getActiveTools().join('\0') !== declared.join('\0')) api.setActiveTools(declared);
+      const loadedMode = await turnCatalog.refresh(api, request.model, signal);
+      const available = turnCatalog.available();
       const messages = sessionManager.buildSessionContext().messages;
       const changes = getToolStateChanges(
         getCurrentTools(messages),
@@ -776,15 +725,23 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
       view.canReadSession = available.includes('session_read');
       const canReview = available.includes('exit_plan_mode');
-      const catalog = ptc
-        ? runCodeCatalog(
-            available.map((name) => executable.get(name)!),
-            request.model,
-          )
-        : '';
+      const prefix = turnCatalog.prefix(
+        request.model,
+        permissions.prompt(loadedMode, new Set(available)),
+      );
+      const catalog = ptc ? runCodeCatalog(prefix.tools, request.model) : '';
+      assembly.record({
+        model: request.model.id,
+        mode: loadedMode,
+        epoch: turnCatalog.epoch,
+        tools: session.agent.state.tools,
+        bindings: prefix.tools,
+        prompt: prefix.prompt,
+        program: catalog,
+      });
       const snapshot = permissionSnapshot(
         messages,
-        permissions.prompt(loadedMode, new Set(available)),
+        prefix.prompt,
         loadedMode,
         permissions.projectId,
         catalog,
@@ -915,9 +872,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.(context);
     const goalBudget = input.goalBudget?.();
-    const available = new Set(
-      permissions ? [...executable.keys()].filter(visible) : session.getActiveToolNames(),
-    );
+    const available = new Set(permissions ? turnCatalog.available() : session.getActiveToolNames());
     const policy = available.has('ask_user') ? input.questionPolicy?.() : undefined;
     const background = input.personalContext?.();
     const baseSections: RuntimeContextSections = {
@@ -1008,6 +963,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               contextFootprint(fitted.messages, projection.estimate, getCurrentSystemMessage),
             ),
             forecastNotice(forecast),
+            progress.take(),
           ]
             .filter(Boolean)
             .join(' '),
@@ -1077,7 +1033,9 @@ export async function summarizePreferences(
 ) {
   const { model, thinking } = await resolveModel(selection);
   const runtime = await modelRuntime();
-  const reply = await runtime.completeSimple(
+  const reply = await completeAuxiliary(
+    'memory',
+    runtime.streamSimple.bind(runtime),
     model,
     {
       systemPrompt: MEMORY_EXTRACTION_PROMPT,
@@ -1101,7 +1059,9 @@ export async function summarizePreferences(
 export async function summarizeSessionTitle(selection: SessionModel, question: string) {
   const { model, thinking } = await resolveModel(selection);
   const runtime = await modelRuntime();
-  const reply = await runtime.completeSimple(
+  const reply = await completeAuxiliary(
+    'title',
+    runtime.streamSimple.bind(runtime),
     model,
     {
       systemPrompt:

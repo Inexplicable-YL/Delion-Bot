@@ -1,3 +1,4 @@
+import { checkNativeCommand } from '../turn/policy/command';
 import { createHash } from 'node:crypto';
 import { t } from '../../protocol/i18n';
 import type { ApprovalGrant } from '../../ports';
@@ -152,7 +153,12 @@ function exactCommandGrant(
 }
 
 export function commandPermission(policy: SessionPolicy, input: CommandInput): CommandDecision {
-  return inspectCommand(policy, input, false);
+  const native = checkNativeCommand(policy, input);
+  if (native?.denyKind === 'bypass-immune') return { decision: 'deny', error: native.reason };
+  const result = inspectCommand(policy, input, false);
+  if (native && result.decision === 'allow' && policy.mode !== 'full')
+    return { decision: 'ask', reason: t('core.permission_data') };
+  return result;
 }
 
 function inspectCommand(

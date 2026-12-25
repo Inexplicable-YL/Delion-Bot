@@ -1,3 +1,11 @@
+import { WireHistory } from '../turn/provider/wire-observation';
+import { OutputBoundary, OutputError } from '../turn/execution/output';
+import { RequestPayload, type FileTransport } from '../turn/provider/payload';
+import {
+  RequestMediaRegistry,
+  MediaRecovery,
+  type MediaRemoval,
+} from '../turn/provider/rejected-media-retry';
 import { SignedHistory } from './signed-history';
 import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
@@ -62,9 +70,13 @@ export function guardStream(
   scope?: TraceScope,
   meter?: RequestMeter,
   trace?: RequestTrace,
+  files?: FileTransport,
 ): Agent['streamFunction'] {
+  const payloads = new RequestPayload(files);
   const signatures = new SignedHistory();
   const images = new RequestImageCache();
+  const registry = new RequestMediaRegistry();
+  const wireHistory = new WireHistory();
   const history = new RequestPrefixHistory(trace);
   return async (model, context, options) => {
     const summary = isCompacting?.() ?? false;
@@ -90,6 +102,7 @@ export function guardStream(
       account = undefined;
       current?.(message);
     };
+    let recovery: MediaRecovery | undefined;
     let partial: AssistantMessage | undefined;
     let response: ProviderResponse | undefined;
     let metrics: ReturnType<typeof observeStream>;
@@ -116,6 +129,7 @@ export function guardStream(
       release = undefined;
     };
     const finish = (message: AssistantMessage, kind?: StreamTimeout | 'reply_loop') => {
+      recovery?.settle(['stop', 'length', 'toolUse'].includes(message.stopReason));
       settleMeter(message);
       if (message.stopReason !== 'error') {
         metrics?.finish(message);
@@ -162,6 +176,7 @@ export function guardStream(
               details: { ...context, draft: interruptedDraft(partial) },
             },
           ];
+          recovery?.settle(false);
           settleMeter(partial ?? message);
           metrics?.finish(message);
           output.push({ type: 'done', reason: 'stop', message });
@@ -169,75 +184,120 @@ export function guardStream(
         });
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
+      let media: Awaited<ReturnType<typeof requestMedia>> | undefined;
+      let removal: MediaRemoval | undefined;
       for (;;) {
-        metrics = observeStream(fallback, scope, summary);
-        if (!metrics) history.reset();
+        metrics = observeStream(removal ?? fallback, scope, summary);
+        if (!metrics) {
+          history.reset();
+          wireHistory.reset();
+        } else if (!summary) metrics.wire = wireHistory.begin(model);
         const prefix = metrics && !summary ? history.attempt(model) : undefined;
         if (metrics) metrics.prefix = prefix;
         watchdog.beginAttempt();
         partial = undefined;
         response = undefined;
-        const media = await waitFor(
-          requestMedia(context.messages, model, resize, signal, fallback, images),
-          signal,
-        );
-        signal.throwIfAborted();
-        if (metrics) {
-          metrics.images = media.count;
-          metrics.media = media.stats;
+        if (!media) {
+          media = await waitFor(
+            requestMedia(context.messages, model, resize, signal, fallback, images),
+            signal,
+          );
+          signal.throwIfAborted();
+          recovery = media.count
+            ? new MediaRecovery(model, media.messages, registry, {
+                sessionId: scope?.sessionId,
+                turnId: scope?.turnId,
+              })
+            : undefined;
         }
-        const request = signatures.prepare(model, media.messages, context.messages);
+        signal.throwIfAborted();
+        const projected = recovery?.project();
+        const omitted = projected?.omitted ?? 0;
+        const count = media.count - omitted;
+        const request = signatures.prepare(
+          model,
+          projected?.messages ?? media.messages,
+          context.messages,
+        );
+        const outbound = { ...context, messages: request.messages };
+        if (metrics) {
+          metrics.measureTools(request.messages);
+          metrics.images = count;
+          metrics.remembered = projected?.remembered ?? 0;
+          metrics.media = { ...media.stats, omitted: media.stats.omitted + omitted };
+        }
+        let dispatched = false;
         let committed = false;
         const retryMedia = (error: AssistantMessage) => {
           if (
             signal.aborted ||
-            fallback ||
-            !media.count ||
+            !dispatched ||
+            !count ||
             committed ||
             error.stopReason !== 'error' ||
             error.content.length
           )
             return false;
-          const retry = mediaRetry(error.errorMessage ?? '');
+          const specific = recovery?.retry(error.errorMessage);
+          const retry =
+            specific ?? (!fallback && !removal ? mediaRetry(error.errorMessage ?? '') : undefined);
           if (!retry) return false;
           settleMeter(error);
           metrics?.finish(error, 'media', retry);
-          fallback = retry;
+          if (retry === 'content' || retry === 'count') removal = retry;
+          else {
+            fallback = retry;
+            media = undefined;
+            recovery = undefined;
+          }
           return true;
         };
         try {
-          account = meter?.(context, model);
+          account = meter?.(outbound, model);
+          signal.throwIfAborted();
+          dispatched = true;
+          const attempt = metrics;
           const source = await waitFor(
             Promise.resolve(
-              stream(
-                model,
-                { ...context, messages: request.messages },
-                {
-                  ...options,
-                  timeoutMs: watchdog.requestMs,
-                  maxRetries: 0,
-                  onResponse: (received, route) => {
-                    if (signal.aborted) return;
-                    response = received;
-                    if (metrics) metrics.status = received.status;
-                    return options?.onResponse?.(received, route);
-                  },
-                  signal,
-                  ...(prefix && {
-                    onPayload: async (payload, route) => {
-                      const replacement = await options?.onPayload?.(payload, route);
-                      prefix.capture(replacement ?? payload);
-                      return replacement;
-                    },
-                  }),
+              stream(model, outbound, {
+                ...options,
+                timeoutMs: watchdog.requestMs,
+                maxRetries: 0,
+                onProviderStreamEvent: (event, route) => {
+                  if (signal.aborted || attempt !== metrics) return;
+                  metrics?.wire?.observe(event);
+                  return options?.onProviderStreamEvent?.(event, route);
                 },
-              ),
+                onResponse: (received, route) => {
+                  if (signal.aborted || attempt !== metrics) return;
+                  response = received;
+                  metrics?.response(received.status, received.headers ?? {});
+                  return options?.onResponse?.(received, route);
+                },
+                signal,
+                ...((prefix || files || metrics) && {
+                  onPayload: async (payload, route) => {
+                    const replacement = await options?.onPayload?.(payload, route);
+                    signal.throwIfAborted();
+                    const patched = files
+                      ? await payloads.patch(model, replacement ?? payload, signal)
+                      : undefined;
+                    const actual = patched ?? replacement ?? payload;
+                    if (attempt !== metrics || signal.aborted) return;
+                    metrics?.capture(actual);
+                    metrics?.wire?.capture(actual);
+                    prefix?.capture(actual);
+                    return patched ?? replacement;
+                  },
+                }),
+              }),
             ),
             signal,
           );
           const tails = { text_delta: '', thinking_delta: '' };
           const loopGuard = new ReplyLoopGuard();
           const toolArguments = new ToolArgumentStream();
+          const boundary = new OutputBoundary();
           const iterator = source[Symbol.asyncIterator]();
           let finished = false;
           let ended = false;
@@ -255,11 +315,13 @@ export function guardStream(
               if (event.type === 'error' && event.reason === 'error' && retryMedia(event.error))
                 break;
               if (event.type === 'start') {
+                if (event.partial.content.length) committed = true;
+                watchdog.received();
                 if (started) continue;
                 started = true;
               }
               if (event.type !== 'start') committed = true;
-              watchdog.received();
+              if (event.type !== 'start') watchdog.received();
               if (event.type === 'text_delta' || event.type === 'thinking_delta') {
                 tails[event.type] = (tails[event.type] + event.delta).slice(-4096);
                 if (repeatingReply(tails[event.type]))
@@ -267,11 +329,12 @@ export function guardStream(
                 const trip = loopGuard.feed(event);
                 if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
               }
+              toolArguments.observe(event);
+              boundary.accept(event);
               if (event.type === 'done') {
                 checkSummary(event.message);
                 request.remember?.(event.message);
               }
-              toolArguments.observe(event);
               if (event.type === 'done' || event.type === 'error') {
                 stopListening();
                 finished = true;
@@ -289,8 +352,9 @@ export function guardStream(
               if (retryMedia(final)) continue;
               stopListening();
               checkSummary(final);
-              request.remember?.(final);
               toolArguments.finish(final);
+              boundary.finish(final);
+              request.remember?.(final);
               output.end(finish(final));
               return;
             }
@@ -301,6 +365,10 @@ export function guardStream(
                 .catch(() => undefined);
           }
         } catch (cause) {
+          if (cause instanceof OutputError) {
+            partial = undefined;
+            throw cause;
+          }
           const error: AssistantMessage = {
             ...(partial ?? emptyReply()),
             stopReason: 'error',
