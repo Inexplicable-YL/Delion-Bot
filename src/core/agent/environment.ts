@@ -1,3 +1,4 @@
+import { ManagedSkills } from './turn/assembly/managed-skills';
 import { t as i18nT } from '../protocol/i18n';
 import { dirname } from 'node:path';
 import { remotePath } from '../remote/operations';
@@ -156,7 +157,12 @@ export function agentEnvironment() {
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
       const selectedSkills = new Map<string, SkillOrigin>();
-      let advertisedSkills: Skill[] = [];
+      const directory = (current: ExecutionMode) =>
+        new ManagedSkills({
+          project: skills.values(),
+          mirror: current === 'full' && remote ? mirroredSkills.values() : [],
+          global: listGlobalSkills(),
+        });
       const skillReferences = (
         items: {
           name: string;
@@ -315,10 +321,12 @@ ${content}
               current === 'full' && skillToolEnabled && mirroredSkills.size
                 ? skillCatalogPrompt(
                     skillReferences(
-                      [...mirroredSkills.values()].map((skill) => ({
-                        ...skill,
-                        path: remotePath(skill.filePath),
-                      })),
+                      directory(current)
+                        .split()
+                        .mirror.map((skill) => ({
+                          ...skill,
+                          path: remotePath(skill.filePath),
+                        })),
                     ),
                     pi.formatSkillsForPrompt,
                     connectorWindow,
@@ -340,10 +348,14 @@ ${content}
         restricted: true,
         scopedResources: {
           selectedSkills,
-          skillCatalog: () => [
-            ...advertisedSkills,
-            ...(remote && readPermissionMode(owner.id) === 'full' ? mirroredSkills.values() : []),
-          ],
+          skillCatalog: () =>
+            skillToolEnabled
+              ? Array.from(directory(readPermissionMode(owner.id)).visible(), (entry) =>
+                  entry.source === 'global'
+                    ? { ...entry.skill, filePath: entry.path }
+                    : entry.skill,
+                )
+              : [],
           agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
             path: path,
             content: content,
@@ -355,11 +367,8 @@ ${content}
               skills.clear();
               for (const [name, skill] of current) skills.set(name, skill);
             }
-            const global = listGlobalSkills().filter(
-              ({ enabled, name, disableModelInvocation }) =>
-                enabled && !disableModelInvocation && !skills.has(name),
-            );
-            advertisedSkills = [...skills.values(), ...skillReferences(global)];
+            const { project: local, global } = directory(readPermissionMode(owner.id)).split();
+            const advertisedSkills = [...local, ...skillReferences(global)];
             const skillPrompt = skillCatalogPrompt(
               advertisedSkills,
               pi.formatSkillsForPrompt,
