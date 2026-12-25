@@ -1,5 +1,6 @@
 import { toolDiagnostics } from '../../../../src/core/data/tool-diagnostics';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -77,6 +78,7 @@ import { runningTasks } from '../../../../src/core/agent/tasks/tasks';
 import { localSandboxHelper } from '../../../../src/core/agent/sandbox/confine';
 import { locateBash } from '../../../../src/modules/terminal';
 import { hostPorts, type Approval, type ApprovalRequest } from '../../../../src/core/ports';
+import { hookSettingsSchema } from '../../../../src/core/protocol/hook-preferences';
 import { provideTestHostPorts } from '../../host-mock';
 import { canCreateRestrictedProcess, tempRoot } from '../../host';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../mock-model';
@@ -1108,6 +1110,54 @@ it('子 Agent 的写入按 owner 当前的权限模式审批，审批归属 owne
   await write('planned.txt');
   expect(approveFileChange).toHaveBeenCalledTimes(2);
   expect(existsSync(join(directory, 'planned.txt'))).toBe(false);
+});
+
+it('子 Agent 的钩子收到 owner 的权限模式', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await setSessionPermissionMode(id, 'plan');
+  const cwd = chatSessionDirectory(id);
+  mkdirSync(cwd, { recursive: true });
+  writeFileSync(join(cwd, 'hooked.txt'), 'content');
+  const log = join(root, 'hook-input.json');
+  state.db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('agent-hooks', ?)").run(
+    JSON.stringify(
+      hookSettingsSchema.parse({
+        enabled: true,
+        rules: [
+          {
+            id: randomUUID(),
+            name: 'record',
+            enabled: true,
+            event: 'PreToolUse',
+            matcher: '*',
+            condition: '',
+            directory: '',
+            action: 'command',
+            value: process.execPath,
+            shell: 'exec',
+            args: [
+              '-e',
+              'process.stdin.pipe(require("fs").createWriteStream(process.argv[1]))',
+              log,
+            ],
+            timeout: 10,
+            onError: 'skip',
+          },
+        ],
+      }),
+    ),
+  );
+  try {
+    const child = insertSubagentSession(id, 'Inspect', cwd, 'explore');
+    await delegateTools(child, [['read', { path: 'hooked.txt' }]]);
+    expect(JSON.parse(readFileSync(log, 'utf8'))).toMatchObject({
+      permission_mode: 'plan',
+      agent_id: child,
+      agent_type: 'subagent',
+    });
+  } finally {
+    state.db!.prepare("DELETE FROM workspace_settings WHERE key='agent-hooks'").run();
+  }
 });
 
 it.each([

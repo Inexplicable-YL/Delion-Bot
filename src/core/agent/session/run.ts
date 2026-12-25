@@ -280,7 +280,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
               agent_transcript_path: current?.sessionFile ?? null,
             }),
             model: current?.model?.id ?? selection.model,
-            permission_mode: readPermissionMode(id),
+            permission_mode: readPermissionMode(meta.parent_id ?? id),
             shell: resolveCommandShell(shell, process.platform === 'win32', full, bashAvailable),
             transcript_path: current?.sessionFile ?? null,
           };
