@@ -1,6 +1,14 @@
 import { channel } from 'node:diagnostics_channel';
 const events = channel('nisyro.agent.turn.settlement');
 export type SettlementStage =
+  | 'steering'
+  | 'session_file'
+  | 'activity'
+  | 'event'
+  | 'publish'
+  | 'notification'
+  | 'question'
+  | 'finalize'
   | 'inputs'
   | 'turn'
   | 'clock'
@@ -100,13 +108,10 @@ export class TurnSettlement {
   finish(primaryFailure: boolean) {
     if (this.finished) return;
     this.release();
-    try {
-      this.options.finish();
-    } finally {
-      this.record('report', this.options.report);
-      this.finished = true;
-      this.publish(primaryFailure);
-    }
+    this.record('finalize', this.options.finish);
+    this.record('report', this.options.report);
+    this.finished = true;
+    this.publish(primaryFailure);
     if (!primaryFailure && this.failures.length) throw this.failures[0]!.error;
   }
   private publish(primaryFailure: boolean) {

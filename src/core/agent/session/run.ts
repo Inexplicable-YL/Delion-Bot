@@ -1156,7 +1156,7 @@ async function runTurn(
     });
     try {
       run.finishing = true;
-      await finishSteering(run);
+      await settlement.perform('steering', () => finishSteering(run));
       if (status !== 'completed' && entry.hooks) {
         await entry.hooks
           .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
@@ -1217,86 +1217,101 @@ async function runTurn(
           ([, time]) => time.finishedAt !== undefined,
         );
         if (finishedThinking.length)
-          entry.session.sessionManager.appendCustomEntry(
-            THINKING_TIME,
-            Object.fromEntries(finishedThinking),
+          settlement.record('thinking', () =>
+            entry.session.sessionManager.appendCustomEntry(
+              THINKING_TIME,
+              Object.fromEntries(finishedThinking),
+            ),
           );
         if (status === 'stopped' && run.cancelled === 'user' && !child && source === 'direct')
-          recordStoppedRun(entry.session.sessionManager, turnId, {
-            readOnly: run.readOnly,
-            goal: Boolean(activeGoal),
-          });
-        if (stopNotice)
-          entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
-            turnId,
-            reason: stopNotice,
-            ...(run.lastAssistant?.role === 'assistant' && {
-              at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
+          settlement.record('stopped', () =>
+            recordStoppedRun(entry.session.sessionManager, turnId, {
+              readOnly: run.readOnly,
+              goal: Boolean(activeGoal),
             }),
-          });
+          );
+        if (stopNotice)
+          settlement.record('notice', () =>
+            entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
+              turnId,
+              reason: stopNotice,
+              ...(run.lastAssistant?.role === 'assistant' && {
+                at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
+              }),
+            }),
+          );
         if (status === 'completed' && !archived)
           await settlement.perform('compaction', () => compaction.evaluate('settlement'));
         settlement.record('hooks', () => entry.hooks?.finish());
         if (archived) await settlement.perform('close', () => entry.hooks?.end('archive'));
         settlement.release();
-        if (entry.session.sessionFile) storeSessionFile(id, entry.session.sessionFile);
-        touch(id, entry);
-        runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
-        publish(id);
+        const sessionFile = entry.session.sessionFile;
+        if (sessionFile) settlement.record('session_file', () => storeSessionFile(id, sessionFile));
+        settlement.record('activity', () => touch(id, entry));
+        settlement.record('event', () =>
+          runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError),
+        );
+        settlement.record('publish', () => publish(id));
         if (awaitingAnswer) {
-          hostPorts().notifier.notifyAwaitingAnswer(id);
+          settlement.record('notification', () => hostPorts().notifier.notifyAwaitingAnswer(id));
           if (!archived && !run.cancelled && autoAnswer) {
             const goal = entry.goal;
-            scheduleQuestion(
-              entry,
-              { turnId, content: autoAnswer },
-              {
-                eligible: () =>
-                  live.get(id) === entry &&
-                  !entry.run &&
-                  !entry.stale &&
-                  !row(id).archived &&
-                  entry.goal?.objective === goal?.objective &&
-                  entry.goal?.status === 'active' &&
-                  sessionPreferences().goalQuestionPolicy === 'skip',
-                busy: () => entry.session.isCompacting || !!entry.extraCompacting,
-                deliver: ({ turnId, content }) =>
-                  runTurn(id, entry, turnId, [], () =>
-                    entry.session.sendCustomMessage(
-                      {
-                        customType: 'nisyro-question-timeout',
-                        display: false,
-                        content,
-                        details: { turnId },
-                      },
-                      { triggerTurn: true },
+            const content = autoAnswer;
+            settlement.record('question', () =>
+              scheduleQuestion(
+                entry,
+                { turnId, content },
+                {
+                  eligible: () =>
+                    live.get(id) === entry &&
+                    !entry.run &&
+                    !entry.stale &&
+                    !row(id).archived &&
+                    entry.goal?.objective === goal?.objective &&
+                    entry.goal?.status === 'active' &&
+                    sessionPreferences().goalQuestionPolicy === 'skip',
+                  busy: () => entry.session.isCompacting || !!entry.extraCompacting,
+                  deliver: ({ turnId, content }) =>
+                    runTurn(id, entry, turnId, [], () =>
+                      entry.session.sendCustomMessage(
+                        {
+                          customType: 'nisyro-question-timeout',
+                          display: false,
+                          content,
+                          details: { turnId },
+                        },
+                        { triggerTurn: true },
+                      ),
                     ),
-                  ),
-                failed: (error) => console.error(i18nT('core.continue_to_fail_after'), error),
-              },
+                  failed: (error) => console.error(i18nT('core.continue_to_fail_after'), error),
+                },
+              ),
             );
           }
         } else if (status !== 'stopped' && !child) {
-          const notifier = hostPorts().notifier;
-          if (typeof source === 'object') {
-            if (source.delivered())
-              notifier.notifyRunFinished(id, status, 'schedule', source.title);
-          } else if (status === 'completed' && run.completedGoal) {
-            notifier.notifyRunFinished(id, status, 'goal', run.completedGoal);
-          } else if (
-            status === 'completed' &&
-            (source === 'background' || run.receivedTask) &&
-            !runningTasks(id).length &&
-            !lostNotices.length
-          ) {
-            notifier.notifyRunFinished(id, status, 'background');
-          } else if (
-            status === 'failed' ||
-            source === 'direct' ||
-            sessionPreferences().notifyProgress
-          ) {
-            notifier.notifyRunFinished(id, status);
-          }
+          const terminal = status;
+          settlement.record('notification', () => {
+            const notifier = hostPorts().notifier;
+            if (typeof source === 'object') {
+              if (source.delivered())
+                notifier.notifyRunFinished(id, terminal, 'schedule', source.title);
+            } else if (status === 'completed' && run.completedGoal) {
+              notifier.notifyRunFinished(id, terminal, 'goal', run.completedGoal);
+            } else if (
+              status === 'completed' &&
+              (source === 'background' || run.receivedTask) &&
+              !runningTasks(id).length &&
+              !lostNotices.length
+            ) {
+              notifier.notifyRunFinished(id, terminal, 'background');
+            } else if (
+              status === 'failed' ||
+              source === 'direct' ||
+              sessionPreferences().notifyProgress
+            ) {
+              notifier.notifyRunFinished(id, terminal);
+            }
+          });
         }
         settlement.record('checkpoint', () =>
           checkpointSession(id, entry.session.sessionFile ?? ''),
