@@ -1,3 +1,4 @@
+import { StreamTermination } from '../turn/execution/delivery/termination';
 import { MediaReplay } from '../turn/provider/media/replay';
 import { randomUUID } from 'node:crypto';
 import { ProviderDispatch } from '../turn/provider/dispatch/transaction';
@@ -80,12 +81,6 @@ export function guardStream(
     const signal = options?.signal
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal;
-    let account: ReturnType<RequestMeter>;
-    const settleMeter = (message: AssistantMessage) => {
-      const current = account;
-      account = undefined;
-      current?.(message);
-    };
     let recovery: MediaRecovery | undefined;
     let partial: AssistantMessage | undefined;
     let response: ProviderResponse | undefined;
@@ -107,16 +102,11 @@ export function guardStream(
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
       },
     });
-    let release: (() => void) | undefined;
-    const stopListening = () => {
-      release?.();
-      release = undefined;
-    };
     const finish = (message: AssistantMessage, kind?: StreamTimeout | 'reply_loop') => {
       recovery?.settle(['stop', 'length', 'toolUse'].includes(message.stopReason));
-      settleMeter(message);
+      termination.meter(message);
       if (message.stopReason !== 'error') {
-        metrics?.finish(message);
+        termination.observe(() => metrics?.finish(message));
         return message;
       }
       const result = streamFailure(
@@ -126,46 +116,55 @@ export function guardStream(
         isRetryableAssistantError(message),
         isContextOverflow(message, model.contextWindow),
       );
-      metrics?.finish(message, result.failure);
+      termination.observe(() => metrics?.finish(message, result.failure));
       return result.message;
     };
     const fail = (message: string, kind?: StreamTimeout | 'reply_loop') => {
-      if (controller.signal.aborted) return;
-      watchdog.dispose();
-      options?.signal?.removeEventListener('abort', cancel);
       const reason = options?.signal?.aborted ? 'aborted' : 'error';
-      const error: AssistantMessage = {
-        ...(partial ? structuredClone(partial) : emptyReply()),
-        stopReason: reason,
-        errorMessage: message,
-      };
-      output.push({ type: 'error', reason, error: finish(error, kind) });
-      controller.abort();
+      termination.end(
+        reason === 'aborted' ? 'cancelled' : kind && kind !== 'reply_loop' ? 'timeout' : 'failure',
+        () => {
+          const error: AssistantMessage = {
+            ...(partial ? structuredClone(partial) : emptyReply()),
+            stopReason: reason,
+            errorMessage: message,
+          };
+          output.push({ type: 'error', reason, error: finish(error, kind) });
+        },
+      );
     };
     const watchdog = new StreamWatchdog(model, options?.timeoutMs, fail);
     const cancel = () => fail('Request cancelled');
+    const termination = new StreamTermination({
+      controller,
+      signal: options?.signal,
+      cancel,
+      dispose: () => watchdog.dispose(),
+    });
     const run = async () => {
-      options?.signal?.throwIfAborted();
-      options?.signal?.addEventListener('abort', cancel, { once: true });
+      termination.listen();
+      if (termination.closed) return;
       if (!summary)
-        release = listenForSteering?.((context) => {
-          if (signal.aborted) return;
-          stopListening();
-          watchdog.dispose();
-          const message = { ...emptyReply(), responseId: steeringBoundaryId };
-          message.diagnostics = [
-            {
-              type: steeringBoundaryId,
-              timestamp: message.timestamp,
-              details: { ...context, draft: interruptedDraft(partial) },
-            },
-          ];
-          recovery?.settle(false);
-          settleMeter(partial ?? message);
-          metrics?.finish(message);
-          output.push({ type: 'done', reason: 'stop', message });
-          controller.abort();
-        });
+        termination.attach(
+          listenForSteering?.((context) => {
+            if (signal.aborted) return;
+            termination.end('steered', () => {
+              const message = { ...emptyReply(), responseId: steeringBoundaryId };
+              message.diagnostics = [
+                {
+                  type: steeringBoundaryId,
+                  timestamp: message.timestamp,
+                  details: { ...context, draft: interruptedDraft(partial) },
+                },
+              ];
+              recovery?.settle(false);
+              termination.meter(partial ?? message);
+              metrics?.finish(message);
+              output.push({ type: 'done', reason: 'stop', message });
+            });
+          }),
+        );
+      if (termination.closed) return;
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
       const chain = { id: randomUUID() };
@@ -247,8 +246,8 @@ export function guardStream(
             fallback: mediaRetry,
           });
           if (!retry) return false;
-          settleMeter(error);
-          metrics?.finish(error, 'media', retry);
+          termination.meter(error);
+          termination.observe(() => metrics?.finish(error, 'media', retry));
           if (retry === 'reduce' || retry === 'omit') {
             fallback = retry;
             media = undefined;
@@ -258,8 +257,10 @@ export function guardStream(
         };
         try {
           metrics?.metering();
-          account = meter?.(outbound, model);
-          if (signal.aborted) settleMeter({ ...emptyReply(), stopReason: 'aborted' });
+          termination.startMeter(meter?.(outbound, model), () => ({
+            ...emptyReply(),
+            stopReason: 'aborted',
+          }));
           signal.throwIfAborted();
           dispatched = true;
           metrics?.dispatch();
@@ -322,12 +323,12 @@ export function guardStream(
               request.remember?.(event.message);
             }
             if (event.type === 'done' || event.type === 'error') {
-              stopListening();
-
-              output.push(
-                event.type === 'error'
-                  ? { ...event, error: finish(event.error) }
-                  : { ...event, message: finish(event.message) },
+              termination.end('event', () =>
+                output.push(
+                  event.type === 'error'
+                    ? { ...event, error: finish(event.error) }
+                    : { ...event, message: finish(event.message) },
+                ),
               );
               return;
             }
@@ -336,13 +337,12 @@ export function guardStream(
           if (ended) {
             const final = writer.finish(await source.result());
             if (retryMedia(final)) continue;
-            stopListening();
             checkSummary(final);
             if (final.stopReason !== 'error' && final.stopReason !== 'aborted') {
               dispatch.receipt?.accept();
               request.remember?.(final);
             }
-            output.end(finish(final));
+            termination.end('result', () => output.end(finish(final)));
             return;
           }
         } catch (cause) {
@@ -368,9 +368,7 @@ export function guardStream(
     void run()
       .catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)))
       .finally(() => {
-        watchdog.dispose();
-        options?.signal?.removeEventListener('abort', cancel);
-        stopListening();
+        termination.finish();
         output.end();
       });
     return output;

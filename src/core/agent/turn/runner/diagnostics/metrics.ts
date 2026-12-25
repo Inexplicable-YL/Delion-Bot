@@ -11,9 +11,7 @@ export function delta(value: unknown) {
 function label(value: unknown) {
   if (typeof value === 'string' && value.length <= 128 && /^[\w.:-]+$/.test(value)) return value;
 }
-export function counter(source: Fields | undefined, name: string) {
-  return count(source?.[name]) ?? 0;
-}
+
 export function totals(source: Fields | undefined, names: readonly string[]) {
   if (!source) return;
   const picked: Record<string, number> = {};
@@ -85,6 +83,7 @@ function dispatchFields(value: unknown) {
 function deliveryFields(value: unknown) {
   const delivery = fields(value);
   if (!delivery) return;
+  const reconciliation = fields(delivery.reconciliation);
   return {
     ...positive(delivery, [
       'frames',
@@ -94,6 +93,21 @@ function deliveryFields(value: unknown) {
       'suppressed',
     ]),
     terminal: delivery.terminal === true,
+    ...(reconciliation && {
+      reconciliation: {
+        via: label(reconciliation.via),
+        ...positive(reconciliation, ['mismatches', 'converted', 'open']),
+        text: positive(fields(reconciliation.text), [
+          'changed',
+          'missing',
+          'terminalOnly',
+          'joinedSurrogates',
+          'skipped',
+          'terminalBytes',
+        ]),
+        calls: positive(fields(reconciliation.calls), ['missing', 'terminalOnly']),
+      },
+    }),
     violation: label(delivery.violation),
   };
 }

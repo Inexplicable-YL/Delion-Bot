@@ -1,3 +1,4 @@
+import { DeliveryComparison } from './delivery/reconciliation';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
 import { ToolArgumentStream } from '../../stream/tool-argument-stream';
 import {
@@ -10,6 +11,7 @@ import {
 import { checkEvent } from './output-frame';
 import { OutputSnapshot } from './output-snapshot';
 export class OutputWriter {
+  private readonly reconciliation: DeliveryComparison;
   private readonly snapshot: OutputSnapshot;
   private readonly limits: OutputPolicy;
   private readonly gate: OutputBoundary;
@@ -25,11 +27,13 @@ export class OutputWriter {
   constructor(options: Partial<OutputPolicy> = {}) {
     this.limits = { ...outputDefaults, ...options };
     this.gate = new OutputBoundary(this.limits);
+    this.reconciliation = new DeliveryComparison(this.limits.maxBytes);
     this.snapshot = new OutputSnapshot(this.limits);
   }
   get stats() {
     return {
       ...this.snapshot.stats,
+      reconciliation: this.reconciliation.snapshot(),
       frames: this.frames,
       visibleBytes: this.visible,
       thinkingBytes: this.thinking,
@@ -100,6 +104,10 @@ export class OutputWriter {
       if ('partial' in event) this.gate.checkPartial(event);
       this.exact.observe(event);
       this.gate.accept(event);
+      this.reconciliation.observe(
+        event,
+        'contentIndex' in event && this.snapshot.hidden(event.contentIndex),
+      );
       this.frames++;
       if (event.type === 'done' || event.type === 'error') {
         this.terminal = true;
@@ -129,6 +137,7 @@ export class OutputWriter {
       const message = this.snapshot.message(input, true);
       this.exact.finish(message);
       this.gate.finish(message);
+      this.reconciliation.finish(message, 'result');
       this.terminal = true;
       return message;
     });

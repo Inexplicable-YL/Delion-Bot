@@ -19,7 +19,7 @@ export class DispatchSummary {
   private shared = 0;
   private inline = 0;
   private timeouts = 0;
-  private changed = 0;
+  private changedUploads = 0;
   private cancelledUploads = 0;
   private submissions = 0;
   private images = 0;
@@ -33,6 +33,11 @@ export class DispatchSummary {
   private suppressed = 0;
   private incomplete = 0;
   private violations = 0;
+  private inconsistent = 0;
+  private missing = 0;
+  private terminalOnly = 0;
+  private changed = 0;
+  private joined = 0;
   private counts = new Map<string, number>();
   private hook = new Distribution(times);
   private transform = new Distribution(times);
@@ -42,6 +47,14 @@ export class DispatchSummary {
   record(event: AttemptOutcome) {
     const delivery = event.delivery;
     if (delivery) {
+      const { reconciliation } = delivery;
+      if (reconciliation.terminal && !reconciliation.partial) {
+        if (reconciliation.mismatches > 0) this.inconsistent++;
+        this.missing += reconciliation.text.missing + reconciliation.calls.missing;
+        this.changed += reconciliation.text.changed;
+        this.terminalOnly += reconciliation.text.terminalOnly;
+        this.joined += reconciliation.text.joinedSurrogates;
+      }
       this.frames += delivery.frames;
       this.visible += delivery.visibleBytes;
       this.reasoning += delivery.thinkingBytes;
@@ -88,7 +101,7 @@ export class DispatchSummary {
         this.referenced += transfer.images;
         break;
       case 'changed':
-        this.changed++;
+        this.changedUploads++;
         break;
       case 'inline':
         this.inline++;
@@ -129,7 +142,7 @@ export class DispatchSummary {
         referenced: this.referenced,
         inline: this.inline,
         timedOut: this.timeouts,
-        changed: this.changed,
+        changed: this.changedUploads,
         cancelled: this.cancelledUploads,
       },
       delivery: {
@@ -141,6 +154,13 @@ export class DispatchSummary {
         incomplete: this.incomplete,
         blocked: this.violations,
         violations: Object.fromEntries(this.counts),
+        reconciliation: {
+          inconsistent: this.inconsistent,
+          missing: this.missing,
+          changed: this.changed,
+          terminalOnly: this.terminalOnly,
+          joinedSurrogates: this.joined,
+        },
       },
       timing: {
         providerEvent: this.firstEvent.snapshot(),

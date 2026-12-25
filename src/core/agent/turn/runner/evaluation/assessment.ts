@@ -74,6 +74,9 @@ export function assessTurn(
       const finding = (code: string, impact: Impact, count: number) =>
         add(kind + '_' + code, impact, count);
       finding('blocked_output', 'degraded', dispatch.delivery.blocked);
+      const reconciliation = dispatch.delivery.reconciliation;
+      finding('missing_delivery_blocks', 'degraded', reconciliation.missing);
+      finding('rewritten_final_text', 'observed', reconciliation.changed);
       finding('callback_rejected', 'degraded', dispatch.callbacks.rejected);
       finding('callback_failed', 'degraded', dispatch.callbacks.failed);
       finding('malformed_response', 'observed', dispatch.http.invalid);
