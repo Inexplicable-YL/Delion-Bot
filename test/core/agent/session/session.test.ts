@@ -741,7 +741,10 @@ it('引用的会话由 Agent 按需 session_read，历史消息带回引用', as
     text: '接着 @复习计划 做',
     attachments: [],
     context: [],
-    sessions,
+    sessions: [
+      { id: 's-1', title: 'obsolete' },
+      { id: 'missing', title: 'gone' },
+    ],
     comments: [],
   });
   expect(state.prompts[0]).toContain(
