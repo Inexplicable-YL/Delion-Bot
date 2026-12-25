@@ -68,13 +68,18 @@ export function decideResend(input: Attempt): Decision {
   const failure = classifyLLMError(text);
   if (
     terminal.has(failure) ||
+    /context[_ -](length|window|limit)|output_limit|invalid model output|too many tokens/i.test(
+      text,
+    ) ||
     isLLMImageLimitMessage(text) ||
     isLLMMediaContentRejectionMessage(text) ||
-    [400, 401, 403, 404, 405, 413, 415, 422].includes(status)
+    (status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status))
   )
     return { action: 'stop', reason: 'deterministic' };
   const transient =
-    status === 408 || status === 429 || (status >= 500 && status < 600) || retryable.has(failure);
+    [408, 409, 425, 429].includes(status) ||
+    (status >= 500 && status < 600) ||
+    retryable.has(failure);
   if (!transient && hint !== 'true') return { action: 'stop', reason: 'not_transient' };
   if (input.count > bounded(policy.maxRetries, 0, 4))
     return { action: 'stop', reason: 'attempt_limit' };

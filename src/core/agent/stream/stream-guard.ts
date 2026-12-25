@@ -1,3 +1,4 @@
+import { transportFailure } from '../turn/provider/transport-failure';
 import { ProviderSource, waitFor } from '../turn/provider/source';
 import { WireHistory } from '../turn/provider/wire-observation';
 import { OutputBoundary, OutputError } from '../turn/execution/output';
@@ -222,6 +223,15 @@ export function guardStream(
             error.content.length
           )
             return false;
+          const status = response?.status;
+          if (status !== undefined && [401, 403, 407, 429].includes(status)) return false;
+          if (
+            Object.entries(response?.headers ?? {}).some(
+              ([key, value]) =>
+                key.toLowerCase() === 'x-should-retry' && value.trim().toLowerCase() === 'false',
+            )
+          )
+            return false;
           const specific = recovery?.retry(error.errorMessage);
           const retry =
             specific ?? (!fallback && !removal ? mediaRetry(error.errorMessage ?? '') : undefined);
@@ -350,12 +360,15 @@ export function guardStream(
             partial = undefined;
             throw cause;
           }
+          const failure = transportFailure(cause, response);
+          response = failure.response;
+          if (response?.status) metrics?.response(response.status, response.headers ?? {});
           const error: AssistantMessage = {
             ...(partial ?? emptyReply()),
             stopReason: 'error',
-            errorMessage: cause instanceof Error ? cause.message : String(cause),
+            errorMessage: failure.message,
           };
-          if (!retryMedia(error)) throw cause;
+          if (!retryMedia(error)) throw new Error(failure.message, { cause });
         } finally {
           source.close();
         }
