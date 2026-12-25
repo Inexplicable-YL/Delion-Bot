@@ -1,3 +1,6 @@
+import { ProgramReceipts } from '../agent/turn/execution/program/receipts';
+import { ProgramImages } from '../agent/turn/execution/program/image-delivery';
+import { InvalidChildResult, childValue } from '../agent/turn/execution/program/child-result';
 import { programLimits } from '../agent/turn/execution/program/budget';
 import { ProgramStorage, ProgramStorageConflict } from '../agent/turn/execution/program/storage';
 import { ProgramScheduler, type ChildRequest } from '../agent/turn/execution/program/scheduler';
@@ -334,6 +337,7 @@ export function createRunCodeTool(
       );
       let terminate = false;
       const report = new ProgramReport(session, id, maxCalls);
+      const receipts = new ProgramReceipts(cancellation);
       const protocol = new ProgramMessages(callable, maxCalls);
       const scheduler = new ProgramScheduler({
         slots: maxConcurrentToolCalls,
@@ -347,11 +351,27 @@ export function createRunCodeTool(
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
       const supportsImages = !context.model || context.model.input.includes('image');
-      const maxImages = supportsImages
-        ? Math.min(INLINE_IMAGE_MAX, limits?.maxPerMessage ?? Infinity)
-        : 0;
-      const images: { index: number; image: ImageContent; note?: string }[] = [];
-      let omitted = 0;
+      const images = new ProgramImages({
+        supported: supportsImages,
+        perMessage: limits?.maxPerMessage,
+        perRequest: limits?.maxPerRequest,
+        existing: () => {
+          const history = context.sessionManager?.buildSessionProjection().messages ?? [];
+          return history.reduce((count, message) => {
+            const content = 'content' in message ? message.content : undefined;
+            return (
+              count +
+              (Array.isArray(content)
+                ? content.filter((block) => block.type === 'image').length
+                : 0)
+            );
+          }, 0);
+        },
+        queued: () =>
+          (context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
+            PENDING_IMAGE_COUNT
+          ]?.() ?? 0,
+      });
       const previews: Record<string, string> = {};
       const siteDeployments: unknown[] = [];
       const executionFacts = new Map<string, ExecutionFacts>();
@@ -367,44 +387,15 @@ export function createRunCodeTool(
         });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
         const content: (TextContent | ImageContent)[] = [{ type: 'text', text }];
-        let imageLimit = maxImages;
-        if (images.length && limits?.maxPerRequest !== undefined) {
-          const history = context.sessionManager?.buildSessionProjection().messages ?? [];
-          const existing = history.reduce((count, message) => {
-            const content = 'content' in message ? message.content : undefined;
-            return (
-              count +
-              (Array.isArray(content)
-                ? content.filter((block) => block.type === 'image').length
-                : 0)
-            );
-          }, 0);
-          const queued =
-            (context as typeof context & { [PENDING_IMAGE_COUNT]?: () => number })[
-              PENDING_IMAGE_COUNT
-            ]?.() ?? 0;
-          imageLimit = Math.max(0, Math.min(maxImages, limits.maxPerRequest - existing - queued));
-          omitted += images.splice(imageLimit).length;
-        }
-        for (const { image, note } of images) {
-          content.push(image);
-          if (note) content.push({ type: 'text', text: '\n' + note });
-        }
-        if (omitted)
-          content.push({
-            type: 'text',
-            text: !supportsImages
-              ? '\nImages omitted because the current model does not support image input.'
-              : imageLimit
-                ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. A run_code result can include up to ${imageLimit} images here.`
-                : `\nOmitted ${omitted} image(s) because the current request has no remaining image capacity.`,
-          });
+        const media = images.materialize();
+        content.push(...media.content);
         const counts = { ok: 0, error: 0, unfinished: 0, queued: scheduler.waiting };
         for (const call of calls) counts[call.status]++;
         return {
           content,
           details: {
             previews,
+            ...(media.metrics.received && { imageDelivery: media.metrics }),
             ...(todos.result && { todoResult: todos.result }),
             ...(siteDeployments.length && { siteDeployments }),
             ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
@@ -473,40 +464,37 @@ export function createRunCodeTool(
           status: 'unfinished',
         });
         update();
-        const { result, isError, toolCall, durationMs } = await withDeadline(limit, () =>
+        const receipt = receipts.start(requestId, index);
+        const returned = await withDeadline(limit, () =>
           taskReads.run(() =>
             todos.run(() => context.executeTool(name, args, { signal: cancellation })),
           ),
         );
         cancellation.throwIfAborted();
-        const text = result.content
-          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          .join('\n');
+        let result;
+        try {
+          result = receipt.receive(returned, name);
+        } catch (error) {
+          if (!(error instanceof InvalidChildResult)) throw error;
+          calls[index] = { ...calls[index]!, status: 'error', error: error.message };
+          update();
+          receipt.deliver(true);
+          return refuse('PTC_INVALID_RESULT', error.message);
+        }
+        const { text, blocks, isError, durationMs } = result;
+        const toolCall = { id: result.id };
         if (result.terminate) {
           terminate = true;
           stop.abort(new Error(text));
           return;
         }
-        const blocks = result.content.filter((block) => block.type === 'image');
-        let structured = result.structuredContent;
-        const first = blocks[0];
-        if (first) {
-          const note = name === 'read' ? text.split('\n').slice(1).join('\n') : undefined;
-          for (const image of blocks) images.push({ index, image, note });
-          images.sort((a, b) => a.index - b.index);
-          omitted += images.splice(maxImages).length;
-          if (!isError && (name === 'read' || (!text && structured === undefined)))
-            structured = { type: first.type, mimeType: first.mimeType, note: text };
-        }
-        const value = !isError && structured !== undefined ? JSON.stringify(structured) : text;
-        const accompanyingText =
-          result.structuredContent === undefined
-            ? ''
-            : result.content
-                .flatMap((block) =>
-                  block.type === 'text' && block.text !== value ? [block.text] : [],
-                )
-                .join('\n');
+        if (blocks.length)
+          images.add(
+            index,
+            blocks,
+            name === 'read' ? text.split('\n').slice(1).join('\n') : undefined,
+          );
+        const { value, data, accompanyingText } = childValue(result, name);
         calls[index] = {
           ...calls[index]!,
           id: toolCall.id,
@@ -524,15 +512,6 @@ export function createRunCodeTool(
           for (const record of connectorRecords(result.details)) {
             connectorSchemas.delete(record.name);
             connectorSchemas.set(record.name, record);
-          }
-        }
-        let data: unknown = structured;
-
-        if (structured === undefined) {
-          try {
-            data = JSON.parse(text);
-          } catch {
-            data = text;
           }
         }
         const details = result.details && typeof result.details === 'object' ? result.details : {};
@@ -580,6 +559,7 @@ export function createRunCodeTool(
           delivery.preview ?? (await programOutput(text || value, name, toolCall.id));
         cancellation.throwIfAborted();
         update();
+        receipt.deliver(isError);
         respond(delivery.text, isError);
       };
       try {
@@ -610,7 +590,8 @@ export function createRunCodeTool(
                 code,
               );
             }
-            if (!message.isError && scheduler.incomplete) throw new ProgramProtocolError('pending');
+            if (!message.isError && (scheduler.incomplete || !receipts.complete))
+              throw new ProgramProtocolError('pending');
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
             if (!message.isError) {
@@ -659,6 +640,7 @@ export function createRunCodeTool(
           terminate,
         };
       } finally {
+        receipts.close(session, id);
         scheduler.close();
         stop.abort();
         try {
