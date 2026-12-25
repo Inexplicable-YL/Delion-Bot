@@ -1,11 +1,12 @@
-import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai';
+import type { JsonObject } from '@earendil-works/pi-ai';
 import { isDeepStrictEqual } from 'node:util';
 import { objectNode, issueListingTooCostly, resolveReference } from './schema-cost';
 import { validateToolArguments as inspect } from '../execution/value';
-export function repairRuntimeToolInput(schema: unknown, value: Record<string, unknown>) {
+export async function repairRuntimeToolInput(schema: unknown, value: Record<string, unknown>) {
   const failed = { value, validation: { valid: false } };
   if (!objectNode(schema) || issueListingTooCostly(schema, value) || !inspect(value).valid)
     return failed;
+  const { validateToolArguments } = await import('@earendil-works/pi-ai');
   function accepts(input: Record<string, unknown>) {
     try {
       const parsed = validateToolArguments(

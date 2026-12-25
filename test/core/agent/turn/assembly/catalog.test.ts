@@ -118,17 +118,17 @@ it('cancels an in-flight refresh without leaking new bindings', async () => {
   expect(catalog.canDispatch('stale')).toBe(false);
 });
 
-it('repairs JSON-encoded structured fields only when the complete result validates', () => {
+it('repairs JSON-encoded structured fields only when the complete result validates', async () => {
   const schema = {
     type: 'object',
     properties: { list: { type: 'array', items: { type: 'integer' } } },
     required: ['list'],
   };
   const input = { list: '[1,2]' };
-  const result = repairRuntimeToolInput(schema, input);
+  const result = await repairRuntimeToolInput(schema, input);
   expect(result).toEqual({ value: { list: [1, 2] }, validation: { valid: true } });
   expect(input.list).toBe('[1,2]');
-  expect(repairRuntimeToolInput(schema, { list: '["bad"]' }).validation.valid).toBe(false);
+  expect((await repairRuntimeToolInput(schema, { list: '["bad"]' })).validation.valid).toBe(false);
 });
 it('bounds recursive references and preserves the local type name', () => {
   const node = { type: 'object', properties: { next: { $ref: '#/$defs/Node' } } };

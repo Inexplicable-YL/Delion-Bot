@@ -2,7 +2,7 @@ import { AuxiliaryAttempt } from './auxiliary/attempt';
 import { AuxiliaryAccounting } from './auxiliary/accounting';
 import { AuxiliaryDeadline } from './auxiliary/deadline';
 import { channel } from 'node:diagnostics_channel';
-import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { classifyLLMError } from './llm-error-classifier';
 import { decideResend } from './resend';
 
@@ -26,7 +26,8 @@ interface RetryOptions {
 const attempts = channel('nisyro.agent.auxiliary.attempt');
 
 export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
-  return (model, context, options) => {
+  return async (model, context, options) => {
+    const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
     const result = createAssistantMessageEventStream();
     const budget = new AuxiliaryDeadline(options?.signal, options?.timeoutMs, config.policy);
     const accounting = new AuxiliaryAccounting(config);

@@ -444,7 +444,8 @@ export function createRunCodeTool(
           return refuse('PTC_INVALID_ARGUMENTS', 'Tool arguments exceed the JSON limits.');
         const declared = context.tools.find((tool) => tool.name === name);
         if (declared && name.startsWith('mcp_')) {
-          const checked = repairRuntimeToolInput(declared.parameters, args);
+          const checked = await repairRuntimeToolInput(declared.parameters, args);
+          cancellation.throwIfAborted();
           if (
             checked.validation.valid &&
             checked.value !== args &&

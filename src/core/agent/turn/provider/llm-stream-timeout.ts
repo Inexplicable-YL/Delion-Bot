@@ -3,7 +3,6 @@ import { OutputWriter } from '../execution/output-writer';
 import { OutputError } from '../execution/output';
 import { ProviderSource } from './source';
 import { transportFailure } from './transport-failure';
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import type { StreamFn } from './request';
 import type { AssistantMessage, Api, Model, ProviderResponse } from '@earendil-works/pi-ai';
 const receivedErrors = new WeakMap<AssistantMessage, ProviderResponse>();
@@ -76,7 +75,8 @@ export function withLLMStreamTimeouts(
   send: StreamFn,
   limits: { firstEventTimeoutMs: number; idleTimeoutMs: number },
 ): StreamFn {
-  return (model, context, options) => {
+  return async (model, context, options) => {
+    const { createAssistantMessageEventStream } = await import('@earendil-works/pi-ai');
     const output = createAssistantMessageEventStream();
     const budget = new TimeBudget(options?.signal, options?.timeoutMs);
     const source = new ProviderSource(budget.signal);
