@@ -76,6 +76,9 @@ export class StreamWatchdog {
     this.deadline = this.lastCheck + this.requestMs;
   }
 
+  remainingMs() {
+    return Math.max(1, Math.min(this.requestMs, this.deadline - Date.now()));
+  }
   beginAttempt() {
     this.started = false;
     this.lastProgress = Date.now();

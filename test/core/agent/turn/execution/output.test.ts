@@ -88,3 +88,31 @@ it('retains evidence from multiple parallel results within a byte cap', () => {
   expect(result.text).toContain('two');
   expect(result.report.mode).toBe('structured');
 });
+
+it('does not let a final rewrite reorder side effects', () => {
+  const gate = new OutputBoundary();
+  const second = { ...call, id: 'second' };
+  gate.accept({ type: 'toolcall_end', contentIndex: 0, toolCall: call, partial });
+  gate.accept({ type: 'toolcall_end', contentIndex: 1, toolCall: second, partial });
+  expect(() => gate.finish({ ...partial, stopReason: 'toolUse', content: [second, call] })).toThrow(
+    /changed_identity/,
+  );
+});
+it('bounds error content, zero length floods and complete calls without deltas', () => {
+  const tiny = () => new OutputBoundary({ maxBytes: 3, maxEvents: 1 });
+  expect(() =>
+    tiny().accept({
+      type: 'error',
+      reason: 'error',
+      error: { ...partial, stopReason: 'error', content: [{ type: 'text', text: 'oversize' }] },
+    }),
+  ).toThrow(/output_limit/);
+  expect(() =>
+    tiny().accept({ type: 'toolcall_end', toolCall: call, partial, contentIndex: 0 }),
+  ).toThrow(/output_limit/);
+  const gate = tiny();
+  gate.accept({ type: 'start', partial });
+  expect(() => gate.accept({ type: 'text_delta', contentIndex: 0, delta: '', partial })).toThrow(
+    /output_limit/,
+  );
+});

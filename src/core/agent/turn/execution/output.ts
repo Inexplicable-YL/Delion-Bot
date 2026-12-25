@@ -34,12 +34,14 @@ interface OutputPolicy {
   maxArgumentBytes: number;
   maxBytes: number;
   maxCalls: number;
+  maxEvents: number;
 }
 const defaults: OutputPolicy = {
   maxBlocks: 8192,
   maxArgumentBytes: 16 * 1024 * 1024,
   maxBytes: 64 * 1024 * 1024,
   maxCalls: 1024,
+  maxEvents: 1_000_000,
 };
 function identity(value: string) {
   return (
@@ -75,6 +77,9 @@ export class OutputBoundary {
   private blocks = new Map<number, Block>();
   private calls = new Map<string, number>();
   private total = 0;
+  private events = 0;
+  private started = false;
+  private openedCalls = 0;
   private terminal = false;
   private policy: OutputPolicy;
   constructor(options: Partial<OutputPolicy> = {}) {
@@ -92,25 +97,54 @@ export class OutputBoundary {
       if (prior.kind !== kind || prior.closed) throw new OutputError('invalid_sequence');
       return prior;
     }
+    if (kind === 'toolcall' && ++this.openedCalls > this.policy.maxCalls)
+      throw new OutputError('block_limit');
     const block = { kind, bytes: 0, events: 0, closed: false };
     this.blocks.set(index, block);
     return block as Block;
   }
+  checkPartial(event: Extract<AssistantMessageEvent, { partial: AssistantMessage }>) {
+    const { content } = event.partial;
+    if (!Array.isArray(content) || content.length > this.policy.maxBlocks)
+      throw new OutputError('block_limit');
+    if (event.type === 'start') {
+      this.inspect(event.partial, false);
+      return;
+    }
+    const current = content[event.contentIndex];
+    if (!current) return;
+    const kind = kindOf(event);
+    if ((current.type === 'toolCall' ? 'toolcall' : current.type) !== kind)
+      throw new OutputError('invalid_sequence');
+    if (current.type === 'text' || current.type === 'thinking') {
+      const value = current.type === 'text' ? current.text : current.thinking;
+      if (typeof value !== 'string') throw new OutputError('invalid_sequence');
+      if (value.length > this.policy.maxBytes) throw new OutputError('output_limit');
+    }
+  }
   accept(event: AssistantMessageEvent) {
+    if (++this.events > this.policy.maxEvents) throw new OutputError('output_limit');
     if (this.terminal) throw new OutputError('invalid_sequence');
     if (event.type === 'done') {
+      if (event.message.stopReason !== event.reason) throw new OutputError('invalid_sequence');
       this.finish(event.message);
       return;
     }
     if (event.type === 'error') {
-      this.terminal = true;
+      if (event.error.stopReason !== event.reason) throw new OutputError('invalid_sequence');
+      this.finish(event.error);
       return;
     }
-    if (event.type === 'start') return;
+    if (event.type === 'start') {
+      if (this.started || this.blocks.size) throw new OutputError('invalid_sequence');
+      this.started = true;
+      return;
+    }
     const { contentIndex: index } = event;
     const block = this.block(index, kindOf(event));
     block.events++;
     if ('delta' in event) {
+      if (typeof event.delta !== 'string') throw new OutputError('invalid_sequence');
       const size = Buffer.byteLength(event.delta);
       block.bytes += size;
       this.charge(size);
@@ -123,6 +157,7 @@ export class OutputBoundary {
       if (this.calls.has(call.id)) throw new OutputError('duplicate_identity');
       if (this.calls.size >= this.policy.maxCalls) throw new OutputError('block_limit');
       block.digest = argumentDigest(call, this.policy.maxArgumentBytes);
+      this.charge(Math.max(0, Buffer.byteLength(JSON.stringify(call.arguments)) - block.bytes));
       block.id = call.id;
       block.name = call.name;
       this.calls.set(call.id, index);
@@ -136,12 +171,18 @@ export class OutputBoundary {
   finish(message: AssistantMessage) {
     if (this.terminal) throw new OutputError('invalid_sequence');
     this.terminal = true;
-    if (message.stopReason === 'error' || message.stopReason === 'aborted') return;
+    this.inspect(message, message.stopReason !== 'error' && message.stopReason !== 'aborted');
+  }
+  private inspect(message: AssistantMessage, complete: boolean) {
     if (!Array.isArray(message.content) || message.content.length > this.policy.maxBlocks)
       throw new OutputError('block_limit');
     const seen = new Set<string>();
     let bytes = 0;
-    for (const part of message.content) {
+    for (const [position, part] of message.content.entries()) {
+      if (!part) throw new OutputError('invalid_sequence');
+      const slot = this.blocks.get(position);
+      if (complete && slot?.id && (part.type !== 'toolCall' || slot.id !== part.id))
+        throw new OutputError('changed_identity');
       switch (part.type) {
         case 'toolCall': {
           const digest = argumentDigest(part, this.policy.maxArgumentBytes);
@@ -149,6 +190,11 @@ export class OutputBoundary {
           seen.add(part.id);
           if (seen.size > this.policy.maxCalls) throw new OutputError('block_limit');
           const index = this.calls.get(part.id);
+          if (
+            complete &&
+            ((index !== undefined && index !== position) || (slot && slot.kind !== 'toolcall'))
+          )
+            throw new OutputError('changed_identity');
           const prior = index === undefined ? undefined : this.blocks.get(index);
           if (prior && prior.name !== part.name) throw new OutputError('changed_identity');
           if (prior?.digest && prior.digest !== digest) throw new OutputError('changed_arguments');
@@ -156,9 +202,11 @@ export class OutputBoundary {
           break;
         }
         case 'text':
+          if (typeof part.text !== 'string') throw new OutputError('invalid_sequence');
           bytes += Buffer.byteLength(part.text);
           break;
         case 'thinking':
+          if (typeof part.thinking !== 'string') throw new OutputError('invalid_sequence');
           bytes += Buffer.byteLength(part.thinking);
           break;
         default:
@@ -166,7 +214,7 @@ export class OutputBoundary {
       }
       if (bytes > this.policy.maxBytes) throw new OutputError('output_limit');
     }
-    if (message.stopReason !== 'length')
+    if (complete && message.stopReason !== 'length')
       for (const id of this.calls.keys())
         if (!seen.has(id)) throw new OutputError('changed_identity');
   }
