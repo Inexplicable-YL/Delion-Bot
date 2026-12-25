@@ -427,6 +427,21 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       .catch(() => {});
   };
 
+  const resume = async () => {
+    if (busy || !window.nisyro || !chat?.resumeId) return;
+    setError(null);
+    setPending((count) => count + 1);
+    try {
+      const result = await agentClient['resume-run']({ sessionId, resumeId: chat.resumeId });
+      useSessions.getState().putChat(sessionId, result);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      refresh();
+    } finally {
+      setPending((count) => Math.max(0, count - 1));
+    }
+  };
+
   const stopTask = (taskId: string) => {
     void agentClient['stop-task']({ sessionId, taskId }).catch((e: unknown) =>
       showToast({
@@ -601,6 +616,7 @@ export function useChat(sessionId: string, referenceSource?: ReferenceSource) {
       send,
       runGoal,
       stop,
+      resume,
       stopTask,
       editLast,
       askAbout,

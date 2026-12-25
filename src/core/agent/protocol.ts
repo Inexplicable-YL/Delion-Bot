@@ -19,7 +19,7 @@ import {
   readSessionTurnFileChange,
 } from './session/files';
 import { takeRestoredInput, withdrawQueued } from './session/input-queue';
-import { askSession, cancelRun } from './session/run';
+import { askSession, cancelRun, resumeRun } from './session/run';
 import { listSessions } from './session/store';
 import {
   askSidechat,
@@ -47,6 +47,7 @@ export const agentProtocol = implement(agentContract, {
   'open-session': ({ sessionId }) => openSession(sessionId),
   ask: ({ sessionId, ...input }) => askSession(sessionId, input),
   'cancel-run': ({ sessionId }) => cancelRun(sessionId),
+  'resume-run': ({ sessionId, resumeId }) => resumeRun(sessionId, resumeId),
   'withdraw-queued': ({ sessionId }) => withdrawQueued(sessionId),
   'take-restored-input': ({ sessionId }) => takeRestoredInput(sessionId),
   'stop-task': ({ sessionId, taskId }) => {
@@ -62,6 +63,7 @@ export const agentProtocol = implement(agentContract, {
   'open-sidechat': ({ parentId }) => openSidechat(parentId),
   'ask-sidechat': ({ parentId, ...input }) => askSidechat(parentId, input),
   'cancel-sidechat': ({ parentId }) => cancelSidechat(parentId),
+  'resume-sidechat': ({ parentId, resumeId }) => askSidechat(parentId, { resumeId }),
   'close-sidechat': ({ parentId }) => closeSidechat(parentId),
   'keep-sidechat': ({ parentId }) => keepSidechat(parentId),
   'stage-media': ({ name, bytes }) => {

@@ -46,6 +46,7 @@ import {
 } from '../../../../src/core/agent/session/store';
 import {
   askSidechat,
+  cancelSidechat,
   hasSidechats,
   shutdownSidechats,
   closeSidechat,
@@ -129,6 +130,30 @@ it('旁问沿用主会话的系统提示与历史，不写文件、不进数据�
   await expect(askSidechat(parent, input('还在吗'))).rejects.toThrow('旁问已关闭');
   expect((await openSidechat(parent)).messages).toEqual([]);
   await closeSidechat(parent);
+});
+
+it('停止和继续旁问只影响旁问本身', async () => {
+  const id = (await newSession(null)).sessionId!;
+  await openSidechat(id);
+  server.enqueue(reply('partial', 5000));
+  const started = new Promise<void>((resolve) => {
+    const off = server.onRequest(() => {
+      off();
+      resolve();
+    });
+  });
+  const turn = askSidechat(id, input('顺便问一下'));
+  await started;
+  cancelSidechat(id);
+  const { resumeId } = await turn;
+  expect(resumeId).toBeTruthy();
+  server.enqueue(reply('done'));
+  const result = await askSidechat(id, { resumeId: resumeId! });
+  expect(result.resumeId).toBeUndefined();
+  expect(result.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
+  expect(result.messages.at(-1)?.content).toContain('done');
+  expect(openSession(id).messages).toEqual([]);
+  await closeSidechat(id);
 });
 
 it('保留旁问：成为带「旁问：」前缀的新会话，含借来的历史与旁问内容，之后各自继续', async () => {

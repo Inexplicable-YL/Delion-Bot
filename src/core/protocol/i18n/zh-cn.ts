@@ -88,6 +88,7 @@ export const messages: Record<string, string> = {
   'chat.connector_loading_failed': '连接器加载失败',
   'chat.continue_planning': '继续规划',
   'chat.continue_target': '继续目标',
+  'chat.continue_task': '继续任务',
   'chat.conversation_message': '对话消息',
   'chat.copied': '已复制',
   'chat.copy_answer': '复制回答',
@@ -907,6 +908,7 @@ export const messages: Record<string, string> = {
   'core.new_session': '新建会话',
   'core.no_helper_for_schema': '没有 {value0} 架构的 helper',
   'core.no_message_to_edit': '没有可编辑的消息',
+  'core.no_stopped_run': '当前任务已无法继续，请查看最新消息。',
   'core.not_an_ordinary_file': '非普通文件或符号链接，不记录内容',
   'core.not_switched_currently_still': '未切换，当前仍为{value0}。',
   'core.obtained_the_same_result':

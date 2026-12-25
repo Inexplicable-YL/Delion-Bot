@@ -7,6 +7,7 @@ export const AGENT_PROTOCOL_VERSION = 2;
 
 const uuid = z.string().uuid();
 const sessionId = uuid;
+const resumeId = z.string().min(1).max(64);
 const projectId = uuid.nullable();
 
 export const chatCommentSchema = z.object({
@@ -172,6 +173,7 @@ export const workspaceChatSchema = z.object({
   permissionMode: permissionModeSchema.nullable().optional(),
   goal: sessionGoalSchema.optional(),
   running: z.boolean().optional(),
+  resumeId: resumeId.optional(),
   activeTool: z.string().optional(),
   retry: z
     .object({ attempt: z.number().int().positive(), maxAttempts: z.number().int().positive() })
@@ -234,6 +236,7 @@ export const chatQueueEventSchema = z.object({
 export const sidechatViewSchema = z.object({
   parentId: z.string(),
   running: z.boolean(),
+  resumeId: resumeId.optional(),
   activeTool: z.string().optional(),
   messages: z.array(chatMessageSchema),
 });
@@ -470,6 +473,10 @@ export const agentContract = defineContract(
       output: workspaceChatSchema,
     },
     'cancel-run': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
+    'resume-run': {
+      input: z.object({ sessionId, resumeId }),
+      output: workspaceChatSchema,
+    },
     'withdraw-queued': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
     'take-restored-input': {
       input: z.object({ sessionId }),
@@ -511,6 +518,7 @@ export const agentContract = defineContract(
       output: sidechatViewSchema,
     },
     'cancel-sidechat': { input: sidechatTarget, output: z.void() },
+    'resume-sidechat': { input: sidechatTarget.extend({ resumeId }), output: sidechatViewSchema },
     'close-sidechat': { input: sidechatTarget, output: z.void() },
     'keep-sidechat': { input: sidechatTarget, output: workspaceChatSchema },
     'stage-media': {

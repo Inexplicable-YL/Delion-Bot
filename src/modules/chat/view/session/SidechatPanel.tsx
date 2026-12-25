@@ -76,6 +76,19 @@ export function SidechatPanel({
   if (!view || !parent || !thread) return null;
   const busy = pending || view.running;
 
+  const resume = async () => {
+    if (busy || !view.resumeId) return;
+    setPending(true);
+    setError(null);
+    try {
+      await agentClient['resume-sidechat']({ parentId, resumeId: view.resumeId });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setPending(false);
+    }
+  };
+
   const send = async () => {
     const currentDraft = useChatDrafts.getState().drafts[key] ?? emptyDraft;
     const { prompt, tokens, comments = [] } = currentDraft;
@@ -297,6 +310,7 @@ export function SidechatPanel({
               releaseChatMedia([id]);
             }}
             onSend={() => void send()}
+            onResume={view.resumeId ? () => void resume() : undefined}
             onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
             providerId={parent.providerId}
             referenceOptions={referenceOptions}

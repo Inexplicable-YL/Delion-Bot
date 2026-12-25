@@ -20,6 +20,7 @@ import {
   LinkIcon,
   PaperClipIcon,
   PhotoIcon,
+  PlayIcon as ResumeIcon,
   PlusIcon,
   PuzzlePieceIcon,
   ShareIcon,
@@ -243,6 +244,7 @@ export function ChatComposer({
   onChange,
   onSend,
   onStop,
+  onResume,
   busy,
   configured,
   providerId = null,
@@ -292,6 +294,7 @@ export function ChatComposer({
   onChange: (update: (current: string) => string, tokens?: ChatTokenPosition[]) => void;
   onSend: (mode: SendMode) => void;
   onStop: () => void;
+  onResume?: () => void;
   busy: boolean;
   configured: boolean;
   providerId?: string | null;
@@ -733,15 +736,26 @@ export function ChatComposer({
     command?.name === 'fork' ||
     command?.name === 'connector' ||
     (command?.name === 'goal' && !command.args);
+  const resume = !busy && !canSend ? onResume : undefined;
   const sendable =
-    (sendsWithoutModel || (configured && !modelUnavailable)) && !projectSwitching && canSend;
+    (sendsWithoutModel || (configured && !modelUnavailable)) &&
+    !projectSwitching &&
+    (canSend || !!resume);
   const stoppable = busy && (sidechat || !canSend);
   const runningInput = busy && !sidechat && canSend && !command;
   const send = (key: SendShortcut) => {
-    if (loading.length) setFileError(i18nT('chat.the_attachment_is_still'));
+    if (resume) {
+      if (sendable && key === 'Enter') resume();
+    } else if (loading.length) setFileError(i18nT('chat.the_attachment_is_still'));
     else onSend(runningInput && key === queueKey ? 'queue' : 'insert');
   };
-  const primaryLabel = queueKey === 'Enter' ? i18nT('chat.queue') : i18nT('chat.insert');
+  const primaryLabel = resume
+    ? i18nT('chat.continue_task')
+    : runningInput
+      ? queueKey === 'Enter'
+        ? i18nT('chat.queue')
+        : i18nT('chat.insert')
+      : i18nT('chat.send');
 
   const selectSearchEntry = async (id: string | null) => {
     if (!window.nisyro) return;
@@ -940,7 +954,7 @@ export function ChatComposer({
           onDropHandled={() => setDragging(false)}
           onFiles={(files) => void addFiles(files)}
           onSend={(key) => {
-            if (canSend && (sendsWithoutModel || !modelUnavailable)) send(key);
+            if (resume || (canSend && (sendsWithoutModel || !modelUnavailable))) send(key);
           }}
           placeholderText={sidechat ? i18nT('chat.by_the_way') : i18nT('chat.how_can_i_help')}
           referenceOptions={referenceOptions}
@@ -1010,13 +1024,14 @@ export function ChatComposer({
                 : undefined
             }
             onSend={() => send('Enter')}
-            sendLabel={runningInput ? primaryLabel : i18nT('chat.send')}
+            sendIcon={resume ? <ResumeIcon viewBox="-2.9 -1.2 26.4 26.4" /> : undefined}
+            sendLabel={primaryLabel}
             onStop={onStop}
             sendable={sendable}
             sendTitle={
               modelUnavailable && !sendsWithoutModel
                 ? i18nT('chat.the_model_for_this')
-                : runningInput
+                : runningInput || resume
                   ? `${primaryLabel} (${sendKey})`
                   : i18nT('chat.send_2', { value0: sendKey })
             }

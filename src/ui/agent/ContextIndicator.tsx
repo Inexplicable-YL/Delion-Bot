@@ -28,11 +28,13 @@ function usageTone(percent: number | null): 'ink' | 'orange' | 'red' {
 export function ContextIndicator({
   usage,
   cacheHitRate,
+  actionTitle,
   disabled,
   renderButton,
 }: {
   usage: ContextIndicatorUsage;
   cacheHitRate: string;
+  actionTitle?: string;
   disabled: boolean;
   renderButton: (ring: ReactNode) => ReactNode;
 }) {
@@ -78,6 +80,7 @@ export function ContextIndicator({
         collisionPadding={12}
         side="top"
       >
+        {actionTitle && <div className="mb-2 text-ui-headline text-ink">{actionTitle}</div>}
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-ui-headline text-ink">{t('ui.context')}</span>
           <span className="text-ui-subhead tabular-nums text-ink-2">

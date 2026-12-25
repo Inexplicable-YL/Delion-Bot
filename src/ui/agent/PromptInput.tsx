@@ -114,6 +114,7 @@ export function PromptInputSubmit({
   sendable,
   sendTitle,
   sendLabel = t('ui.send'),
+  sendIcon,
   size = 'icon-lg',
   onSend,
   onStop,
@@ -123,12 +124,12 @@ export function PromptInputSubmit({
   sendable: boolean;
   sendTitle: string;
   sendLabel?: string;
+  sendIcon?: ReactNode;
   size?: 'icon' | 'icon-lg';
   onSend: () => void;
   onStop: () => void;
 }) {
   const label = stoppable ? t('ui.stop_3') : sendLabel;
-  const Icon = stoppable ? Square : ArrowUp;
   const disabled = !stoppable && !sendable;
   const title = stoppable ? label : sendTitle;
   const renderButton = (ring?: ReactNode) => (
@@ -141,13 +142,18 @@ export function PromptInputSubmit({
       size={size}
       variant={stoppable ? 'default' : sendable ? 'accent' : 'secondary'}
     >
-      <Icon />
+      {stoppable ? <Square /> : (sendIcon ?? <ArrowUp />)}
       {ring}
     </Button>
   );
 
   return contextUsage ? (
-    <ContextIndicator {...contextUsage} disabled={disabled} renderButton={renderButton} />
+    <ContextIndicator
+      {...contextUsage}
+      actionTitle={sendIcon && !stoppable ? title : undefined}
+      disabled={disabled}
+      renderButton={renderButton}
+    />
   ) : (
     renderButton()
   );

@@ -100,8 +100,10 @@ function Harness({
   effortLevels = [],
   sessionId,
   onSend = () => {},
+  onResume,
 }: {
   onSend?: () => void;
+  onResume?: () => void;
   busy?: boolean;
   sidechat?: boolean;
   hero?: boolean;
@@ -150,6 +152,7 @@ function Harness({
           setAttachments((current) => current.filter((item) => item.id !== id))
         }
         onSend={onSend}
+        onResume={onResume}
         onStop={() => {}}
         referenceOptions={referenceOptions}
         value={value}
@@ -452,6 +455,33 @@ it('命中率文本只在拿到两个累计字段且分母大于 0 时才算数�
   expect(cacheHitRateText(usage({ inputTokens: 0, cachedTokens: 0 }))).toBe('—');
   expect(cacheHitRateText(usage({ inputTokens: 1000, cachedTokens: 0 }))).toBe('0.0%');
   expect(cacheHitRateText(usage({ inputTokens: 1, cachedTokens: 2 }))).toBe('66.7%');
+});
+
+it('停止后空输入框可继续任务，输入新内容优先发送，清空后可再次继续', async () => {
+  const onSend = vi.fn();
+  const onResume = vi.fn();
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const render = (busy: boolean) =>
+    act(async () =>
+      root.render(
+        <Harness busy={busy} onSend={onSend} onResume={onResume} contextUsage={usage()} />,
+      ),
+    );
+  await render(false);
+  expect(button('继续任务')?.disabled).toBe(false);
+  typeText('换个方向');
+  expect(button('继续任务')).toBeNull();
+  button('发送')!.click();
+  expect(onSend).toHaveBeenCalledWith('insert');
+  expect(onResume).not.toHaveBeenCalled();
+  typeText('');
+  button('继续任务')!.click();
+  expect(onResume).toHaveBeenCalledOnce();
+  expect(onSend).toHaveBeenCalledOnce();
+  await render(true);
+  expect(button('继续任务')).toBeNull();
+  expect(button('停止执行')).not.toBeNull();
 });
 
 it('运行中唯一的发送按钮按配置插入或排队，清空后变回停止，旁问运行中始终是停止', async () => {

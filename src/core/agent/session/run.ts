@@ -55,6 +55,7 @@ import {
   entryTurnId,
   projectMessages,
   publish,
+  recordStoppedRun,
   snapshot,
   THINKING_TIME,
   TURN_FAILURE,
@@ -92,6 +93,7 @@ import { removePendingInput } from './inputs';
 import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
 import { noticeMessage, undeliveredNotices, unrecordedTaskNotices } from './task-notices';
 import { repairDanglingToolResults } from './repair';
+import { prepareResume } from './resume';
 import { checkpointSession, forgetSession, recordInterruptedCalls } from './integrity/check';
 import { beginTurn, interruptRunningTurns, settleTurn } from './turns';
 import {
@@ -108,6 +110,7 @@ import { trackGoalTask } from '../goal/goal-tasks';
 import { exhausted, goalBudgetNotice, stopGoalClock, tickGoal } from '../goal/goal-budget';
 import {
   GOAL_ROUND,
+  changeGoal,
   goalTools,
   restoredGoal,
   saveGoal,
@@ -279,7 +282,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
           };
         },
         () => {
-          cancelRun(id);
+          cancelRun(id, 'hook');
         },
         () => {
           const parent = meta.parent_id ? live.get(meta.parent_id) : undefined;
@@ -663,13 +666,13 @@ export async function runSubagent(
   }
 }
 
-export function cancelRun(id: string): ChatQueuedDraft | null {
+export function cancelRun(id: string, source: 'user' | 'hook' = 'user'): ChatQueuedDraft | null {
   const entry = live.get(id);
   clearTimeout(entry?.questionTimer);
   const draft = withdrawQueued(id);
   entry?.hooks?.cancel();
   if (entry?.run) {
-    entry.run.cancelled = true;
+    entry.run.cancelled = source === 'user' ? 'user' : true;
     const { stopCommands, stopSubagents } = sessionPreferences();
     const matches = (kind: 'bash' | 'subagent') => (kind === 'bash' ? stopCommands : stopSubagents);
     if (stopCommands || stopSubagents) stopSessionTasks(id, matches);
@@ -678,6 +681,32 @@ export function cancelRun(id: string): ChatQueuedDraft | null {
   }
   void entry?.session.abort();
   return draft;
+}
+
+export async function resumeRun(id: string, resumeId: string): Promise<WorkspaceChat> {
+  if (row(id).parent_id) throw new Error(i18nT('core.the_child_agent_s'));
+  const entry = await ensureLive(id);
+  if (entry.run || entry.hooks?.admitting || entry.session.isCompacting || entry.extraCompacting)
+    throw new Error(i18nT('core.please_wait_for_the_2'));
+  const { turnId, readOnly, goal, start } = prepareResume(entry.session, resumeId);
+  const previousReadOnly = entry.readOnly;
+  entry.readOnly = readOnly;
+  try {
+    if (goal) {
+      changeGoal(entry, 'resume', listStoredTasks(id));
+      return await resumeGoal(id, entry);
+    }
+    await runTurn(id, entry, turnId, [], start);
+    return snapshot(id);
+  } catch (error) {
+    if (goal && entry.goal?.status === 'active') {
+      changeGoal(entry, 'pause');
+      publish(id);
+    }
+    throw error;
+  } finally {
+    entry.readOnly = previousReadOnly;
+  }
 }
 
 export function stopArchivedRun(id: string): void {
@@ -1235,8 +1264,9 @@ async function runTurn(
     run.finishing = true;
     stopGoalClock(entry);
     limitGoal(entry);
-    if (entry.goal?.status === 'active' && (!awaitingAnswer || run.cancelled))
-      saveGoal(entry, { ...entry.goal, status: 'paused' });
+    const activeGoal = entry.goal?.status === 'active' ? entry.goal : undefined;
+    if (activeGoal && (!awaitingAnswer || run.cancelled))
+      saveGoal(entry, { ...activeGoal, status: 'paused' });
     let changesError: string | undefined;
     try {
       await run.captured;
@@ -1285,6 +1315,11 @@ async function runTurn(
           THINKING_TIME,
           Object.fromEntries(finishedThinking),
         );
+      if (status === 'stopped' && run.cancelled === 'user' && !child && source === 'direct')
+        recordStoppedRun(entry.session.sessionManager, turnId, {
+          readOnly: run.readOnly,
+          goal: Boolean(activeGoal),
+        });
       if (stopNotice)
         entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
           turnId,

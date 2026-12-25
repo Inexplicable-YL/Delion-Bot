@@ -47,6 +47,7 @@ const reminderCategories: Readonly<Record<string, string>> = {
   'nisyro-question-timeout': 'notice',
   'nisyro-output-budget-retry': 'recovery',
   'nisyro-empty-reply-retry': 'recovery',
+  'nisyro-resume-run': 'recovery',
   'nisyro-history': 'history',
 };
 

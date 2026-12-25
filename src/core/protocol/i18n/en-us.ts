@@ -91,6 +91,7 @@ export const messages: Record<string, string> = {
   'chat.connector_loading_failed': 'Failed to load connectors',
   'chat.continue_planning': 'Continue planning',
   'chat.continue_target': 'Continue goal',
+  'chat.continue_task': 'Resume task',
   'chat.conversation_message': 'Conversation message',
   'chat.copied': 'Copied',
   'chat.copy_answer': 'Copy answer',
@@ -972,6 +973,7 @@ export const messages: Record<string, string> = {
   'core.new_session': 'New session',
   'core.no_helper_for_schema': 'No helper for {value0} architecture',
   'core.no_message_to_edit': 'No message to edit',
+  'core.no_stopped_run': 'This task can no longer be resumed. Check the latest messages.',
   'core.not_an_ordinary_file': 'Not a regular file or symbolic link; contents are not recorded',
   'core.not_switched_currently_still': 'Not switched; {value0} is still current.',
   'core.obtained_the_same_result':

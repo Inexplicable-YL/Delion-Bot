@@ -34,6 +34,7 @@ import {
 } from './live';
 import { modelChoice, piLoaded, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import { splitMeta } from './message-input';
+import { resumableRun, RESUME_RUN, STOPPED_RUN } from './resume';
 import { goalView } from '../goal/goal-budget';
 import { GOAL_ROUND, restoredGoal } from '../goal/goal';
 import { chatInputLabel } from '../../protocol/chat-input';
@@ -120,6 +121,22 @@ export function entryTurnId(entry: SessionEntry): string | undefined {
     (entry.customType === TASK_NOTICE || entry.customType === GOAL_ROUND)
   )
     return (entry.details as { turnId?: string } | undefined)?.turnId;
+}
+
+export function recordStoppedRun(
+  manager: SessionManager,
+  turnId: string,
+  { readOnly = false, goal = false }: { readOnly?: boolean; goal?: boolean } = {},
+) {
+  const source = manager
+    .getBranch()
+    .findLast(
+      (item) =>
+        (item.type === 'message' && item.message.role === 'user') ||
+        (item.type === 'custom_message' && item.customType === GOAL_ROUND),
+    );
+  if (source && entryTurnId(source) === turnId)
+    return manager.appendCustomEntry(STOPPED_RUN, { turnId, readOnly, goal });
 }
 
 export const queuedTexts = (steering: readonly string[]) =>
@@ -240,7 +257,10 @@ export function projectMessages(
         step.finishedAt = message.timestamp;
       }
       if (entryId && reply) reply.entryId = entryId;
-    } else if (message.role === 'custom' && message.customType === GOAL_ROUND) {
+    } else if (
+      message.role === 'custom' &&
+      (message.customType === GOAL_ROUND || message.customType === RESUME_RUN)
+    ) {
       const turnId = (message.details as { turnId: string } | undefined)?.turnId;
       if (turnId && turnId !== lastTurnId) {
         lastTurnId = turnId;
@@ -467,7 +487,7 @@ export function projectAfterCompaction(id: string, branch: SessionEntry[]) {
   };
 }
 
-type History = Pick<WorkspaceChat, 'messages' | 'goal'>;
+type History = Pick<WorkspaceChat, 'messages' | 'goal' | 'resumeId'>;
 const recentHistory = new Map<string, { mtime: bigint; size: bigint; history: History }>();
 
 function readHistory(id: string, file: string): History {
@@ -483,6 +503,7 @@ function readHistory(id: string, file: string): History {
     const history = {
       messages: storedMessages(id, manager),
       goal: goalView(restoredGoal(manager)),
+      resumeId: resumableRun(manager.getBranch())?.resumeId,
     };
     recentHistory.clear();
     recentHistory.set(file, { mtime, size, history });
@@ -616,6 +637,9 @@ export function snapshot(id: string): WorkspaceChat {
     ...(entry
       ? {
           goal: goalView(entry.goal),
+          resumeId: entry.run
+            ? undefined
+            : resumableRun(entry.session.sessionManager.getBranch())?.resumeId,
           messages: entry.run
             ? withNotices(
                 projectLiveMessages(

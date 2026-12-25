@@ -267,6 +267,7 @@ function ChatComposerArea({
           if (!switchProject.isPending) void chatState.send(references, onSending, mode);
         }}
         onStop={chatState.stop}
+        onResume={chat?.resumeId && !chat.compacting ? () => void chatState.resume() : undefined}
         permissionMode={chat?.subagent ? null : (chat?.permissionMode ?? null)}
         onPermissionMode={chatState.selectPermissionMode}
         referenceOptions={referenceOptions}

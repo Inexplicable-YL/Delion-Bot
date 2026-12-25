@@ -415,6 +415,37 @@
             "output"
           ]
         },
+        "resume-run": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "resumeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "sessionId",
+                "resumeId"
+              ]
+            },
+            "output": {
+              "$ref": "#/$defs/WorkspaceChat"
+            }
+          },
+          "required": [
+            "input",
+            "output"
+          ]
+        },
         "withdraw-queued": {
           "type": "object",
           "properties": {
@@ -1049,6 +1080,37 @@
             "output"
           ]
         },
+        "resume-sidechat": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "parentId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "resumeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "parentId",
+                "resumeId"
+              ]
+            },
+            "output": {
+              "$ref": "#/$defs/SidechatView"
+            }
+          },
+          "required": [
+            "input",
+            "output"
+          ]
+        },
         "close-sidechat": {
           "type": "object",
           "properties": {
@@ -1389,6 +1451,7 @@
         "open-session",
         "ask",
         "cancel-run",
+        "resume-run",
         "withdraw-queued",
         "take-restored-input",
         "stop-task",
@@ -1402,6 +1465,7 @@
         "open-sidechat",
         "ask-sidechat",
         "cancel-sidechat",
+        "resume-sidechat",
         "close-sidechat",
         "keep-sidechat",
         "stage-media",
@@ -1497,6 +1561,11 @@
                 },
                 "running": {
                   "type": "boolean"
+                },
+                "resumeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
                 },
                 "activeTool": {
                   "type": "string"
@@ -1856,6 +1925,11 @@
         },
         "running": {
           "type": "boolean"
+        },
+        "resumeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
         },
         "activeTool": {
           "type": "string"
@@ -2719,6 +2793,11 @@
         },
         "running": {
           "type": "boolean"
+        },
+        "resumeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
         },
         "activeTool": {
           "type": "string"

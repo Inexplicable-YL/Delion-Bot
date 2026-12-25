@@ -60,7 +60,7 @@ export interface Run extends ReplyStream {
   tool?: string;
   retry?: { attempt: number; maxAttempts: number };
   runaway?: string;
-  cancelled?: boolean | 'goal';
+  cancelled?: boolean | 'goal' | 'user';
   finishing?: boolean;
   steers: { prompt: string; input: ChatAskInput; inputId: string }[];
   notices: TaskNotice[];

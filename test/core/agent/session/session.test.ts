@@ -99,6 +99,7 @@ vi.mock('../../../../src/core/agent/pi', () => ({
       },
       sessionManager: {
         getHeader: () => null,
+        appendCustomEntry: vi.fn(),
         getBranch,
         getLeafEntry: () => getBranch().at(-1),
         appendMessage: (message: AgentMessage) => {

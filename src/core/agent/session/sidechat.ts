@@ -17,8 +17,9 @@ import { verifySessionFile } from './integrity/check';
 import { usableLlmProviders } from '../model/providers';
 import { streamReply, type ReplyStream } from './stream';
 import { live } from './live';
-import { projectMessages, snapshot, splitMeta, textOf } from './projection';
+import { projectMessages, recordStoppedRun, snapshot, splitMeta, textOf } from './projection';
 import { composePrompt } from './prompt';
+import { prepareResume } from './resume';
 import { resolvePolicy } from '../sandbox/mode';
 import {
   adoptSessionFile,
@@ -31,6 +32,7 @@ import { emit } from '../../ports';
 
 interface Side extends ReplyStream {
   session: AgentSession;
+  resumeId?: string;
   providerId: string;
   baseEntryIds: Set<string>;
   run?: { cancelled: boolean; tool?: string; done: Promise<void> };
@@ -55,6 +57,7 @@ function view(parentId: string, side: Side): SidechatView {
   return {
     parentId,
     running: Boolean(side.run),
+    resumeId: side.resumeId,
     activeTool: side.run?.tool,
     messages: projectMessages(messages(side), side.steps, Boolean(side.run)),
   };
@@ -184,22 +187,36 @@ function requireSide(parentId: string): Side {
   return side;
 }
 
-export async function askSidechat(parentId: string, input: ChatAskInput): Promise<SidechatView> {
+export async function askSidechat(
+  parentId: string,
+  input: ChatAskInput | { resumeId: string },
+): Promise<SidechatView> {
   const meta = row(parentId);
   if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
   const side = requireSide(parentId);
   if (side.run) throw new Error(i18nT('core.please_wait_for_the_4'));
   if (!usableLlmProviders().some(({ id }) => id === side.providerId))
     throw new Error(i18nT('core.model_provider_is_disabled'));
-  const { prompt, images } = composePrompt(input, meta);
+  if ('resumeId' in input && input.resumeId !== side.resumeId)
+    throw new Error(i18nT('core.no_stopped_run'));
+  const request =
+    'resumeId' in input ? prepareResume(side.session, input.resumeId) : composePrompt(input, meta);
   let finish!: () => void;
   const run = { cancelled: false, done: new Promise<void>((resolve) => (finish = resolve)) };
+  delete side.resumeId;
   side.run = run;
   publish(parentId, side);
   try {
-    await side.session.prompt(prompt, images.length ? { images } : undefined);
+    if ('start' in request) await request.start();
+    else
+      await side.session.prompt(
+        request.prompt,
+        request.images.length ? { images: request.images } : undefined,
+      );
   } finally {
-    releaseChatAttachments(input.attachments);
+    if ('attachments' in input) releaseChatAttachments(input.attachments);
+    if (run.cancelled && sides.get(parentId) === side)
+      side.resumeId = recordStoppedRun(side.session.sessionManager, request.turnId);
     side.run = undefined;
     side.steps.clear();
     if (sides.get(parentId) === side) publish(parentId, side);

@@ -38,6 +38,7 @@ import {
 import {
   askSession,
   cancelRun,
+  resumeRun,
   invalidateSessions,
   shutdownSessions,
   ensureLive,
@@ -406,6 +407,60 @@ it('运行中发送的消息插进本轮：当前回复结束后送达模型，�
   expect(openSession(id).queued).toEqual([]);
   expect(() => readChatAttachment(note.id)).toThrow();
   expect(pendingCount(id)).toBe(0);
+}, 30_000);
+
+it('停止后可在原轮次继续，重开会话也不会新增用户消息或重复执行', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const { session } = await ensureLive(id);
+  server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.textDelta('first part'),
+      { ...mockFrames.finishFrame('stop'), delayMs: 5000 },
+    ],
+  });
+  const turn = askSession(id, input('先做 A'));
+  await vi.waitFor(() =>
+    expect(session.state.streamingMessage).toMatchObject({ content: [{ text: 'first part' }] }),
+  );
+  cancelRun(id);
+  const stopped = await turn;
+  const resumeId = stopped.resumeId!;
+  expect(resumeId).toBeTruthy();
+  const users = userTurns(id);
+  invalidateSessions();
+  expect(openSession(id).resumeId).toBe(resumeId);
+  const count = server.requests.length;
+  server.enqueue(reply('finished'));
+  const resumed = resumeRun(id, resumeId);
+  await expect(resumeRun(id, resumeId)).rejects.toThrow();
+  const result = await resumed;
+  expect(result.resumeId).toBeUndefined();
+  expect(result.messages.at(-1)?.content).toContain('finished');
+  expect(result.messages.at(-1)?.stopped).toBeFalsy();
+  expect(result.messages.at(-1)?.turnId).toBe(users[0]!.turnId);
+  expect(userTurns(id)).toEqual(users);
+  expect(lastRequest()).toContain('先做 A');
+  expect(lastRequest()).toContain('first part');
+  await expect(resumeRun(id, resumeId)).rejects.toThrow();
+  expect(server.requests).toHaveLength(count + 1);
+}, 30_000);
+
+it('停止目标后从发送键继续，沿用目标的轮次和预算', async () => {
+  const id = (await newSession(null)).sessionId!;
+  server.enqueue(reply('partial', 5000));
+  const started = nextRequest();
+  const turn = runSessionCommand(id, 'goal', '--requests 2 inspect');
+  await started;
+  cancelRun(id);
+  const stopped = await turn;
+  expect(stopped.goal?.status).toBe('paused');
+  expect(stopped.resumeId).toBeTruthy();
+  server.enqueue(reply('done'));
+  const resumed = await resumeRun(id, stopped.resumeId!);
+  expect(resumed.goal).toMatchObject({ status: 'blocked', rounds: 2 });
+  expect(resumed.resumeId).toBeUndefined();
+  expect(userTurns(id)).toHaveLength(1);
 }, 30_000);
 
 it('停止时还没送达的插队消息连同附件、评论交回输入框，不发给模型', async () => {
