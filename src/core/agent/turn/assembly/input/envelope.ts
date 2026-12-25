@@ -1,4 +1,5 @@
 import { channel } from 'node:diagnostics_channel';
+import type { InputAttachment } from './sections';
 import { readTokens } from './native-tokens';
 import type { WorkspaceChat } from '../../../../protocol/agent';
 const events = channel('nisyro.agent.turn.input_envelope');
@@ -9,7 +10,7 @@ export type UserMessageMeta = Omit<Partial<WorkspaceChat['messages'][number]>, '
   bodyOffset?: number;
   inputId?: string;
   inputIds?: string[];
-  attachments?: { id?: string; name: string; path?: string }[];
+  attachments?: InputAttachment[];
 };
 interface Decoded {
   meta: UserMessageMeta;
@@ -47,6 +48,17 @@ function validCollection(name: string, value: unknown) {
         if (!identity(item.id) || typeof item.name !== 'string') return false;
         break;
       case 'attachments':
+        if (
+          item.frame !== undefined &&
+          (!record(item.frame) ||
+            typeof item.frame.start !== 'number' ||
+            !Number.isSafeInteger(item.frame.start) ||
+            item.frame.start < 0 ||
+            typeof item.frame.length !== 'number' ||
+            !Number.isSafeInteger(item.frame.length) ||
+            item.frame.length <= 0)
+        )
+          delete item.frame;
         if (typeof item.name !== 'string' || !optionalText(item.path) || !optionalText(item.id))
           return false;
         break;
@@ -63,7 +75,9 @@ function validCollection(name: string, value: unknown) {
             !record(item.file) ||
             typeof item.file.path !== 'string' ||
             !Number.isSafeInteger(item.file.startLine) ||
-            !Number.isSafeInteger(item.file.endLine)
+            !Number.isSafeInteger(item.file.endLine) ||
+            Number(item.file.startLine) < 1 ||
+            Number(item.file.endLine) < Number(item.file.startLine)
           )
             return false;
         }
@@ -111,7 +125,33 @@ function sanitize(value: Record<string, unknown>, length: number) {
       issue('collection', length);
     }
   }
-  return value as UserMessageMeta;
+  const allowed = [
+    'body',
+    'bodyOffset',
+    'turnId',
+    'inputId',
+    'inputIds',
+    'tokens',
+    'images',
+    'sources',
+    'sessions',
+    'comments',
+    'attachments',
+    'scheduled',
+  ];
+  if (
+    value.scheduled !== undefined &&
+    (!record(value.scheduled) ||
+      typeof value.scheduled.manual !== 'boolean' ||
+      typeof value.scheduled.title !== 'string' ||
+      value.scheduled.title.length > 200)
+  ) {
+    delete value.scheduled;
+    issue('shape', length);
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => allowed.includes(key)),
+  ) as UserMessageMeta;
 }
 export function decodeEnvelope(text: string): Decoded {
   if (!text.startsWith(prefix)) return { meta: {}, text };

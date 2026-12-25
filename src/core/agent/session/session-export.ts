@@ -1,3 +1,4 @@
+import { archivedText } from '../turn/assembly/input/sections';
 import { t as i18nT } from '../../protocol/i18n';
 import { createWriteStream, existsSync } from 'node:fs';
 import { mkdtemp, rename, rm } from 'node:fs/promises';
@@ -140,12 +141,18 @@ async function writeSessionArchive(
       const uploaded = attachments.flatMap(({ path }) => (path ? [path] : []));
       if (uploaded.length && embedded.startsWith(uploadsBlock(uploaded)))
         embedded = embedded.slice(uploadsBlock(uploaded).length);
+      const frames = archivedText(meta, rest);
       const files = attachments.map(({ id, name, path: uploadPath }, index) => {
         const path = 'files/' + ++fileNumber + '-' + safeArchiveName(name);
+        const textFrame = frames.get(index);
+        if (textFrame !== undefined) {
+          zip.addBuffer(Buffer.from(textFrame), path);
+          return { name, path };
+        }
         const upload = uploadPath && (chatReferencePath(session, uploadPath) ?? uploadPath);
         const source = upload && existsSync(upload) ? upload : id && chatMediaPath(id);
         const start = textAttachmentStart(name);
-        if (embedded.startsWith(start)) {
+        if (!attachments[index]?.frame && embedded.startsWith(start)) {
           const end = inlineTextEnd(embedded, start.length, attachments[index + 1]?.name);
           if (end !== -1) {
             zip.addBuffer(Buffer.from(embedded.slice(start.length, end)), path);
