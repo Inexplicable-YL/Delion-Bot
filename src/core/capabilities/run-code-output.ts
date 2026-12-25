@@ -238,7 +238,7 @@ export async function deliverProgramResult(
   const note = path
     ? '[Use read or grep with full_output_path: ' + path + ']'
     : '[Could not save the full result.]';
-  const preview = headTail(text, displayBytes - Buffer.byteLength(note) - 2) + '\n\n' + note;
+  const preview = returnPreview(text, displayBytes - Buffer.byteLength(note) - 2) + '\n\n' + note;
   return {
     preview,
     ...(path && {
