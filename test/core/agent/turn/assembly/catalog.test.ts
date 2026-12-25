@@ -267,3 +267,73 @@ it('never accepts a different rewrite than the one reviewed during an async appr
   ).toContain('expired');
   expect(admission.active(call.toolCallId, input)).toBe(false);
 });
+
+it('isolates the prompt prefix from mutations by consumers and tool owners', () => {
+  const { source, catalog } = fixture();
+  const first = catalog.prefix(model, 'test');
+  const read = first.tools.find((item) => item.name === 'read')!;
+  const initial = structuredClone(read.parameters);
+  Object.assign(read.parameters, { additionalProperties: true });
+  Object.assign(source.stableTools[0]!.parameters, { title: 'changed' });
+  const second = catalog.prefix(model, 'test');
+  expect(second.tools.find((item) => item.name === 'read')?.parameters).toEqual(initial);
+  expect(second.tools.find((item) => item.name === 'read')?.parameters).not.toBe(read.parameters);
+  catalog.rebuild();
+  expect(
+    catalog.prefix(model, 'test').tools.find((item) => item.name === 'read')?.parameters,
+  ).toMatchObject({ title: 'changed' });
+});
+it('blocks dispatch during partial publication and recovers on a refresh in the same mode', async () => {
+  const { source, api, catalog, registerTool } = fixture();
+  const before = catalog.signal;
+  const prior = registerTool.mock.calls[0]![0];
+  const failed = vi
+    .fn()
+    .mockImplementationOnce(() => {
+      expect(catalog.canDispatch('read')).toBe(false);
+    })
+    .mockImplementationOnce(() => {
+      throw new Error('interrupted');
+    });
+  const defs = ['read', 'write'].map((name) => ({
+    ...tool(name),
+    parameters: { type: 'object', properties: { file: { type: 'string' } } },
+  }));
+  expect(() => catalog.register({ ...api, registerTool: failed }, defs, 'full', model)).toThrow(
+    'interrupted',
+  );
+  expect(before.aborted).toBe(true);
+  expect(catalog.canDispatch('read')).toBe(false);
+  expect(await prior.execute('call', {})).toMatchObject({ isError: true });
+  source.loadTools = async () => defs;
+  await catalog.refresh(api, model);
+  expect(catalog.canDispatch('read')).toBe(true);
+  expect(await failed.mock.calls[0]![0].execute('call', {})).toMatchObject({ isError: true });
+  expect(await prior.execute('call', {})).toMatchObject({ isError: true });
+});
+it('does not reactivate a previously removed declaration when a name is reused', async () => {
+  const { api, catalog, registerTool, source } = fixture();
+  const extra = tool('extra');
+  catalog.register(api, [extra], 'full', model);
+  const old = registerTool.mock.calls.at(-1)![0];
+  catalog.register(api, source.stableTools, 'full', model);
+  catalog.register(api, [extra], 'full', model);
+  expect(catalog.canDispatch('extra')).toBe(true);
+  expect(await old.execute('old', {})).toMatchObject({ isError: true });
+  expect(await registerTool.mock.calls.at(-1)![0].execute('new', {})).toMatchObject({
+    content: [],
+  });
+});
+it('refreshes the model-bound tool set on API or endpoint changes only once', async () => {
+  const { catalog, source, api } = fixture();
+  const prepare = vi.fn((list: ToolDefinition[]) => list);
+  source.prepareTools = prepare;
+  const next = { ...model, api: 'messages', baseUrl: 'https://model.invalid' };
+  const previous = catalog.signal;
+  await catalog.refresh(api, next);
+  expect(previous.aborted).toBe(true);
+  await catalog.refresh(api, next);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  await catalog.refresh(api, { ...next, baseUrl: 'https://alternative.invalid' });
+  expect(prepare).toHaveBeenCalledTimes(2);
+});

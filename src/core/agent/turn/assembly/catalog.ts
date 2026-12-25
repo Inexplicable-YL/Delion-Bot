@@ -1,12 +1,12 @@
-import { fingerprint } from './identity';
+import { Publication } from './publication';
+import { CatalogPrefix, modelIdentity, type ModelKey } from './prefix';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { MCP_INVOKE_TOOL } from '../../../capabilities/tool-search';
 import { directOnly } from '../../../capabilities/run-code';
-import { bindToolTimeout } from '../../tools/tool-timeout';
+
 import { bindToolPermissions } from '../../permissions/live-permissions';
 import type { ExecutionMode } from '../../sandbox/mode';
 
-type ModelKey = { api?: string; id: string; provider: string; contextWindow: number };
 export type CatalogApi = Pick<ExtensionAPI, 'registerTool' | 'getActiveTools' | 'setActiveTools'>;
 export interface CatalogSource {
   owner: string;
@@ -18,39 +18,10 @@ export interface CatalogSource {
 }
 interface BoundCatalog {
   mode: ExecutionMode;
-  model: ModelKey;
+  route: string;
   definitions: ToolDefinition[];
   executable: ReadonlyMap<string, ToolDefinition>;
   declarations: ReadonlyMap<string, ToolDefinition>;
-}
-function keyChanged(previous: ModelKey, next: ModelKey) {
-  return (
-    previous.id !== next.id ||
-    previous.provider !== next.provider ||
-    previous.contextWindow !== next.contextWindow
-  );
-}
-function descriptor(tool: ToolDefinition) {
-  const {
-    name,
-    description,
-    parameters,
-    exposure,
-    namespace,
-    label,
-    promptSnippet,
-    promptGuidelines,
-  } = tool;
-  return fingerprint({
-    name,
-    description,
-    parameters,
-    exposure,
-    namespace,
-    label,
-    promptSnippet,
-    promptGuidelines,
-  });
 }
 export function permissionChanged() {
   return {
@@ -75,12 +46,11 @@ function unique(tools: readonly ToolDefinition[]) {
 }
 export class TurnCatalog {
   private current?: BoundCatalog;
-  private registrations = new Map<string, string>();
-  private frozen?: {
-    key: string;
-    until: number;
-    tools: Map<string, Pick<ToolDefinition, 'parameters' | 'description'>>;
-  };
+  private readonly publication = new Publication(
+    (name) => (this.canDispatch(name) ? this.current?.executable.get(name)?.execute : undefined),
+    permissionChanged,
+  );
+  private readonly prefixes = new CatalogPrefix();
   private serial = 0;
   private generation = 0;
   private revision = new AbortController();
@@ -137,6 +107,7 @@ export class TurnCatalog {
   }
   canDispatch(name: string) {
     return (
+      this.publication.usable &&
       this.visible(name) &&
       (!this.source ||
         Boolean(this.current?.executable.has(name) && this.source.getMode() === this.current.mode))
@@ -155,31 +126,10 @@ export class TurnCatalog {
       .map((tool) => tool.name);
   }
   rebuild() {
-    this.frozen = undefined;
+    this.prefixes.clear();
   }
   prefix(model: ModelKey, prompt: string) {
-    const key = fingerprint([
-      model.provider,
-      model.api,
-      model.id,
-      model.contextWindow,
-      this.generation,
-      prompt,
-    ]);
-    const now = Date.now();
-    const active = this.bindings();
-    const previous = this.frozen;
-    if (!previous || previous.key !== key || previous.until <= now) {
-      this.frozen = {
-        key,
-        until: now + 300000,
-        tools: new Map(
-          active.map(({ name, parameters, description }) => [name, { parameters, description }]),
-        ),
-      };
-      return { prompt, tools: active };
-    }
-    return { prompt, tools: active.map((tool) => ({ ...tool, ...previous.tools.get(tool.name) })) };
+    return this.prefixes.project(model, this.generation, prompt, this.bindings());
   }
   activate(api: CatalogApi) {
     const names = this.declared();
@@ -205,31 +155,15 @@ export class TurnCatalog {
         bindToolPermissions(this.wrap(tool), source.owner, mode, source.getMode),
       );
     }
-    const changes = [];
-    for (const tool of declarations.values()) {
-      const fingerprint = descriptor(tool);
-      if (this.registrations.get(tool.name) === fingerprint) continue;
-      changes.push({ tool, fingerprint });
-    }
-    for (const { tool, fingerprint } of changes) {
-      const name = tool.name;
-      api.registerTool({
-        ...tool,
-        parameters: bindToolTimeout(tool).parameters,
-        execute: (...args) => {
-          if (!this.canDispatch(name) || this.registrations.get(name) !== fingerprint)
-            return Promise.resolve(permissionChanged());
-          return (
-            this.current?.executable.get(name)?.execute(...args) ??
-            Promise.resolve(permissionChanged())
-          );
-        },
-      });
-      this.registrations.set(name, fingerprint);
+    try {
+      this.publication.publish(api, declarations.values(), () => source.getMode() === mode);
+    } catch (error) {
+      if (this.publication.needsRecovery) this.invalidate();
+      throw error;
     }
     this.current = {
       mode,
-      model: { id: model.id, provider: model.provider, contextWindow: model.contextWindow },
+      route: modelIdentity(model),
       definitions,
       executable,
       declarations,
@@ -244,13 +178,12 @@ export class TurnCatalog {
       signal?.throwIfAborted();
       const mode = source.getMode();
       const last = this.current;
-      const changed = last.mode !== mode;
+      const changed = last.mode !== mode || this.publication.needsRecovery;
       const tools = changed ? await source.loadTools(mode) : last.definitions;
       signal?.throwIfAborted();
       if (serial !== this.serial) throw new Error('Tool catalog refresh superseded');
       if (source.getMode() !== mode) continue;
-      if (changed || (source.prepareTools && keyChanged(last.model, model)))
-        this.register(api, tools, mode, model);
+      if (changed || last.route !== modelIdentity(model)) this.register(api, tools, mode, model);
       this.activate(api);
       return mode;
     }
