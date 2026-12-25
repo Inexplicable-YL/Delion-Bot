@@ -3063,7 +3063,7 @@ export const messages: Record<string, string> = {
   'settings.export_backup': '导出备份',
   'settings.export_here': '导出到这里',
   'settings.exporting': '导出中…',
-  'settings.features': '功能与推荐',
+  'settings.features': '功能',
   'settings.features_settings_overview': 'Agent 执行、新会话、提问与推荐设置',
   'settings.advanced_execution': '高级执行设置',
   'settings.recommendations': '建议与推荐',

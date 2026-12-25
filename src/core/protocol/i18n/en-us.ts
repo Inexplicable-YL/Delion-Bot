@@ -3365,7 +3365,7 @@ export const messages: Record<string, string> = {
   'settings.export_backup': 'Export backup',
   'settings.export_here': 'Export here',
   'settings.exporting': 'Exporting…',
-  'settings.features': 'Features and recommendations',
+  'settings.features': 'Features',
   'settings.features_settings_overview':
     'Agent execution, new chats, questions, and recommendations',
   'settings.advanced_execution': 'Advanced execution settings',
