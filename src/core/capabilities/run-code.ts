@@ -1,3 +1,5 @@
+import { programLimits } from '../agent/turn/execution/program/budget';
+import { ProgramStorage, ProgramStorageConflict } from '../agent/turn/execution/program/storage';
 import { ProgramScheduler, type ChildRequest } from '../agent/turn/execution/program/scheduler';
 import { ProgramMessages, ProgramProtocolError } from '../agent/turn/execution/program/messages';
 import { ProgramReport } from '../agent/turn/execution/program/report';
@@ -13,7 +15,7 @@ import {
   type ProgramLookup,
 } from './catalog/program';
 import { catalogBudget, type CatalogModel } from './catalog/definition';
-import { inspectStoredValues, type SavedValues } from './catalog/stored';
+import { inspectStoredValues } from './catalog/stored';
 import { ProgramTaskReads } from '../agent/tasks/program-reads';
 import { ProgramTodos } from './todo';
 import { readTodoResult } from '../protocol/todo';
@@ -61,7 +63,7 @@ const runCodePrompt = `## Programmatic tool calls
 - Return only the evidence needed. Check pagination, search limits and command output_truncated. No Node APIs, network APIs or console. Inline programs cannot import modules.
 - To inspect an image, await tools.read({path}). Tool images attach automatically in call order, subject to the model's per-message and per-request limits and up to ${INLINE_IMAGE_MAX} per program. Only metadata is available to the script. Read only the images you need.
 - store(key, value, description?) saves JSON for later programs in this live session (64 keys, 2 MiB total). load(key) returns a copy or undefined. load() lists keys and descriptions. storageUsage() returns {keys,maxKeys,bytes,maxBytes} including descriptions. forget(key) releases a stored value and returns whether it existed. Only a successful program commits writes and deletions. Permission changes and session reloads clear them.
-- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation}. Check truncation.truncated for partial results. When truncation.hasMore is true, spread truncation.next over the original arguments to continue. A truncated result without next has no guaranteed continuation. Use truncation.full_output_path with read or grep when provided. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. PTC_RESULT_TOO_LARGE means it ran but the result exceeded 2 MiB. Check error.toolSucceeded and read error.full_output_path when present. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
+- Each call follows session permissions and approvals. Every call resolves to {isError,data,error,truncation}. Check truncation.truncated for partial results. When truncation.hasMore is true, spread truncation.next over the original arguments to continue. A truncated result without next has no guaranteed continuation. Use truncation.full_output_path with read or grep when provided. When structured data has accompanying text, result.text contains the text blocks. Check isError before using data. On failure error has code, message, toolName and toolCallId. PTC_TOOL_CALL_LIMIT_EXCEEDED means the call did not run. PTC_RESULT_TOO_LARGE means it ran but the result exceeded 2 MiB. Check error.toolSucceeded and read error.full_output_path when present. PTC_STORAGE_CONFLICT means concurrent changes prevented committing stored values. Inspect storage and completed effects before retrying. Respect denials. Stopping or timing out does not undo completed operations. Check effects before retrying.`;
 const description = `Compose available file, web, session, task, Nisyro and MCP tools in isolated QuickJS. Return a string or JSON value. The budget is ${defaultCalls} calls per ${defaultSeconds} seconds of run_code timeout, rounded up and capped at ${maxRecordedCalls}. Failed calls count. Large returns (up to 64 KiB inline, less on small windows) include a preview and full_output_path for read or grep.`;
 const signatures: Record<string, string> = {
   read: '{output, truncated, next} for text (up to 512 KiB per page; pass ...next with path to continue) or {type:"image", mimeType, note} for images',
@@ -195,9 +197,9 @@ export function createRunCodeTool(
   disclosure: ToolDisclosure,
   loadScript?: ReturnType<typeof runCodeScripts>['load'],
 ): ToolDefinition & { hasStoredValues: () => boolean } {
-  let saved: SavedValues = new Map();
+  const storage = new ProgramStorage();
   return {
-    hasStoredValues: () => saved.size > 0,
+    hasStoredValues: () => storage.snapshot.size > 0,
     name: 'run_code',
     label: 'Run code',
     description: [
@@ -271,7 +273,7 @@ export function createRunCodeTool(
           if (!disclosure.loaded.has(tool.name)) names.delete(tool.name);
         const budget = catalogBudget(context.model);
         const page = inspect.stored
-          ? inspectStoredValues(saved, inspect, budget)
+          ? inspectStoredValues(storage.snapshot, inspect, budget)
           : inspectProgramTools(context.tools, names, signatures, inspect, budget);
         return {
           content: [{ type: 'text', text: JSON.stringify(page) }],
@@ -315,8 +317,9 @@ export function createRunCodeTool(
       const callable = bindings(context.tools);
       const names = callable.filter((name) => !deferred.has(name) || disclosure.loaded.has(name));
       const unloaded = callable.filter((name) => !names.includes(name));
+      const saved = storage.snapshot;
       const worker = new Worker(hostPorts().paths.quickjsWorker(), {
-        workerData: { code, script, names, unloaded, maxCalls, saved },
+        workerData: { code, script, names, unloaded, maxCalls, saved, limits: programLimits },
       });
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
@@ -611,8 +614,10 @@ export function createRunCodeTool(
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
             if (!message.isError) {
-              taskReads.commit();
-              if (message.saved) saved = message.saved;
+              if (!message.saved) throw new ProgramProtocolError('storage');
+              storage.commit(saved, message.saved, message.reads ?? 'all', () =>
+                taskReads.commit(),
+              );
             }
             report.stop(message.isError ? 'failed' : 'completed', scheduler);
             return finish(
@@ -627,6 +632,10 @@ export function createRunCodeTool(
         report.stop('exit', scheduler);
         return finish('QuickJS worker stopped unexpectedly.', true, 'PTC_WORKER_EXIT');
       } catch (error) {
+        if (error instanceof ProgramStorageConflict) {
+          report.stop('failed', scheduler);
+          return finish(error.message, true, 'PTC_STORAGE_CONFLICT');
+        }
         if (error instanceof ProgramProtocolError) {
           report.stop('protocol', scheduler);
           return finish(error.message, true, 'PTC_WORKER_PROTOCOL');

@@ -1,3 +1,4 @@
+import { programLimits } from './budget';
 import type { ChildRequest } from './scheduler';
 import type { SavedValues } from '../../../../capabilities/catalog/stored';
 interface Pending {
@@ -6,7 +7,13 @@ interface Pending {
 }
 export type WorkerMessage =
   | { calls: ChildRequest[] }
-  | { text: string; isError: boolean; saved?: SavedValues; unawaited?: Pending };
+  | {
+      text: string;
+      isError: boolean;
+      saved?: SavedValues;
+      reads?: string[] | 'all';
+      unawaited?: Pending;
+    };
 export class ProgramProtocolError extends Error {
   constructor(
     readonly issue:
@@ -25,20 +32,24 @@ function identifier(value: unknown) {
   return value;
 }
 function storage(value: unknown): SavedValues {
-  if (!(value instanceof Map) || value.size > 65536) throw new ProgramProtocolError('storage');
+  if (!(value instanceof Map) || value.size > programLimits.maxKeys)
+    throw new ProgramProtocolError('storage');
   const result: SavedValues = new Map();
   let size = 0;
   for (const [name, entry] of value) {
     if (
       typeof name !== 'string' ||
+      !name ||
+      name.length > programLimits.keyLength ||
       !record(entry) ||
       typeof entry.json !== 'string' ||
-      typeof entry.description !== 'string'
+      typeof entry.description !== 'string' ||
+      entry.description.length > programLimits.descriptionLength
     )
       throw new ProgramProtocolError('storage');
     const { json, description } = entry;
     size += Buffer.byteLength(name) + Buffer.byteLength(json) + Buffer.byteLength(description);
-    if (size > 16 * 1024 * 1024) throw new ProgramProtocolError('storage');
+    if (size > programLimits.maxBytes) throw new ProgramProtocolError('storage');
     try {
       JSON.parse(json);
     } catch {
@@ -77,10 +88,12 @@ export class ProgramMessages {
       highest = requestId;
       const name = this.binding(item.name);
       const args = item.args;
-      if (typeof args !== 'string' || args.length > 16 * 1024 * 1024)
+      if (typeof args !== 'string' || args.length > programLimits.argumentBytes)
         throw new ProgramProtocolError('arguments');
-      bytes += Buffer.byteLength(args);
-      if (bytes > 64 * 1024 * 1024) throw new ProgramProtocolError('arguments');
+      const length = Buffer.byteLength(args);
+      if (length > programLimits.argumentBytes) throw new ProgramProtocolError('arguments');
+      bytes += length;
+      if (bytes > programLimits.outstandingBytes) throw new ProgramProtocolError('arguments');
       calls.push({ requestId, name, args });
     }
     this.highest = highest;
@@ -113,7 +126,13 @@ export class ProgramMessages {
   decode(value: unknown, submitted: (id: number) => boolean): WorkerMessage {
     if (this.closed || !record(value)) throw new ProgramProtocolError('frame');
     if ('calls' in value) {
-      if ('text' in value || 'isError' in value || 'saved' in value || 'unawaited' in value)
+      if (
+        'text' in value ||
+        'isError' in value ||
+        'saved' in value ||
+        'unawaited' in value ||
+        'reads' in value
+      )
         throw new ProgramProtocolError('frame');
       return this.calls(value.calls);
     }
@@ -125,7 +144,19 @@ export class ProgramMessages {
     const unawaited =
       value.unawaited !== undefined ? this.unfinished(value.unawaited, submitted) : undefined;
     const saved = value.saved !== undefined ? storage(value.saved) : undefined;
+    const reads: unknown = value.reads;
+    if (
+      reads !== undefined &&
+      (!saved ||
+        (reads !== 'all' &&
+          (!Array.isArray(reads) ||
+            reads.length > programLimits.maxKeys ||
+            reads.some(
+              (key) => typeof key !== 'string' || !key || key.length > programLimits.keyLength,
+            ))))
+    )
+      throw new ProgramProtocolError('storage');
     this.closed = true;
-    return { text, isError, saved, unawaited };
+    return { text, isError, saved, reads, unawaited };
   }
 }
