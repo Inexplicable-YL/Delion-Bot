@@ -1,18 +1,12 @@
+import { RecoveryCoordinator } from './recovery/coordinator';
+import { steeringPending } from '../runner/input/ownership';
 import { waitingQuestion } from './question-result';
 import { t as i18nT } from '../../../protocol/i18n';
 import { modelError } from '../../stream/stream-failure';
 import { RUNAWAY_STOP_AFTER } from '../../tools/runaway-guard';
-import {
-  decideOutputLimitRecovery,
-  EMPTY_REPLY_REMINDER,
-  emptyReply,
-  outputLimitMode,
-  OUTPUT_BUDGET_RETRIES,
-} from '../../context/output-limit';
+import { emptyReply, outputLimitMode, OUTPUT_BUDGET_RETRIES } from '../../context/output-limit';
 import type { Run, Live } from '../../session/live';
 import { textOf } from '../../session/projection';
-const OUTPUT_BUDGET_RETRY = 'nisyro-output-budget-retry';
-const EMPTY_REPLY_RETRY = 'nisyro-empty-reply-retry';
 export type TurnStatus = 'completed' | 'failed' | 'stopped';
 export interface TurnOutcome {
   status: TurnStatus;
@@ -27,62 +21,40 @@ export async function settleResponse(
   child: boolean,
 ): Promise<TurnOutcome> {
   const turnId = run.id;
-  const latest = () => run.lastAssistant;
-  for (
-    let retry = 0;
-    retry < OUTPUT_BUDGET_RETRIES && !run.cancelled && !run.runaway && !run.goalLimited;
-    retry += 1
-  ) {
-    const decision = decideOutputLimitRecovery(latest(), retry);
-    if (decision.kind !== 'retry') break;
-    await entry.session.sendCustomMessage(
-      {
-        customType: OUTPUT_BUDGET_RETRY,
-        display: false,
-        content: decision.prompt,
-        details: { turnId },
-      },
-      { triggerTurn: true },
-    );
-  }
-  if (!run.cancelled && !run.runaway && !run.goalLimited && emptyReply(latest()))
-    await entry.session.sendCustomMessage(
-      {
-        customType: EMPTY_REPLY_RETRY,
-        display: false,
-        content: EMPTY_REPLY_REMINDER,
-        details: { turnId },
-      },
-      { triggerTurn: true },
-    );
-  for (let round = 0; entry.hooks && !run.cancelled && !run.runaway && !run.goalLimited; round++) {
-    const reply = latest();
-    if (
-      reply?.role !== 'assistant' ||
-      reply.stopReason !== 'stop' ||
-      emptyReply(reply) ||
-      reply.content.some((block) => block.type === 'toolCall')
-    )
-      break;
-    const verdict = await entry.hooks.emit(
-      child ? 'SubagentStop' : 'Stop',
-      {
-        last_assistant_message: textOf(reply.content.filter((block) => block.type === 'text')),
-        stop_hook_active: round > 0,
-      },
-      entry.hooks.signal,
-    );
-    if (!verdict.followUp || round >= 2 || run.cancelled || entry.hooks.halted) break;
-    await entry.session.sendCustomMessage(
-      {
-        customType: 'nisyro-hook-follow-up',
-        display: false,
-        content: verdict.followUp,
-        details: { turnId },
-      },
-      { triggerTurn: true },
-    );
-  }
+  const coordinator = new RecoveryCoordinator({
+    turnId,
+    sessionId: entry.hooks?.sessionId,
+    read: () => ({
+      reply: run.lastAssistant,
+      cancelled: !!run.cancelled,
+      runaway: !!run.runaway,
+      limited: !!run.goalLimited,
+      halted: !!entry.hooks?.halted,
+      waiting: steeringPending(run),
+      hooks: !!entry.hooks,
+      current: !run.finishing && run.id === turnId,
+    }),
+    review: async (reply, active) => {
+      const hooks = entry.hooks;
+      if (!hooks) return;
+      const verdict = await hooks.emit(
+        child ? 'SubagentStop' : 'Stop',
+        {
+          last_assistant_message: textOf(reply.content.filter((block) => block.type === 'text')),
+          stop_hook_active: active,
+        },
+        hooks.signal,
+      );
+      return verdict.followUp;
+    },
+    send: async ({ customType, content }) => {
+      await entry.session.sendCustomMessage(
+        { customType, display: false, content, details: { turnId } },
+        { triggerTurn: true },
+      );
+    },
+  });
+  await coordinator.settle();
   return resolveOutcome(entry, run);
 }
 function resolveOutcome(entry: Pick<Live, 'session'>, run: Run): TurnOutcome {
