@@ -1,3 +1,4 @@
+import { prepareTranscript } from '../turn/provider/transcript/transaction';
 import { transportFailure } from '../turn/provider/transport-failure';
 import { ProviderSource, waitFor } from '../turn/provider/source';
 import { WireHistory } from '../turn/provider/wire-observation';
@@ -272,20 +273,25 @@ export function guardStream(
                 metrics?.response(received.status, received.headers ?? {});
                 return options?.onResponse?.(received, route);
               },
-              ...((prefix || files || metrics || options?.onPayload) && {
+              ...((model.api === 'anthropic-messages' ||
+                prefix ||
+                files ||
+                metrics ||
+                options?.onPayload) && {
                 onPayload: async (payload, route) => {
                   if (source.signal.aborted) return;
                   const replacement = await options?.onPayload?.(payload, route);
                   if (source.signal.aborted) return;
+                  const prepared = prepareTranscript(route.api, replacement ?? payload);
                   const patched = files
-                    ? await payloads.patch(route, replacement ?? payload, source.signal)
+                    ? await payloads.patch(route, prepared ?? replacement ?? payload, source.signal)
                     : undefined;
                   if (source.signal.aborted) return;
-                  const actual = patched ?? replacement ?? payload;
+                  const actual = patched ?? prepared ?? replacement ?? payload;
                   metrics?.capture(actual);
                   metrics?.wire?.capture(actual);
                   prefix?.capture(actual);
-                  return patched ?? replacement;
+                  return patched ?? prepared ?? replacement;
                 },
               }),
             }),

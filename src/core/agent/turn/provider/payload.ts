@@ -1,3 +1,4 @@
+import { wireStamp } from './transcript/transaction';
 import { channel } from 'node:diagnostics_channel';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import { attachmentPlan } from './attachment-plan';
@@ -12,6 +13,8 @@ export class RequestPayload {
     signal.throwIfAborted();
     const route = fileRoute(this.config, model);
     if (!route) return;
+    const revision = wireStamp(payload);
+    if (!revision) return;
     const plan = attachmentPlan(payload);
     if (!plan) return;
     const started = performance.now();
@@ -42,6 +45,7 @@ export class RequestPayload {
       signal.throwIfAborted();
       if (group.aborted || outcomes.some((outcome) => outcome.status === 'rejected')) return;
       if (fileRoute(this.config, model)?.scope !== route.scope) return;
+      if (wireStamp(payload) !== revision) return;
       const patched = plan.publish(references);
       published = !!patched;
       return patched;
