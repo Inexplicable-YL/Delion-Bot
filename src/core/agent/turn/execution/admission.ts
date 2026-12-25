@@ -71,6 +71,25 @@ export class ToolAdmission {
     });
     parent?.children.add(id);
   }
+  beginReview(call: ToolCall) {
+    const reason = this.reserve(call);
+    if (reason) return { reason } as const;
+    const id = call.toolCallId;
+    const ticket = this.tickets.get(id)!;
+    const owns = () => this.tickets.get(id) === ticket;
+    const current = () =>
+      owns() &&
+      ticket.epoch === this.catalog.epoch &&
+      !ticket.signal.aborted &&
+      !this.check(ticket.call);
+    const close = () => {
+      if (owns()) this.finish(id);
+    };
+    const accept = () => (current() ? this.admit(id) : expired);
+    const approved = () =>
+      current() && ticket.state === 'ready' && this.matches(ticket, call.input);
+    return { signal: ticket.signal, current, owns, close, accept, approved } as const;
+  }
   admit(id: string) {
     const ticket = this.tickets.get(id);
     if (

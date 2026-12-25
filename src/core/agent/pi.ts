@@ -1,3 +1,4 @@
+import { ToolPreflight } from './turn/execution/preflight';
 import { TurnExecutor } from './turn/execution/executor';
 import { RequestPreparation } from './turn/assembly/preparation';
 import { requestPlan } from './turn/assembly/request-plan';
@@ -488,43 +489,24 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
             return { compaction: emergency };
           }
         });
-        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input: args }) => {
-          const denied = admission.reserve({ toolName, toolCallId, parentToolCallId, input: args });
-          if (denied) {
-            progress.deny(toolCallId);
-            audit?.deny(toolCallId);
-            return { block: true, reason: denied };
-          }
-          if (toolHooks) {
-            const blocked = await toolHooks.before(
-              { toolName, toolCallId, parentToolCallId, input: args },
-              () => api.getAllTools().find((tool) => tool.name === toolName),
-            );
-            if (blocked?.block) {
-              admission.finish(toolCallId);
-              progress.deny(toolCallId);
-              audit?.deny(toolCallId);
-              return blocked;
-            }
-          }
-          const invalid = validateEdit(toolName, args);
-          if (invalid) {
-            admission.finish(toolCallId);
-            progress.deny(toolCallId);
-            audit?.deny(toolCallId);
-            return { block: true, reason: invalid };
-          }
-          const expired = admission.admit(toolCallId);
-          if (expired) {
-            admission.finish(toolCallId);
-            progress.deny(toolCallId);
-            audit?.deny(toolCallId);
-            return { block: true, reason: expired };
-          }
-          if (executionTools.has(toolName)) return;
-          const reason = await beforeTool?.({ toolName, toolCallId, input: args });
-          return reason ? { block: true, reason } : undefined;
+        const preflight = new ToolPreflight({
+          admission,
+          before: beforeTool,
+          inspect: toolHooks
+            ? (call, definition, signal) => toolHooks.before(call, definition, signal)
+            : undefined,
+          wrapped: (name) => executionTools.has(name),
+          checkEdit: validateEdit,
+          deny: (id) => {
+            progress.deny(id);
+            audit?.deny(id);
+          },
         });
+        api.on('tool_call', async ({ toolName, toolCallId, parentToolCallId, input }) =>
+          preflight.review({ toolName, toolCallId, parentToolCallId, input }, () =>
+            api.getAllTools().find((tool) => tool.name === toolName),
+          ),
+        );
         api.on('tool_result', async (event) => {
           const { toolName, toolCallId, input: args, isError } = event;
           admission.finish(toolCallId);

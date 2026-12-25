@@ -14,6 +14,7 @@ import { saveResultProjection } from './result-projection';
 import type { SessionHooks } from './runner';
 
 interface Call extends ToolOperation {
+  reviewSignal: AbortSignal;
   started: number;
   context?: string;
   validate: ValidateRewrite;
@@ -43,7 +44,7 @@ async function confirm(call: Call, reason: string) {
   return requestApproval({
     kind: 'tool',
     session: call.hooks.parentId ?? call.hooks.sessionId,
-    signal: call.hooks.signal,
+    signal: call.reviewSignal,
     title: call.name,
     reason,
     fields: [{ label: call.name, value: JSON.stringify(call.input) }],
@@ -52,18 +53,23 @@ async function confirm(call: Call, reason: string) {
 
 async function preflight(call: Call): Promise<ToolCallEventResult | undefined> {
   const { hooks } = call;
-  const decision = await hooks.emit('PreToolUse', payload(call), hooks.signal, call.validate);
+  call.reviewSignal.throwIfAborted();
+  const decision = await hooks.emit('PreToolUse', payload(call), call.reviewSignal, call.validate);
+  call.reviewSignal.throwIfAborted();
   if (decision.block) return { block: true, reason: decision.block, terminate: decision.halt };
   hooks.signal.throwIfAborted();
   if (decision.input) {
     try {
-      replaceArguments(call.input, await call.validate(decision.input));
+      const update = await call.validate(decision.input);
+      call.reviewSignal.throwIfAborted();
+      replaceArguments(call.input, update);
     } catch {
       return { block: true, reason: 'PreToolUse returned invalid arguments for ' + call.name };
     }
   }
   if (decision.ask) {
     const reply = await confirm(call, decision.ask);
+    call.reviewSignal.throwIfAborted();
     if (!reply.approved) return { block: true, reason: reply.note || decision.ask };
   }
   call.context = combine(call.context, decision.context);
@@ -100,6 +106,7 @@ export class HookToolLifecycle {
   async before(
     request: ToolRequest,
     definition: () => ToolInfo | undefined,
+    signal?: AbortSignal,
   ): Promise<ToolCallEventResult | undefined> {
     const { toolCallId: id, toolName: name, parentToolCallId: parentId, input } = request;
     if (this.seen.has(id)) return { block: true, reason: 'Duplicate tool call ID: ' + id };
@@ -108,6 +115,7 @@ export class HookToolLifecycle {
     const parent = parentId ? this.calls.get(parentId) : undefined;
     const call: Call = {
       hooks: this.hooks,
+      reviewSignal: signal ? AbortSignal.any([this.hooks.signal, signal]) : this.hooks.signal,
       id,
       parentId,
       name,
@@ -136,12 +144,17 @@ export class HookToolLifecycle {
       call.hooks.signal.throwIfAborted();
       call.rewritten = true;
       call.authorization = undefined;
-      replaceArguments(call.input, await call.validate(error.input));
+      const replacement = await call.validate(error.input);
+      call.reviewSignal.throwIfAborted();
+      if (this.calls.get(id) !== call) throw new Error('Tool operation superseded.');
+      replaceArguments(call.input, replacement);
       const blocked = await preflight(call);
       if (blocked?.block) throw new Error(blocked.reason);
       const reason = await recheck(call.input);
       if (reason) throw new Error(reason);
       call.hooks.signal.throwIfAborted();
+      call.reviewSignal.throwIfAborted();
+      if (this.calls.get(id) !== call) throw new Error('Tool operation superseded.');
       return withToolOperation(call, run);
     }
   }
