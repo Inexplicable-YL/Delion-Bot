@@ -277,54 +277,66 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     return {
       ...timed,
       async execute(id, args, signal, onUpdate, context) {
-        const call = admission.start(id, tool.name);
+        const call = admission.start(id, tool.name, args);
         if (!call) {
           progress.deny(id);
           audit?.deny(id);
           return permissionChanged();
         }
-        const reason = await input.beforeTool?.(call);
-        if (reason) {
-          progress.deny(id);
-          audit?.deny(id);
-          return {
-            content: [{ type: 'text', text: reason }],
-            details: undefined,
-            isError: true,
-          };
-        }
-        signal?.throwIfAborted();
-        const execute = () => {
+        try {
+          const cancellation = admission.signal(id, signal);
+          cancellation.throwIfAborted();
+          const reason = await input.beforeTool?.(call);
+          if (reason) {
+            progress.deny(id);
+            audit?.deny(id);
+            return {
+              content: [{ type: 'text', text: reason }],
+              details: undefined,
+              isError: true,
+            };
+          }
           signal?.throwIfAborted();
-          if (!admission.active(id)) return Promise.resolve(permissionChanged());
-          const runCodeContext =
-            tool.name === 'run_code'
-              ? Object.create(context, {
-                  [PENDING_IMAGE_COUNT]: { value: pendingImageCount },
+          const execute = () => {
+            signal?.throwIfAborted();
+            if (cancellation.aborted || !admission.active(id, args))
+              return Promise.resolve(permissionChanged());
+            const runCodeContext =
+              tool.name === 'run_code'
+                ? Object.create(context, {
+                    [PENDING_IMAGE_COUNT]: { value: pendingImageCount },
+                  })
+                : context;
+            if (tool.name === 'run_code')
+              return timed.execute(
+                id,
+                args,
+                cancellation,
+                onUpdate,
+                Object.create(runCodeContext, {
+                  tools: { value: context.tools.filter(({ name }) => turnCatalog.canBind(name)) },
+                }),
+              );
+            return timed.execute(id, args, cancellation, onUpdate, runCodeContext);
+          };
+          const invoke = () =>
+            toolHooks
+              ? toolHooks.execute(id, execute, async (updated) => {
+                  const reason = validateEdit(tool.name, updated);
+                  if (reason) return reason;
+                  return admission.rewrite(id, updated, async (request) => {
+                    await input.afterTool?.(id);
+                    cancellation.throwIfAborted();
+                    return input.beforeTool?.(request);
+                  });
                 })
-              : context;
-          if (tool.name === 'run_code')
-            return timed.execute(
-              id,
-              args,
-              signal,
-              onUpdate,
-              Object.create(runCodeContext, {
-                tools: { value: context.tools.filter(({ name }) => turnCatalog.canBind(name)) },
-              }),
-            );
-          return timed.execute(id, args, signal, onUpdate, runCodeContext);
-        };
-        const invoke = () =>
-          toolHooks
-            ? toolHooks.execute(id, execute, async (updated) => {
-                const reason = validateEdit(tool.name, updated);
-                if (reason) return reason;
-                await input.afterTool?.(id);
-                return input.beforeTool?.({ toolName: tool.name, toolCallId: id, input: updated });
-              })
-            : execute();
-        return audit ? audit.execute(id, invoke) : invoke();
+              : execute();
+          const result = await (audit ? audit.execute(id, invoke) : invoke());
+          signal?.throwIfAborted();
+          return cancellation.aborted ? permissionChanged() : result;
+        } finally {
+          admission.complete(id);
+        }
       },
     };
   };
@@ -539,15 +551,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
               () => api.getAllTools().find((tool) => tool.name === toolName),
             );
             if (blocked?.block) {
+              admission.finish(toolCallId);
               progress.deny(toolCallId);
               audit?.deny(toolCallId);
               return blocked;
             }
           }
           const invalid = validateEdit(toolName, args);
-          if (invalid) return { block: true, reason: invalid };
+          if (invalid) {
+            admission.finish(toolCallId);
+            progress.deny(toolCallId);
+            audit?.deny(toolCallId);
+            return { block: true, reason: invalid };
+          }
           const expired = admission.admit(toolCallId);
           if (expired) {
+            admission.finish(toolCallId);
             progress.deny(toolCallId);
             audit?.deny(toolCallId);
             return { block: true, reason: expired };

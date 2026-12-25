@@ -189,3 +189,35 @@ it('recognizes a completed Messages call and a Responses function call', () => {
   });
   expect(response.finish(partial)).toMatchObject({ shape: { tools: 1 }, toolCountMismatch: true });
 });
+
+it.each([
+  ['429', 'false', '0', 1],
+  ['503', 'true', '1', 2],
+  ['503', 'true', '45', 1],
+  ['403', 'true', '0', 1],
+])(
+  'applies response retry hints without bypassing limits or permanent errors: %s, %s, %s',
+  async (status, allow, wait, expected) => {
+    let count = 0;
+    const sleep = vi.fn(async () => {});
+    const complete = withLLMRetry(
+      async (m, _context, options) => {
+        count++;
+        if (count === 1) {
+          await options?.onResponse?.(
+            { status: Number(status), headers: { 'x-should-retry': allow, 'retry-after': wait } },
+            m,
+          );
+          return answer('request failed');
+        }
+        return answer();
+      },
+      { sessionId: 's', turnId: 't', scope: 'title', policy: { maxRetries: 1 }, sleep },
+    );
+    const reply = await (await complete(model, { messages: [] })).result();
+    expect(count).toBe(expected);
+    expect(reply.stopReason).toBe(expected === 2 ? 'stop' : 'error');
+    if (expected === 2) expect(sleep).toHaveBeenCalledWith(1000, undefined);
+    else expect(sleep).not.toHaveBeenCalled();
+  },
+);

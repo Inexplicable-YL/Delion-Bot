@@ -2,6 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { channel } from 'node:diagnostics_channel';
 import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
 import { classifyLLMError } from './llm-error-classifier';
+import { decideResend } from './resend';
+import type { ProviderResponse } from '@earendil-works/pi-ai';
 import { failedReply } from './llm-stream-timeout';
 import type { StreamFn } from './request';
 import { OutputBoundary } from '../execution/output';
@@ -19,14 +21,7 @@ interface RetryOptions {
   onCallSettled?: (result: { attempts: number; reason: string }) => void;
 }
 const attempts = channel('nisyro.agent.auxiliary.attempt');
-const transient = new Set([
-  'network',
-  'timeout',
-  'server_error',
-  'overloaded',
-  'rate_limited',
-  'tpm_rate_limited',
-]);
+
 export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
   return (model, context, options) => {
     const result = createAssistantMessageEventStream();
@@ -60,7 +55,15 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
         let committed = false;
         let message: AssistantMessage | undefined;
         const gate = new OutputBoundary();
-        const source = await send(model, context, { ...options, maxRetries: 0 });
+        let response: ProviderResponse | undefined;
+        const source = await send(model, context, {
+          ...options,
+          maxRetries: 0,
+          onResponse: (value, route) => {
+            response = value;
+            return options?.onResponse?.(value, route);
+          },
+        });
         for await (const event of source) {
           gate.accept(event);
           if (event.type === 'error') {
@@ -83,18 +86,16 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
         }
         const kind = classifyLLMError(message.errorMessage ?? '');
         const elapsed = performance.now() - start;
-        const ms = Math.min(
-          policy.maxDelayMs ?? 2000,
-          (policy.baseDelayMs ?? 500) * 2 ** (count - 1),
-        );
-        const retry =
-          message.stopReason === 'error' &&
-          !committed &&
-          !message.content.length &&
-          transient.has(kind) &&
-          count <= Math.min(4, policy.maxRetries) &&
-          elapsed + ms <= (policy.maxRetryElapsedMs ?? 10000) &&
-          !options?.signal?.aborted;
+        const decision = decideResend({
+          policy,
+          count,
+          elapsed,
+          committed,
+          message,
+          response,
+          cancelled: options?.signal?.aborted === true,
+        });
+        const retry = decision.action === 'retry';
         if (attempts.hasSubscribers)
           attempts.publish({
             scope: config.scope,
@@ -104,13 +105,19 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
             reason: message.stopReason,
             kind,
             retry,
+            decision,
           });
-        if (!retry) {
+        if (decision.action !== 'retry') {
           settle(message);
           return;
         }
+        const ms = decision.delayMs;
         if (config.sleep) await config.sleep(ms, options?.signal);
         else await delay(ms, undefined, { signal: options?.signal });
+        if (performance.now() - start > (policy.maxRetryElapsedMs ?? 10000)) {
+          settle(message);
+          return;
+        }
       }
     }
     void run().catch((cause: unknown) =>

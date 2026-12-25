@@ -184,6 +184,7 @@ export function guardStream(
         });
       let fallback: ReturnType<typeof mediaRetry>;
       let started = false;
+      let generation = 0;
       let media: Awaited<ReturnType<typeof requestMedia>> | undefined;
       let removal: MediaRemoval | undefined;
       for (;;) {
@@ -256,7 +257,7 @@ export function guardStream(
           account = meter?.(outbound, model);
           signal.throwIfAborted();
           dispatched = true;
-          const attempt = metrics;
+          const attempt = ++generation;
           const source = await waitFor(
             Promise.resolve(
               stream(model, outbound, {
@@ -264,12 +265,12 @@ export function guardStream(
                 timeoutMs: watchdog.requestMs,
                 maxRetries: 0,
                 onProviderStreamEvent: (event, route) => {
-                  if (signal.aborted || attempt !== metrics) return;
+                  if (signal.aborted || attempt !== generation) return;
                   metrics?.wire?.observe(event);
                   return options?.onProviderStreamEvent?.(event, route);
                 },
                 onResponse: (received, route) => {
-                  if (signal.aborted || attempt !== metrics) return;
+                  if (signal.aborted || attempt !== generation) return;
                   response = received;
                   metrics?.response(received.status, received.headers ?? {});
                   return options?.onResponse?.(received, route);
@@ -283,7 +284,7 @@ export function guardStream(
                       ? await payloads.patch(model, replacement ?? payload, signal)
                       : undefined;
                     const actual = patched ?? replacement ?? payload;
-                    if (attempt !== metrics || signal.aborted) return;
+                    if (attempt !== generation || signal.aborted) return;
                     metrics?.capture(actual);
                     metrics?.wire?.capture(actual);
                     prefix?.capture(actual);
@@ -359,6 +360,7 @@ export function guardStream(
               return;
             }
           } finally {
+            generation++;
             if (!finished)
               void Promise.resolve()
                 .then(() => iterator.return?.())

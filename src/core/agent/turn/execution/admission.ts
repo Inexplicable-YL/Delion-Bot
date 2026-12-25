@@ -1,5 +1,7 @@
 import type { TurnCatalog } from '../assembly/catalog';
 import { directOnly } from '../../../capabilities/run-code';
+import { isDeepStrictEqual } from 'node:util';
+import { validateToolArguments } from './value';
 export interface ToolCall {
   toolName: string;
   toolCallId: string;
@@ -8,9 +10,15 @@ export interface ToolCall {
 }
 interface Ticket {
   call: ToolCall;
-  epoch: number;
   state: 'checking' | 'ready' | 'running';
+  epoch: number;
+  release: AbortController;
+  signal: AbortSignal;
+  children: Set<string>;
+  approved?: Record<string, unknown>;
+  depth: number;
 }
+const expired = 'Tool admission expired.';
 export class ToolAdmission {
   private tickets = new Map<string, Ticket>();
   private seen = new Set<string>();
@@ -20,62 +28,140 @@ export class ToolAdmission {
     if (!this.catalog.canDispatch(name)) return name + ' is unavailable under current permissions.';
     if (parent) {
       const ticket = this.tickets.get(parent);
-      if (!ticket || ticket.state !== 'running' || ticket.epoch !== this.catalog.epoch)
+      if (
+        !ticket ||
+        ticket.state !== 'running' ||
+        ticket.signal.aborted ||
+        ticket.epoch !== this.catalog.epoch ||
+        !this.catalog.canDispatch(ticket.call.toolName)
+      )
         return 'The parent tool call is not active.';
+      if (ticket.depth >= 16) return 'Too many nested tool calls.';
       if (ticket.call.toolName === 'run_code' && !this.catalog.canBind(name))
         return 'This tool is not a run_code binding.';
-    } else if (this.catalog.ptc && !directOnly.has(name)) {
+    } else if (this.catalog.ptc && !directOnly.has(name))
       return (
         name +
         ' did not run. Use run_code with return await tools[' +
         JSON.stringify(name) +
         '](args).'
       );
-    }
   }
   reserve(call: ToolCall) {
-    if (!call.toolCallId || this.seen.has(call.toolCallId))
-      return 'Duplicate or missing tool call ID';
-    this.seen.add(call.toolCallId);
+    const id = call.toolCallId;
+    if (!id || this.seen.has(id)) return 'Duplicate or missing tool call ID';
+    if (this.seen.size >= 32768 || this.tickets.size >= 2048) return 'Tool call limit reached.';
+    this.seen.add(id);
     const reason = this.check(call);
     if (reason) return reason;
-    this.tickets.set(call.toolCallId, { call, epoch: this.catalog.epoch, state: 'checking' });
+    const parent = call.parentToolCallId ? this.tickets.get(call.parentToolCallId) : undefined;
+    const release = new AbortController();
+    const links = [this.catalog.signal, release.signal];
+    if (parent) links.push(parent.signal);
+    this.tickets.set(id, {
+      call: { ...call },
+      epoch: this.catalog.epoch,
+      state: 'checking',
+      release,
+      signal: AbortSignal.any(links),
+      children: new Set(),
+      depth: parent ? parent.depth + 1 : 0,
+    });
+    parent?.children.add(id);
   }
   admit(id: string) {
     const ticket = this.tickets.get(id);
-    if (!ticket || ticket.state !== 'checking' || ticket.epoch !== this.catalog.epoch)
-      return 'Tool admission expired.';
-    const reason = this.check(ticket.call);
-    if (reason) return reason;
-    ticket.state = 'ready';
-  }
-  start(id: string, name: string) {
-    const ticket = this.tickets.get(id);
     if (
       !ticket ||
-      ticket.state !== 'ready' ||
-      ticket.call.toolName !== name ||
-      ticket.epoch !== this.catalog.epoch ||
-      this.check(ticket.call)
+      ticket.state !== 'checking' ||
+      ticket.signal.aborted ||
+      ticket.epoch !== this.catalog.epoch
     )
-      return;
-    ticket.state = 'running';
-    return ticket.call;
+      return expired;
+    const reason = this.check(ticket.call);
+    if (reason) return reason;
+    if (!validateToolArguments(ticket.call.input).valid) return 'Expected JSON tool arguments.';
+    ticket.approved = structuredClone(ticket.call.input);
+    ticket.state = 'ready';
   }
-  active(id: string) {
+  start(id: string, name: string, input?: unknown) {
+    const ticket = this.tickets.get(id);
+    if (!ticket || ticket.state !== 'ready' || ticket.call.toolName !== name) return;
+    if (
+      !ticket.approved ||
+      ticket.signal.aborted ||
+      ticket.epoch !== this.catalog.epoch ||
+      this.check(ticket.call) ||
+      !this.matches(ticket, input === undefined ? ticket.call.input : input)
+    ) {
+      this.finish(id);
+      return;
+    }
+    ticket.state = 'running';
+    return { ...ticket.call, input: structuredClone(ticket.approved) };
+  }
+  private matches(ticket: Ticket, input: unknown) {
+    return validateToolArguments(input).valid && isDeepStrictEqual(ticket.approved, input);
+  }
+  active(id: string, input?: unknown) {
     const ticket = this.tickets.get(id);
     return Boolean(
       ticket &&
-      ticket.epoch === this.catalog.epoch &&
       ticket.state === 'running' &&
-      !this.check(ticket.call),
+      ticket.epoch === this.catalog.epoch &&
+      !ticket.signal.aborted &&
+      !this.check(ticket.call) &&
+      (input === undefined || this.matches(ticket, input)),
     );
   }
+  signal(id: string, upstream?: AbortSignal) {
+    const ticket = this.tickets.get(id);
+    if (!ticket || !this.active(id)) return AbortSignal.abort(new Error(expired));
+    if (upstream) ticket.signal = AbortSignal.any([ticket.signal, upstream]);
+    return ticket.signal;
+  }
+  async rewrite(
+    id: string,
+    input: Record<string, unknown>,
+    authorize: (call: ToolCall) => Promise<string | undefined>,
+  ) {
+    const ticket = this.tickets.get(id);
+    if (!ticket || !this.active(id) || ticket.children.size || !validateToolArguments(input).valid)
+      return expired;
+    const proposed = structuredClone(input);
+    const reviewed = { ...ticket.call, input: structuredClone(proposed) };
+    ticket.state = 'checking';
+    const reason = await authorize(reviewed);
+    if (reason) return reason;
+    if (
+      this.tickets.get(id) !== ticket ||
+      ticket.signal.aborted ||
+      ticket.epoch !== this.catalog.epoch ||
+      this.check(ticket.call) ||
+      !isDeepStrictEqual(proposed, input) ||
+      !isDeepStrictEqual(proposed, reviewed.input)
+    )
+      return expired;
+    ticket.approved = proposed;
+    ticket.state = 'running';
+  }
+  complete(id: string) {
+    this.retire(id, false);
+  }
   finish(id: string) {
+    this.retire(id, true);
+  }
+  private retire(id: string, cancel: boolean) {
+    const ticket = this.tickets.get(id);
+    if (!ticket) return;
     this.tickets.delete(id);
+    if (ticket.call.parentToolCallId)
+      this.tickets.get(ticket.call.parentToolCallId)?.children.delete(id);
+    for (const child of ticket.children) this.finish(child);
+    if (cancel) ticket.release.abort(new Error('Tool execution has ended.'));
   }
   reset() {
-    this.tickets.clear();
+    for (const id of this.tickets.keys()) this.finish(id);
     this.seen.clear();
   }
 }

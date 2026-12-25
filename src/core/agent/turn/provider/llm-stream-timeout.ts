@@ -64,7 +64,13 @@ export function withLLMStreamTimeouts(
           ? setTimeout(() => controller.abort(new Error('Provider timed out')), ms)
           : undefined;
       try {
-        return await Promise.race([interrupted, Promise.resolve().then(start)]);
+        return await Promise.race([
+          interrupted,
+          Promise.resolve().then(() => {
+            signal.throwIfAborted();
+            return start();
+          }),
+        ]);
       } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', cancel);

@@ -158,3 +158,112 @@ it('registers a replacement schema without rewriting the stable model descriptio
   );
   expect(await previous.execute('old', {})).toMatchObject({ isError: true });
 });
+
+it('does not dispatch altered arguments after the check, even if changed in place', () => {
+  const { admission } = fixture();
+  const request = { ...call, input: { path: 'approved', values: [1] } };
+  admission.reserve(request);
+  admission.admit(request.toolCallId);
+  request.input.values.push(2);
+  expect(admission.start(request.toolCallId, 'write', request.input)).toBeUndefined();
+  request.input.values.pop();
+  expect(admission.start(request.toolCallId, 'write', request.input)).toBeUndefined();
+});
+it('propagates parent termination to running children, preserving other roots', () => {
+  const { admission } = fixture(true);
+  function begin(id: string, parent?: string) {
+    const name = parent ? 'write' : 'run_code';
+    const item = { toolCallId: id, toolName: name, input: {}, parentToolCallId: parent };
+    expect(admission.reserve(item)).toBeUndefined();
+    expect(admission.admit(id)).toBeUndefined();
+    expect(admission.start(id, name)).toMatchObject({ toolName: name });
+    return admission.signal(id);
+  }
+  const first = begin('first');
+  const child = begin('one', 'first');
+  const sibling = begin('two', 'first');
+  const other = begin('other');
+  admission.finish('one');
+  expect(child.aborted).toBe(true);
+  expect(first.aborted).toBe(false);
+  expect(sibling.aborted).toBe(false);
+  admission.finish('first');
+  expect(sibling.aborted).toBe(true);
+  expect(admission.active('two')).toBe(false);
+  expect(other.aborted).toBe(false);
+  admission.reset();
+  expect(other.aborted).toBe(true);
+});
+it('invalidates running calls and pending approvals when the catalog is replaced', async () => {
+  const { admission, catalog, setMode, api } = fixture();
+  admission.reserve(call);
+  admission.admit(call.toolCallId);
+  admission.start(call.toolCallId, call.toolName);
+  const signal = admission.signal(call.toolCallId);
+  const pending = { ...call, toolCallId: 'pending' };
+  admission.reserve(pending);
+  setMode('plan');
+  await catalog.refresh(api, model);
+  expect(signal.aborted).toBe(true);
+  expect(admission.admit('pending')).toContain('expired');
+  expect(admission.active(call.toolCallId)).toBe(false);
+});
+it('prevents child execution after upstream cancellation without waiting for the parent result', () => {
+  const { admission } = fixture(true);
+  const parent = { ...call, toolName: 'run_code', toolCallId: 'parent' };
+  admission.reserve(parent);
+  admission.admit('parent');
+  admission.start('parent', 'run_code');
+  const controller = new AbortController();
+  admission.signal('parent', controller.signal);
+  admission.reserve({ ...call, parentToolCallId: 'parent' });
+  admission.admit(call.toolCallId);
+  controller.abort();
+  expect(admission.start(call.toolCallId, call.toolName)).toBeUndefined();
+});
+
+it('does not signal cancellation for a completed approval but retires its pending children', () => {
+  const { admission } = fixture(true);
+  const parent = { ...call, toolName: 'run_code', toolCallId: 'root' };
+  admission.reserve(parent);
+  admission.admit('root');
+  admission.start('root', 'run_code');
+  const signal = admission.signal('root');
+  admission.reserve({ ...call, parentToolCallId: 'root' });
+  admission.admit(call.toolCallId);
+  admission.start(call.toolCallId, call.toolName);
+  const child = admission.signal(call.toolCallId);
+  admission.complete('root');
+  expect(child.aborted).toBe(true);
+  expect(signal.aborted).toBe(false);
+  expect(admission.active('root')).toBe(false);
+});
+it('allows a hook rewrite only after reauthorizing the new arguments', async () => {
+  const { admission } = fixture();
+  admission.reserve(call);
+  admission.admit(call.toolCallId);
+  admission.start(call.toolCallId, call.toolName);
+  const update = { path: 'new' };
+  const check = vi.fn(async () => {
+    expect(admission.active(call.toolCallId)).toBe(false);
+    return undefined;
+  });
+  expect(await admission.rewrite(call.toolCallId, update, check)).toBeUndefined();
+  expect(check).toHaveBeenCalledWith({ ...call, input: update });
+  expect(admission.active(call.toolCallId, {})).toBe(false);
+  expect(admission.active(call.toolCallId, update)).toBe(true);
+});
+it('never accepts a different rewrite than the one reviewed during an async approval', async () => {
+  const { admission } = fixture();
+  admission.reserve(call);
+  admission.admit(call.toolCallId);
+  admission.start(call.toolCallId, call.toolName);
+  const input = { path: 'a' };
+  expect(
+    await admission.rewrite(call.toolCallId, input, async () => {
+      input.path = 'b';
+      return undefined;
+    }),
+  ).toContain('expired');
+  expect(admission.active(call.toolCallId, input)).toBe(false);
+});

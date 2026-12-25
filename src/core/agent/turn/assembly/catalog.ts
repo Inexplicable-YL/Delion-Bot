@@ -83,6 +83,17 @@ export class TurnCatalog {
   };
   private serial = 0;
   private generation = 0;
+  private revision = new AbortController();
+  get signal() {
+    return this.revision.signal;
+  }
+  private invalidate() {
+    const last = this.revision;
+    this.revision = new AbortController();
+    this.generation++;
+    this.rebuild();
+    last.abort(new Error('The active tool catalog changed.'));
+  }
   private disabled: ReadonlySet<string>;
   private program: boolean;
   constructor(
@@ -106,7 +117,7 @@ export class TurnCatalog {
   setProgram(enabled: boolean) {
     if (enabled === this.program) return;
     this.program = enabled;
-    this.generation++;
+    this.invalidate();
   }
   visible(name: string) {
     if (this.disabled.has(name)) return false;
@@ -216,8 +227,6 @@ export class TurnCatalog {
       });
       this.registrations.set(name, fingerprint);
     }
-    this.generation++;
-    this.rebuild();
     this.current = {
       mode,
       model: { id: model.id, provider: model.provider, contextWindow: model.contextWindow },
@@ -225,6 +234,7 @@ export class TurnCatalog {
       executable,
       declarations,
     };
+    this.invalidate();
   }
   async refresh(api: CatalogApi, model: ModelKey, signal?: AbortSignal) {
     const source = this.source;
