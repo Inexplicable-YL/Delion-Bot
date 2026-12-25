@@ -133,3 +133,16 @@ it('interrupts an uncooperative retry sleep at the total deadline', async () => 
   expect(send).toHaveBeenCalledOnce();
   expect(sleep).toHaveBeenCalledOnce();
 });
+it('passes integral milliseconds to the physical adapter', async () => {
+  let budget: number | undefined;
+  const source = await withLLMRetry((_model, _context, options) => {
+    budget = options?.timeoutMs;
+    const out = createAssistantMessageEventStream();
+    out.end({ ...partial, stopReason: 'stop' });
+    return out;
+  }, policy)(model, context, { timeoutMs: 1234.9 });
+  await source.result();
+  expect(Number.isInteger(budget)).toBe(true);
+  expect(budget).toBeGreaterThan(0);
+  expect(budget).toBeLessThanOrEqual(1234);
+});

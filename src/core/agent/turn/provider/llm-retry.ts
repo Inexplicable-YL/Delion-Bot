@@ -81,7 +81,7 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
               ...options,
               maxRetries: 0,
               signal: source.signal,
-              timeoutMs: Math.max(1, deadline - performance.now()),
+              timeoutMs: Math.max(1, Math.floor(deadline - performance.now())),
               onResponse: (value, route) => {
                 if (source.signal.aborted) return;
                 response = value;
