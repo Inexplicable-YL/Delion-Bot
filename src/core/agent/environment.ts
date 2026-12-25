@@ -186,10 +186,16 @@ export function agentEnvironment() {
         ? undefined
         : runCodeScripts(owner.id, project, instructions?.check);
       const requestView: NonNullable<OpenSessionInput['requestView']> = {};
-      const program = createRunCodeTool(owner.id, disclosure, scripts?.load);
+      const programs = new WeakMap<
+        ToolDefinition['execute'],
+        ReturnType<typeof createRunCodeTool>
+      >();
+      let activeProgram: ReturnType<typeof createRunCodeTool> | undefined;
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
+        const program = createRunCodeTool(owner.id, disclosure, scripts?.load);
+        programs.set(program.execute, program);
 
         return [
           ...fileTools,
@@ -257,7 +263,7 @@ ${
         ptc: {
           enabled: sessionUsesPtc(sessionId),
           scriptCatalog: scripts?.catalog,
-          hasStoredValues: () => program.hasStoredValues(),
+          hasStoredValues: () => activeProgram?.hasStoredValues() ?? false,
           refresh: () => setSessionPtc(sessionId),
         },
         permissions: {
@@ -269,6 +275,8 @@ ${
           stableTools: builtinTools('full'),
           revision: mcpCatalogRevision,
           stageTools(tools, window, model) {
+            const definition = tools.find((tool) => tool.name === 'run_code');
+            const program = definition && programs.get(definition.execute);
             const connectors = new Set(
               tools.filter((tool) => connectorTools.has(tool.execute)).map((tool) => tool.name),
             );
@@ -281,6 +289,7 @@ ${
               model,
               enabled: !disabled.has(TOOL_SEARCH_TOOL),
               publish: (id, size) => {
+                activeProgram = program;
                 connectorModel = id;
                 connectorWindow = size;
               },

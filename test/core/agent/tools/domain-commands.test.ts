@@ -14,7 +14,10 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
   listGlobalSkills: () => [],
   readDisabledSkillPaths: () => new Set<string>(),
 }));
-vi.mock('../../../../src/core/capabilities/mcp', () => ({ mcpToolDefinitions: async () => [] }));
+vi.mock('../../../../src/core/capabilities/mcp', () => ({
+  mcpCatalogRevision: () => 0,
+  mcpToolDefinitions: async () => [],
+}));
 vi.mock('../../../../src/modules/document/main/mineru', async () => {
   const { copyFile, mkdir } = await import('node:fs/promises');
   const { join } = await import('node:path');

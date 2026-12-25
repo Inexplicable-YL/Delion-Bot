@@ -13,7 +13,10 @@ vi.mock('../../../src/core/capabilities/skills', () => ({
   listGlobalSkills: () => [],
   readDisabledSkillPaths: () => new Set<string>(),
 }));
-vi.mock('../../../src/core/capabilities/mcp', () => ({ mcpToolDefinitions: async () => [] }));
+vi.mock('../../../src/core/capabilities/mcp', () => ({
+  mcpCatalogRevision: () => 0,
+  mcpToolDefinitions: async () => [],
+}));
 
 import { hostPorts, type Approval } from '../../../src/core/ports';
 import { tempRoot } from '../host';
