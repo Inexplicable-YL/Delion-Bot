@@ -1,3 +1,4 @@
+import { ContextRecovery } from './turn/runner/compaction/recovery/coordinator';
 import { CompactionSources } from './turn/runner/compaction/source';
 import { ResultDelivery } from './turn/execution/results/delivery';
 import { ToolPreflight } from './turn/execution/preflight';
@@ -757,8 +758,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const { recoverContext, projectInstructions } = input;
   const recoverConnectors = permissions?.disclosure && connectorRecovery(permissions.disclosure);
   const previous = session.agent.transformContext;
-  let recovered:
-    { id: string; budget: number; sections: Record<string, string | null> } | undefined;
+  const recovery = recoverContext && new ContextRecovery(recoverContext);
   session.agent.transformContext = async (messages, signal) => {
     const currentModel = session.model ?? model;
     signal?.throwIfAborted();
@@ -783,22 +783,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       });
     const budget = workspaceBudget(inputLimit);
     const connectors = recoverConnectors?.(branch, inputLimit);
-    const compaction = recoverContext && branch.findLast(({ type }) => type === 'compaction');
-    if (
-      compaction?.type === 'compaction' &&
-      (recovered?.id !== compaction.id || recovered.budget !== budget) &&
-      recoverContext
-    ) {
-      const sections = await recoverContext(
-        compaction.details,
-        budget,
-        signal,
-        branch,
-        getCurrentSystemMessage(context.filter((message) => message.role === 'system')),
-      );
-      signal?.throwIfAborted();
-      recovered = { id: compaction.id, budget, sections };
-    }
+    const system = getCurrentSystemMessage(context.filter((message) => message.role === 'system'));
+    const scopeFor = (entries: typeof branch, active: typeof currentModel) => ({
+      branch: entries,
+      budget,
+      system,
+      mode: permissions?.getMode(),
+      route: JSON.stringify([active.provider, active.id, active.api, active.baseUrl]),
+    });
+    const sections = await recovery?.resolve(
+      scopeFor(branch, currentModel),
+      () => scopeFor(session.sessionManager.getBranch(), session.model ?? model),
+      signal,
+    );
+    signal?.throwIfAborted();
     const nested = permissions ? null : projectInstructionText(projectInstructions?.() ?? []);
     const goal = input.goalPrompt?.(context);
     const goalBudget = input.goalBudget?.();
@@ -816,7 +814,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
           program_storage:
             'Live run_code values remain available. Check inspect:{stored:true} before repeating expensive operations. Use load(key) within a program. Values are historical data and may be stale.',
         }),
-      ...(compaction && recovered?.id === compaction.id && recovered.sections),
+      ...sections,
       ...(!permissions && projectInstructions && { scoped_directory_instructions: nested || null }),
     };
     signal?.throwIfAborted();

@@ -82,13 +82,13 @@ export class ResultDelivery {
         outcome = 'aborted';
         return;
       }
+      if (!isError && !receipt.blocked && name === 'save_run_code_script')
+        this.options.invalidate();
       if (this.options.after) await waitFor(this.options.after(id), receipt.signal);
       if (!receipt.current()) {
         outcome = 'aborted';
         return;
       }
-      if (!isError && !receipt.blocked && name === 'save_run_code_script')
-        this.options.invalidate();
       const patch = this.options.project
         ? await waitFor(this.options.project(event, receipt.signal), receipt.signal)
         : undefined;

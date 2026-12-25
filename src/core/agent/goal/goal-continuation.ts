@@ -1,3 +1,4 @@
+import { selectSuggestions } from '../turn/runner/suggestions/selection';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema, type SessionGoal } from '../../protocol/agent';
@@ -55,7 +56,16 @@ export function goalRecovery(
     const current = goalRoundActivity(branch, goal, goal.rounds);
     for (const [id, task] of current.tasks)
       previous.tasks.set(id, mergeTaskFacts(previous.tasks.get(id), task));
-    return renderHandoff(previous, saved.rounds, reminder, running, window, true);
+    return renderHandoff(
+      previous,
+      saved.rounds,
+      reminder,
+      running,
+      window,
+      true,
+      0,
+      goal.rounds >= goal.maxRounds,
+    );
   }
   return reminder;
 }
@@ -75,6 +85,7 @@ export function goalHandoff(
     window,
     false,
     repeats,
+    goal.rounds + 1 >= goal.maxRounds,
   );
 }
 
@@ -86,6 +97,7 @@ function renderHandoff(
   window: number,
   resumed: boolean,
   repeats = 0,
+  finalRound = false,
 ) {
   const taskIssues = [...tasks.values()].filter(
     (task) => task.status === 'failed' || task.status === 'stopped',
@@ -133,6 +145,20 @@ function renderHandoff(
   if (pending.length) add({ running: pending.slice(0, 4) });
   for (const task of taskIssues.slice(-3).reverse()) add({ task });
   for (const issue of issues.slice(-5).reverse()) add({ issue });
+  const suggestions = selectSuggestions(
+    { operations, tasks, running, repeats, finalRound },
+    {
+      source: resumed ? 'resume' : 'round',
+      maxBytes: remaining - (changed.size ? Math.min(256, Math.floor(remaining / 2)) : 0),
+      maxItems: 2,
+      exclude: new Set([
+        ...(pending.length ? ['tasks' as const] : []),
+        ...(!operations.length ? ['progress' as const] : []),
+      ]),
+    },
+  );
+  lines.push(...suggestions.lines);
+  remaining -= suggestions.bytes;
   for (const path of [...changed].slice(-5).reverse()) add({ changed: path });
   return lines.join('\n');
 }
