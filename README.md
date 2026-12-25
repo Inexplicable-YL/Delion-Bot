@@ -183,6 +183,8 @@ Run the desktop app on Windows or macOS and work on a Linux x64 or arm64 host.
 
 **Programmatic tool calling (PTC)** helps when a task produces more data than the model needs. For example, ask the agent to read several test reports, deduplicate errors, and return only failing tests and their files. With PTC enabled, the agent can combine tools in `run_code` and return the filtered results to the model. Each call follows the session permissions. A change to this setting takes effect in a new session or after the next successful compaction.
 
+If a model request fails or takes longer than expected, ask the agent to check recent requests with `recall_output` and `context: "attempts"`. The report groups retries and shows timing and model-reported usage for each attempt.
+
 ### Publish a static site
 
 Start from a personal homepage, event invitation, or product page under Website. Selecting an example opens a draft request for you to edit and send. If you already have a frontend build, specify the output directory:
