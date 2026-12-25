@@ -70,7 +70,7 @@ import {
 import { messageTokens, projectedUsage } from '../context/context-usage';
 import { hasCompactionProgress, isSummaryFailure } from '../context/compaction';
 import { resolveCompactionProfile } from '../context/provider-budget';
-import { composePrompt } from './prompt';
+import { preparePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { resolveCommandShell } from '../sandbox/command-shell';
 import { permissionGates } from '../permissions/policy';
@@ -831,13 +831,14 @@ export async function askSession(
   if (entry.session.isCompacting) throw new Error(i18nT('core.compressing_context_please_wait'));
   const meta = row(id);
   if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
-  cancelQuestion(entry);
-  const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
+  const pending = preparePrompt(
     input,
     meta,
     input.replaceLastUser ? undefined : unfinishedTurn(entry),
     inputId,
+    delivery?.mode,
   );
+  const { userText, turnId } = pending;
   const admission = entry.hooks?.reserveTurn();
   try {
     let context = '';
@@ -858,6 +859,10 @@ export async function askSession(
       delivery?.signal.throwIfAborted();
       if (entry.run || live.get(id) !== entry) throw new Error(i18nT('core.please_wait_for_the'));
     }
+    delivery?.signal.throwIfAborted();
+    entry.hooks?.signal.throwIfAborted();
+    const { prompt, images, attachments, comments } = pending.publish(row(id));
+    cancelQuestion(entry);
     if (input.replaceLastUser) {
       const branch = entry.session.sessionManager.getBranch();
       const lastUser = [...branch]

@@ -6,7 +6,7 @@ import { chatAttachmentView } from '../files/media';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { live, sessionBranch, type Live, type Run } from './live';
 import { splitMeta, textOf, snapshot } from './projection';
-import { composePrompt } from './prompt';
+import { preparePrompt } from './prompt';
 import { row } from './store';
 
 export async function steerRun(
@@ -18,10 +18,13 @@ export async function steerRun(
 ) {
   addPendingInput(id, { id: inputId, input });
   try {
-    const { prompt, images, userText } = composePrompt(input, row(id), run.id, inputId);
+    const pending = preparePrompt(input, row(id), run.id, inputId);
+    const { userText } = pending;
     const context = await entry.hooks?.submit(userText, 'steer', inputId);
     if (entry.run !== run || run.cancelled || run.finishing)
       throw new Error(i18nT('core.please_wait_for_the'));
+    entry.hooks?.signal.throwIfAborted();
+    const { prompt, images } = pending.publish(row(id));
     await entry.session.steer(prompt + (context ?? ''), images.length ? images : undefined);
     run.steers.push({ prompt, input, inputId });
   } catch (error) {
