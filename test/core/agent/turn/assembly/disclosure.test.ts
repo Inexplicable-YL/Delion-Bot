@@ -119,3 +119,41 @@ it('does not evaluate schema getters or mutable references while publishing', ()
   expect(installed.namespace?.name).toBe('one');
   expect(installed.parameters).toEqual({ type: 'object', properties: {} });
 });
+
+it('keeps a local read alive while revoking connector and program operations on a registry change', () => {
+  const f = fixture();
+  const sourceRevision = new AbortController();
+  let revision = 1;
+  const read = { ...tool('read'), namespace: undefined };
+  const program = { ...tool('run_code'), namespace: undefined };
+  const source: CatalogSource = {
+    owner: 's',
+    mode: 'full',
+    getMode: () => 'full',
+    stableTools: [read, program],
+    disclosure: f.disclosure,
+    stageTools: f.prepare,
+    revision: () => revision,
+    revisionSignal: () => sourceRevision.signal,
+    loadTools: async () => f.tools,
+  };
+  const catalog = new TurnCatalog(source, [], true, (t) => t);
+  const api = { registerTool: vi.fn(), setActiveTools: vi.fn(), getActiveTools: () => [] };
+  catalog.register(api, [read, program, ...f.tools], 'full', {
+    id: 'a',
+    provider: 'p',
+    contextWindow: 4096,
+  });
+  const local = catalog.signalFor('read');
+  const connector = catalog.signalFor(f.tools[0]!.name);
+  const runtime = catalog.signalFor('run_code');
+  revision++;
+  sourceRevision.abort();
+  expect(connector.aborted).toBe(true);
+  expect(runtime.aborted).toBe(true);
+  expect(local.aborted).toBe(false);
+  expect(catalog.canDispatch('read')).toBe(true);
+  expect(catalog.canDispatch(f.tools[0]!.name)).toBe(false);
+  catalog.setProgram(false);
+  expect(local.aborted).toBe(true);
+});

@@ -1,24 +1,31 @@
+import { TurnLeases, type LeaseKind } from '../leases/scope';
 export class HookWindow {
-  private readonly pending = new Set<AbortController>();
-  private current = 0;
+  private leases?: TurnLeases;
+  constructor(
+    private readonly owner: () => { session: string; turn?: string } = () => ({ session: '' }),
+  ) {}
   open(...signals: (AbortSignal | undefined)[]) {
-    const generation = this.current;
-    const controller = new AbortController();
-    this.pending.add(controller);
+    return this.acquire('hook', signals);
+  }
+  review(...signals: (AbortSignal | undefined)[]) {
+    return this.acquire('approval', signals);
+  }
+  private acquire(kind: LeaseKind, signals: (AbortSignal | undefined)[]) {
     const available = signals.filter((signal): signal is AbortSignal => signal !== undefined);
-    const signal = AbortSignal.any([controller.signal, ...available]);
-    const live = () =>
-      this.current === generation && this.pending.has(controller) && !signal.aborted;
-    const close = () => {
-      if (!this.pending.delete(controller)) return;
-      controller.abort();
-    };
-    return { signal, live, close };
+    const source = available.length === 1 ? available[0] : AbortSignal.any(available);
+    const leases = (this.leases ??= new TurnLeases(this.owner()));
+    const lease = leases.acquire(kind, source);
+    if (!lease)
+      return {
+        signal: source?.aborted ? source : AbortSignal.abort(new Error('Hook capacity exceeded')),
+        live: () => false,
+        close: () => false,
+      };
+    return { signal: lease.signal, live: lease.current, close: () => lease.close() };
   }
   reset() {
-    this.current++;
-    const old = Array.from(this.pending);
-    this.pending.clear();
-    for (const pending of old) pending.abort();
+    const previous = this.leases;
+    this.leases = undefined;
+    previous?.close();
   }
 }

@@ -26,7 +26,7 @@ export class ToolAdmission {
   private seen = new Set<string>();
   constructor(
     private catalog: Pick<TurnCatalog, 'epoch' | 'ptc' | 'signal' | 'canDispatch' | 'canBind'> &
-      Partial<Pick<TurnCatalog, 'canInvoke' | 'delegations'>>,
+      Partial<Pick<TurnCatalog, 'canInvoke' | 'delegations' | 'signalFor'>>,
   ) {}
   private check(call: ToolCall) {
     const { toolName: name, parentToolCallId: parent } = call;
@@ -76,7 +76,7 @@ export class ToolAdmission {
       if (issue) return delegationError(issue);
     }
     const release = new AbortController();
-    const links = [this.catalog.signal, release.signal];
+    const links = [this.catalog.signalFor?.(call.toolName) ?? this.catalog.signal, release.signal];
     if (parent) links.push(parent.signal);
     this.tickets.set(id, {
       call: { ...call },

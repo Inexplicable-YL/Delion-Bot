@@ -9,7 +9,7 @@ import { ResultOwnership, type Rejection } from './ownership';
 import { waitFor } from '../../provider/source';
 const observations = channel('nisyro.agent.turn.result');
 interface Options {
-  revision: () => AbortSignal;
+  revision: (name: string) => AbortSignal;
   after?: (id: string) => Promise<void>;
   project?: (
     result: ToolResultEvent,
@@ -32,7 +32,7 @@ export class ResultDelivery {
     this.owners.reset();
   }
   async review(call: ToolCall, check: () => Promise<ToolCallEventResult | undefined>) {
-    const receipt = this.owners.begin(call, this.options.revision());
+    const receipt = this.owners.begin(call, this.options.revision(call.toolName));
     if (!receipt) return { block: true, reason: 'Invalid, duplicate or inactive tool request.' };
     try {
       const verdict = await check();

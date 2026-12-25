@@ -1,3 +1,4 @@
+import { dependencyOf, DisclosureContinuity } from './capabilities/dependencies';
 import { PublicationRevision } from './capabilities/revision';
 import { capabilityVisible, canAccess, type Operation } from './capabilities/access';
 import { CapabilityInventory } from './capabilities/inventory';
@@ -73,6 +74,9 @@ export class TurnCatalog {
   private serial = 0;
   private generation = 0;
   private readonly revision = new PublicationRevision();
+  signalFor(name: string) {
+    return dependencyOf(this.capability(name)) === 'local' ? this.revision.local() : this.signal;
+  }
   get signal() {
     return this.revision.current(this.source?.revisionSignal);
   }
@@ -140,7 +144,9 @@ export class TurnCatalog {
         program: this.program,
         mode: current.mode,
         epoch: this.epoch,
-        fresh: this.fresh,
+        fresh:
+          this.fresh ||
+          (this.publication.usable && dependencyOf(this.capability(name)) === 'local'),
         active: source.getMode() === current.mode,
         lookup: (key) => current.executable.get(key),
         loaded: (tool) => disclosed(source.disclosure, tool),
@@ -188,6 +194,11 @@ export class TurnCatalog {
     const source = this.source;
     if (!source) return;
     const revision = source.revision?.();
+    const continuity = new DisclosureContinuity({
+      get: (name) => this.capability(name),
+      available: (name) => this.current?.executable.get(name),
+      disclosure: source.disclosure,
+    });
     const intake = new DefinitionIntake();
     const input = Array.from(intake.collect(definitions).values());
     const stage = source.stageTools?.(input, model.contextWindow, model.id);
@@ -235,6 +246,11 @@ export class TurnCatalog {
           (stage?.current?.() ?? true),
         () => {
           stage?.commit();
+          continuity.reconcile({
+            get: (name) => inventory.get(name),
+            available: (name) => executable.get(name),
+            disclosure: source.disclosure,
+          });
           publication.commit();
         },
       );

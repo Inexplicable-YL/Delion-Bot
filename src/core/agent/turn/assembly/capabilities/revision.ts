@@ -18,6 +18,9 @@ export class PublicationRevision {
   private controller = new AbortController();
   private upstream?: AbortSignal;
   private combined?: AbortSignal;
+  local() {
+    return this.controller.signal;
+  }
   current(source?: () => AbortSignal) {
     if (!source) return this.controller.signal;
     const revision = source();

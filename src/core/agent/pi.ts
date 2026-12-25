@@ -276,7 +276,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
   const results = new ResultDelivery({
     session: input.auditSessionId,
     turn: input.turnId,
-    revision: () => turnCatalog.signal,
+    revision: (name) => turnCatalog.signalFor(name),
     retire: (id) => admission.finish(id),
     abandon: (id) => {
       toolHooks?.abandon(id);

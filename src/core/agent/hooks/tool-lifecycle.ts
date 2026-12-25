@@ -94,7 +94,10 @@ function resultPatch(
 }
 
 export class HookToolLifecycle {
-  private readonly lifetime = new HookWindow();
+  private readonly lifetime = new HookWindow(() => ({
+    session: this.hooks.sessionId,
+    turn: this.hooks.currentTurn,
+  }));
   private readonly calls = new Map<string, Call>();
   private readonly seen = new Set<string>();
 
@@ -116,7 +119,7 @@ export class HookToolLifecycle {
     this.seen.add(id);
     const server = name.startsWith('mcp_') ? definition()?.namespace?.name : undefined;
     const parent = parentId ? this.calls.get(parentId) : undefined;
-    const review = this.lifetime.open(this.hooks.signal, signal);
+    const review = this.lifetime.review(this.hooks.signal, signal);
     const call: Call = {
       hooks: this.hooks,
       reviewSignal: review.signal,
