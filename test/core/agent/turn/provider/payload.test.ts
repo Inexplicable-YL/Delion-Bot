@@ -221,3 +221,100 @@ it.each([
     else expect(sleep).not.toHaveBeenCalled();
   },
 );
+
+it('shares uploads but cancels each consumer independently', async () => {
+  const pending = Promise.withResolvers<Response>();
+  const fetch = vi.fn((_target: unknown, _options?: RequestInit) => pending.promise);
+  const request = new RequestPayload({ ...config, fetch });
+  const first = new AbortController();
+  const left = request.patch(route, body, first.signal);
+  const right = request.patch(route, body, signal);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  first.abort();
+  await expect(left).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+  pending.resolve(Response.json({ id: 'shared' }));
+  expect(JSON.stringify(await right)).toContain('file://shared');
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it('aborts abandoned uploads even if the transport ignores signals and permits a new attempt', async () => {
+  const fetch = vi.fn(
+    (_target: unknown, _options?: RequestInit) => new Promise<Response>(() => {}),
+  );
+  const request = new RequestPayload({ ...config, fetch });
+  const consumer = new AbortController();
+  const pending = request.patch(route, body, consumer.signal);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  consumer.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  fetch.mockResolvedValueOnce(Response.json({ id: 'another' }));
+  expect(JSON.stringify(await request.patch(route, body, signal))).toContain('file://another');
+});
+it('rejects an in-flight publication after credential rotation and separates cached results', async () => {
+  const pending = Promise.withResolvers<Response>();
+  const fetch = vi.fn(() => pending.promise);
+  const headers = { authorization: 'one' };
+  const request = new RequestPayload({ ...config, headers, fetch });
+  const left = request.patch(route, body, signal);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  headers.authorization = 'two';
+  pending.resolve(Response.json({ id: 'stale' }));
+  expect(await left).toBeUndefined();
+  fetch.mockResolvedValueOnce(Response.json({ id: 'fresh' }));
+  expect(JSON.stringify(await request.patch(route, body, signal))).toContain('file://fresh');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it('keeps all inline parts when a tool attachment fails and rejects malformed batches before dispatch', async () => {
+  const other = { ...image, source: { ...image.source, data: 'Yg==' } };
+  const envelope = {
+    messages: [{ role: 'user', content: [image, { type: 'tool_result', content: [other] }] }],
+  };
+  const fetch = vi
+    .fn(async () => Response.json({ id: 'one' }))
+    .mockResolvedValueOnce(Response.json({ id: 'one' }))
+    .mockResolvedValueOnce(Response.json({ id: 'two', error: 'failed' }));
+  const request = new RequestPayload({ ...config, fetch });
+  expect(await request.patch(route, envelope, signal)).toBeUndefined();
+  expect(JSON.stringify(envelope)).not.toContain('file://');
+  const invalid = { ...image, source: { ...image.source, data: '!' } };
+  expect(
+    await request.patch(route, { messages: [{ role: 'user', content: [other, invalid] }] }, signal),
+  ).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it('bounds simultaneous network uploads across distinct patches', async () => {
+  let running = 0;
+  let peak = 0;
+  const fetch = vi.fn(async () => {
+    running++;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setImmediate(resolve));
+    running--;
+    return Response.json({ id: 'stored' });
+  });
+  const request = new RequestPayload({ ...config, fetch });
+  const all = await Promise.all(
+    Array.from({ length: 12 }, (_, i) =>
+      request.patch(
+        route,
+        {
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  ...image,
+                  source: { ...image.source, data: Buffer.from(String(i)).toString('base64') },
+                },
+              ],
+            },
+          ],
+        },
+        signal,
+      ),
+    ),
+  );
+  expect(peak).toBe(3);
+  expect(all.every(Boolean)).toBe(true);
+});
