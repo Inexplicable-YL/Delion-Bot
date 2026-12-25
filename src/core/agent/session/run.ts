@@ -1,3 +1,5 @@
+import { waitingQuestion } from '../turn/execution/question-result';
+import { cancelQuestion, scheduleQuestion } from '../turn/runner/question-timeout';
 import { observeTurn } from '../turn/runner/report';
 import { settleResponse, type TurnStatus } from '../turn/execution/settlement';
 import { t as i18nT } from '../../protocol/i18n';
@@ -466,7 +468,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
 }
 
 export function disposeLive(id: string, entry: Live): void {
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   void disposeSessionTasks(id).catch((error: unknown) =>
     console.error(i18nT('core.failed_to_recycle_session'), error),
   );
@@ -502,7 +504,7 @@ async function drainSessions(timeoutMs: number) {
   for (const { cancel } of openings) cancel.abort();
   const entries = [...live];
   for (const [, entry] of entries) {
-    clearTimeout(entry.questionTimer);
+    cancelQuestion(entry);
     if (entry.hooks?.admitting) entry.hooks.cancel();
     if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) {
@@ -663,7 +665,7 @@ export async function runSubagent(
 
 export function cancelRun(id: string, source: 'user' | 'hook' = 'user'): ChatQueuedDraft | null {
   const entry = live.get(id);
-  clearTimeout(entry?.questionTimer);
+  cancelQuestion(entry);
   const draft = withdrawQueued(id);
   entry?.hooks?.cancel();
   if (entry?.run) {
@@ -707,7 +709,7 @@ export async function resumeRun(id: string, resumeId: string): Promise<Workspace
 export function stopArchivedRun(id: string): void {
   const entry = live.get(id);
   if (!entry) return;
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   if (entry.run) {
     entry.run.cancelled = true;
     entry.hooks?.cancel();
@@ -726,8 +728,7 @@ const goalRoundMessage = (turnId: string, content: string) => ({
 
 export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat> {
   const last = entry.session.messages.findLast((message) => message.role === 'assistant');
-  const action = last?.content.at(-1);
-  if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
+  if (waitingQuestion(last, entry.session.messages)) return snapshot(id);
   const turnId = unfinishedTurn(entry) ?? randomUUID();
   const prompt = goalRecovery(
     entry.session.sessionManager.getBranch(),
@@ -830,7 +831,7 @@ export async function askSession(
   if (entry.session.isCompacting) throw new Error(i18nT('core.compressing_context_please_wait'));
   const meta = row(id);
   if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     input,
     meta,
@@ -956,7 +957,7 @@ export async function askSession(
         : 'direct',
     ).finally(() => {
       if (input.readOnly) entry.readOnly = previousReadOnly;
-      if (delivery) clearTimeout(entry.questionTimer);
+      if (delivery) cancelQuestion(entry);
       if (restoreMode) writePermissionMode(id, restoreMode);
     });
     if (
@@ -1082,7 +1083,7 @@ async function runTurn(
       finishRun = resolve;
     }),
   };
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   entry.run = run;
   entry.hooks?.releaseTurn();
   beginGoalTime(entry);
@@ -1272,27 +1273,35 @@ async function runTurn(
       if (awaitingAnswer) {
         hostPorts().notifier.notifyAwaitingAnswer(id);
         if (!archived && !run.cancelled && autoAnswer) {
-          const content = autoAnswer;
-          entry.questionTimer = setTimeout(() => {
-            if (
-              entry.run ||
-              entry.session.isCompacting ||
-              entry.goal?.status !== 'active' ||
-              sessionPreferences().goalQuestionPolicy !== 'skip'
-            )
-              return;
-            void runTurn(id, entry, turnId, [], () =>
-              entry.session.sendCustomMessage(
-                {
-                  customType: 'nisyro-question-timeout',
-                  display: false,
-                  content,
-                  details: { turnId },
-                },
-                { triggerTurn: true },
-              ),
-            ).catch((error: unknown) => console.error(i18nT('core.continue_to_fail_after'), error));
-          }, 60000);
+          const goal = entry.goal;
+          scheduleQuestion(
+            entry,
+            { turnId, content: autoAnswer },
+            {
+              eligible: () =>
+                live.get(id) === entry &&
+                !entry.run &&
+                !entry.stale &&
+                !row(id).archived &&
+                entry.goal?.objective === goal?.objective &&
+                entry.goal?.status === 'active' &&
+                sessionPreferences().goalQuestionPolicy === 'skip',
+              busy: () => entry.session.isCompacting || !!entry.extraCompacting,
+              deliver: ({ turnId, content }) =>
+                runTurn(id, entry, turnId, [], () =>
+                  entry.session.sendCustomMessage(
+                    {
+                      customType: 'nisyro-question-timeout',
+                      display: false,
+                      content,
+                      details: { turnId },
+                    },
+                    { triggerTurn: true },
+                  ),
+                ),
+              failed: (error) => console.error(i18nT('core.continue_to_fail_after'), error),
+            },
+          );
         }
       } else if (status !== 'stopped' && !child) {
         const notifier = hostPorts().notifier;

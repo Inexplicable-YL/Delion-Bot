@@ -1,3 +1,4 @@
+import { waitingQuestion } from './question-result';
 import { t as i18nT } from '../../../protocol/i18n';
 import { modelError } from '../../stream/stream-failure';
 import { RUNAWAY_STOP_AFTER } from '../../tools/runaway-guard';
@@ -119,17 +120,9 @@ function resolveOutcome(entry: Pick<Live, 'session'>, run: Run): TurnOutcome {
     status = 'failed';
     failure = modelError(last);
   } else if (last?.role === 'assistant') {
-    const final = last.content.at(-1);
-    if (final?.type === 'toolCall' && final.name === 'ask_user') {
-      const result = entry.session.messages.findLast(
-        (message) => message.role === 'toolResult' && message.toolCallId === final.id,
-      );
-      if (result?.role === 'toolResult' && !result.isError) {
-        const details = result.details as { async?: boolean; autoAnswer?: string } | undefined;
-        awaitingAnswer = !details?.async;
-        autoAnswer = details?.autoAnswer;
-      }
-    }
+    const question = waitingQuestion(last, entry.session.messages);
+    awaitingAnswer = !!question;
+    autoAnswer = question?.autoAnswer;
   }
   return { status, failure, stopNotice, awaitingAnswer, autoAnswer };
 }
