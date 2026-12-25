@@ -77,3 +77,21 @@ it('does not honor message overrides in stored input data', () => {
   );
   expect(meta).toEqual({ body: 'hi' });
 });
+
+it('recognizes historical scheduled inputs without projecting their private identifiers into chat', () => {
+  const decode = (scheduled: unknown) =>
+    decodeEnvelope(
+      '<nisyro-meta>' + JSON.stringify({ scheduled, body: 'job' }) + '</nisyro-meta>\njob',
+    );
+  const legacy = decode({ id: 'private-schedule' });
+  expect(legacy.scheduledInput).toBe(true);
+  expect(legacy.meta).toEqual({ body: 'job' });
+  const current = decode({ title: 'Daily', manual: false, id: 'private-schedule' });
+  expect(current.scheduledInput).toBe(true);
+  expect(current.meta.scheduled).toEqual({ title: 'Daily', manual: false });
+  for (const input of [{ id: '' }, { id: 'a', manual: 'no' }, { id: 42 }, { title: 'Daily' }]) {
+    const invalid = decode(input);
+    expect(invalid.scheduledInput).toBeFalsy();
+    expect(invalid.meta.scheduled).toBeUndefined();
+  }
+});

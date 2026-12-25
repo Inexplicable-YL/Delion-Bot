@@ -16,6 +16,7 @@ interface Decoded {
   meta: UserMessageMeta;
   text: string;
   rest?: string;
+  scheduledInput?: boolean;
 }
 type Issue =
   | 'unterminated'
@@ -148,6 +149,8 @@ function sanitize(value: Record<string, unknown>, length: number) {
   ) {
     delete value.scheduled;
     issue('shape', length);
+  } else if (record(value.scheduled)) {
+    value.scheduled = { title: value.scheduled.title, manual: value.scheduled.manual };
   }
   return Object.fromEntries(
     Object.entries(value).filter(([key]) => allowed.includes(key)),
@@ -175,8 +178,16 @@ export function decodeEnvelope(text: string): Decoded {
   if (!record(raw)) return fallback('shape');
   if (raw.turnId !== undefined && !identity(raw.turnId)) return fallback('identity');
   if (raw.body !== undefined && typeof raw.body !== 'string') return fallback('body');
+  const legacySchedule =
+    record(raw.scheduled) && Object.keys(raw.scheduled).length === 1 && identity(raw.scheduled.id);
+  if (legacySchedule) delete raw.scheduled;
   const meta = sanitize(raw, end);
-  return { meta, text: meta.body ?? '', rest };
+  return {
+    meta,
+    text: meta.body ?? '',
+    rest,
+    ...(legacySchedule || meta.scheduled ? { scheduledInput: true } : {}),
+  };
 }
 export function encodeEnvelope(meta: UserMessageMeta & { turnId: string }) {
   return prefix + JSON.stringify(meta) + suffix;

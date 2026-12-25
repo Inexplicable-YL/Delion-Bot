@@ -80,8 +80,8 @@ function userInput(message: Extract<AgentMessage, { role: 'user' }>) {
     typeof message.content === 'string'
       ? message.content
       : (message.content.find((block) => block.type === 'text')?.text ?? '');
-  const { meta } = splitMeta(text);
-  return !meta?.scheduled && !meta?.task;
+  const { meta, scheduledInput } = splitMeta(text);
+  return !scheduledInput && !meta.task;
 }
 
 export interface TodoSnapshot extends TodoResult {
