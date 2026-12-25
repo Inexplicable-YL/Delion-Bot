@@ -9,6 +9,7 @@ const env = process.env;
 for (const key of ['NISYRO_SMOKE_BASE_URL', 'NISYRO_SMOKE_API_KEY', 'NISYRO_SMOKE_MODEL'])
   if (!env[key]) throw new Error(`缺少环境变量 ${key}`);
 const root = resolve(process.argv[2] || '.');
+(app as typeof app & { setAppPath(path: string): void }).setAppPath(root);
 const profile = mkdtempSync(join(tmpdir(), 'nisyro-agent-smoke-'));
 app.setPath('userData', mkdtempSync(join(profile, 'data-')));
 app.setPath('documents', mkdtempSync(join(profile, 'documents-')));
