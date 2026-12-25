@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 export interface SseFrame {
   data: unknown;
+  event?: string;
   delayMs?: number;
   waitFor?: Promise<void>;
 }
@@ -166,7 +167,7 @@ export class MockOpenAiServer {
       if (frame.delayMs) await this.delay(frame.delayMs);
       if (this.closed || response.destroyed || response.writableEnded) return;
       response.write(
-        `data: ${typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data)}\n\n`,
+        `${frame.event ? `event: ${frame.event}\n` : ''}data: ${typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data)}\n\n`,
       );
     }
     response.write('data: [DONE]\n\n');

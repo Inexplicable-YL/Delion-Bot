@@ -117,6 +117,112 @@ it.each([
   }
 });
 
+it('replays unsigned reasoning as thinking blocks to a custom Anthropic provider', async () => {
+  const server = await MockOpenAiServer.start();
+  try {
+    const input = {
+      api: 'anthropic-messages',
+      baseUrl: server.baseUrl,
+      apiKey: 'test-only',
+      model: 'deepseek-flash',
+    };
+    await saveLlmProvider({
+      ...input,
+      name: 'test',
+      models: [input.model],
+      modelConfigs: { [input.model]: { effortLevels: ['high'] } },
+    });
+    const { model } = await resolveModel({
+      provider: config.providers[0]!,
+      model: input.model,
+      effort: 'high',
+    });
+    const message = (type: string, fields: Record<string, unknown>) => ({
+      event: type,
+      data: { type, ...fields },
+    });
+    server.enqueue({
+      kind: 'sse',
+      frames: [
+        message('message_start', {
+          message: {
+            id: 'msg_test',
+            type: 'message',
+            role: 'assistant',
+            content: [],
+            model: input.model,
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 10, output_tokens: 0 },
+          },
+        }),
+        message('content_block_start', {
+          index: 0,
+          content_block: { type: 'text', text: '' },
+        }),
+        message('content_block_delta', {
+          index: 0,
+          delta: { type: 'text_delta', text: 'OK' },
+        }),
+        message('content_block_stop', { index: 0 }),
+        message('message_delta', {
+          delta: { stop_reason: 'end_turn', stop_sequence: null },
+          usage: { output_tokens: 1 },
+        }),
+        message('message_stop', {}),
+      ],
+    });
+    const { completeSimple } = await import('@earendil-works/pi-ai/compat');
+    const reply = await completeSimple(
+      model,
+      {
+        messages: [
+          { role: 'user', content: 'check the repository', timestamp: 1 },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'thinking', thinking: 'weigh the options first', thinkingSignature: '' },
+              { type: 'text', text: 'Done.' },
+            ],
+            api: 'anthropic-messages',
+            provider: model.provider,
+            model: model.id,
+            usage: {
+              input: 1,
+              output: 1,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 2,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+            stopReason: 'stop',
+            timestamp: 2,
+          },
+          { role: 'user', content: 'continue', timestamp: 3 },
+        ],
+      },
+      { apiKey: 'test-only', maxTokens: 32, reasoning: 'high' },
+    );
+    expect(reply.stopReason).toBe('stop');
+    expect(server.requests[0]?.url.split('?')[0]).toBe('/v1/messages');
+    expect(server.requests[0]?.body).toMatchObject({
+      messages: [
+        { role: 'user' },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'weigh the options first', signature: '' },
+            { type: 'text', text: 'Done.' },
+          ],
+        },
+        { role: 'user' },
+      ],
+    });
+  } finally {
+    await server.close();
+  }
+});
+
 it('detects actual model output over the same streaming API as chat', async () => {
   const server = await MockOpenAiServer.start();
   try {

@@ -97,10 +97,11 @@ function builtinProviderConfig(runtime: Runtime, provider: StoredLlmProvider, pi
 }
 
 function customProviderConfig(provider: StoredLlmProvider) {
+  const api = provider.api ?? 'openai-completions';
   return {
     name: provider.name,
     baseUrl: provider.baseUrl.replace(/\/+$/, ''),
-    api: provider.api ?? 'openai-completions',
+    api,
     apiKey: provider.apiKey,
     models: provider.models.map((id) => {
       const model = llmModelSettings(provider, id);
@@ -114,9 +115,11 @@ function customProviderConfig(provider: StoredLlmProvider) {
         maxTokens: model.maxOutputTokens ?? LLM_DEFAULT_OUTPUT_TOKENS,
         ...llmModelTimeouts(model),
         compat:
-          !provider.api || provider.api === 'openai-completions'
-            ? { supportsDeveloperRole: false }
-            : undefined,
+          api === 'anthropic-messages'
+            ? { allowEmptySignature: true }
+            : api === 'openai-completions'
+              ? { supportsDeveloperRole: false }
+              : undefined,
       };
     }),
   };
