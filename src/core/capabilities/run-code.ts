@@ -1,3 +1,6 @@
+import { ProgramScheduler, type ChildRequest } from '../agent/turn/execution/program/scheduler';
+import { ProgramMessages, ProgramProtocolError } from '../agent/turn/execution/program/messages';
+import { ProgramReport } from '../agent/turn/execution/program/report';
 import { repairRuntimeToolInput } from '../agent/turn/assembly/repair';
 import { validateToolArguments as inspectArguments } from '../agent/turn/execution/value';
 import { toolSignature } from '../agent/turn/assembly/schema-signature';
@@ -16,7 +19,7 @@ import { ProgramTodos } from './todo';
 import { readTodoResult } from '../protocol/todo';
 import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
+
 import { Worker } from 'node:worker_threads';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { ImageContent, NestedToolCallRecord, TextContent } from '@earendil-works/pi-ai';
@@ -187,16 +190,6 @@ export function runCodeCatalog(tools: ToolDefinition[], model?: CatalogModel) {
   );
 }
 
-type Request = { requestId: number; name: string; args: string };
-type WorkerMessage =
-  | { calls: Request[] }
-  | {
-      text: string;
-      isError: boolean;
-      saved?: SavedValues;
-      unawaited?: { pending: number[]; unsent: { requestId: number; name: string }[] };
-    };
-
 export function createRunCodeTool(
   session: string,
   disclosure: ToolDisclosure,
@@ -336,12 +329,18 @@ export function createRunCodeTool(
         (output) => savedOutputs.push(output),
         context.model?.contextWindow,
       );
-      const queue: Request[] = [];
-      const active = new Set<Promise<void>>();
       let terminate = false;
-      let exclusive = false;
-      const dispatched = new Map<number, string>();
-      let admitted = 0;
+      const report = new ProgramReport(session, id, maxCalls);
+      const protocol = new ProgramMessages(callable, maxCalls);
+      const scheduler = new ProgramScheduler({
+        slots: maxConcurrentToolCalls,
+        maxCalls,
+        parallel: parallelTools,
+        signal: cancellation,
+        execute: (request) => executeChild(request),
+        failed: (error) => stop.abort(error),
+        refused: (requestId) => worker.postMessage({ requestId, refused: true }),
+      });
       const calls: NestedToolCallRecord[] = [];
       const limits = context.model?.inputLimits?.images;
       const supportsImages = !context.model || context.model.input.includes('image');
@@ -397,7 +396,7 @@ export function createRunCodeTool(
                 ? `\nOmitted ${omitted} image(s) after the first ${imageLimit}. A run_code result can include up to ${imageLimit} images here.`
                 : `\nOmitted ${omitted} image(s) because the current request has no remaining image capacity.`,
           });
-        const counts = { ok: 0, error: 0, unfinished: 0, queued: queue.length };
+        const counts = { ok: 0, error: 0, unfinished: 0, queued: scheduler.waiting };
         for (const call of calls) counts[call.status]++;
         return {
           content,
@@ -409,25 +408,37 @@ export function createRunCodeTool(
             ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
             ...(connectorSchemas.size && { connectorSchemas: [...connectorSchemas.values()] }),
             ...(errorCode && { errorCode }),
-            ...(isError && (calls.length || queue.length) ? { callCounts: counts } : {}),
+            ...(isError && (calls.length || scheduler.waiting) ? { callCounts: counts } : {}),
           },
           isError,
         };
       };
-      const executeChild = async ({ requestId, name, args: json }: Request) => {
-        let args = JSON.parse(json);
-        if (!names.includes(name) && !unloaded.includes(name)) throw new Error('Tool unavailable.');
-        const refuse = (code: string, message: string) =>
-          worker.postMessage({
-            requestId,
-            text: JSON.stringify({
+      const executeChild = async (request: ChildRequest) => {
+        const { requestId, name, args: json } = request;
+        report.request(json);
+        const respond = (text: string, failed: boolean) => {
+          scheduler.deliver(requestId, () => worker.postMessage({ requestId, text }));
+          report.result(text, failed);
+        };
+        const refuse = (code: string, message: string) => {
+          report.refuse(code === 'PTC_INVALID_ARGUMENTS');
+          respond(
+            JSON.stringify({
               status: 'failed',
               isError: true,
               data: null,
               truncation: { truncated: 'unknown' },
               error: { code, message, toolName: name, toolCallId: 'ptc-' + requestId },
             }),
-          });
+            true,
+          );
+        };
+        let args;
+        try {
+          args = JSON.parse(json);
+        } catch {
+          return refuse('PTC_INVALID_ARGUMENTS', 'Expected valid JSON tool arguments.');
+        }
         if (!names.includes(name) && !disclosure.loaded.has(name))
           return refuse(
             'PTC_TOOL_NOT_LOADED',
@@ -444,10 +455,12 @@ export function createRunCodeTool(
             checked.validation.valid &&
             checked.value !== args &&
             inspectArguments(checked.value).valid
-          )
+          ) {
             args = checked.value;
+            report.repair();
+          }
         }
-        dispatched.set(requestId, name);
+        scheduler.markDispatched(request);
         const index = calls.length;
         const bytes = Buffer.byteLength(json);
         calls.push({
@@ -564,42 +577,21 @@ export function createRunCodeTool(
           delivery.preview ?? (await programOutput(text || value, name, toolCall.id));
         cancellation.throwIfAborted();
         update();
-        worker.postMessage({ requestId, text: delivery.text });
-      };
-      const pump = () => {
-        while (
-          !cancellation.aborted &&
-          !exclusive &&
-          queue.length &&
-          active.size < maxConcurrentToolCalls
-        ) {
-          const sequential = !parallelTools.has(queue[0]!.name);
-          if (sequential && active.size) return;
-          exclusive = sequential;
-          const task = executeChild(queue.shift()!)
-            .catch((error: unknown) => stop.abort(error))
-            .finally(() => {
-              active.delete(task);
-              exclusive = false;
-              pump();
-            });
-          active.add(task);
-        }
+        respond(delivery.text, isError);
       };
       try {
-        for await (const [message] of on(worker, 'message', {
+        for await (const [raw] of on(worker, 'message', {
           signal: cancellation,
           close: ['exit'],
-        }) as AsyncIterable<[WorkerMessage]>) {
+        })) {
           cancellation.throwIfAborted();
+          const message = protocol.decode(raw, (requestId) => scheduler.submitted(requestId));
           if ('text' in message) {
             if (message.unawaited) {
               const { pending, unsent } = message.unawaited;
-              const queued = queue.map(({ requestId, name }) => ({ requestId, name }));
-              const started = pending.flatMap((requestId) => {
-                const name = dispatched.get(requestId);
-                return name ? [{ requestId, name }] : [];
-              });
+              const queued = scheduler.pending;
+              const started = scheduler.startedCalls(pending);
+              report.stop('unawaited', scheduler);
               const code = 'PTC_UNAWAITED_CALLS';
               return finish(
                 JSON.stringify({
@@ -615,28 +607,40 @@ export function createRunCodeTool(
                 code,
               );
             }
+            if (!message.isError && scheduler.incomplete) throw new ProgramProtocolError('pending');
             const output = await programOutput(message.text);
             cancellation.throwIfAborted();
-            if (!message.isError) taskReads.commit();
-            if (message.saved) saved = message.saved;
+            if (!message.isError) {
+              taskReads.commit();
+              if (message.saved) saved = message.saved;
+            }
+            report.stop(message.isError ? 'failed' : 'completed', scheduler);
             return finish(
               output,
               message.isError,
               message.isError ? 'PTC_PROGRAM_FAILED' : undefined,
             );
           }
-          for (const call of message.calls) {
-            if (admitted >= maxCalls)
-              worker.postMessage({ requestId: call.requestId, refused: true });
-            else {
-              admitted++;
-              queue.push(call);
-            }
-          }
-          pump();
+          report.batch();
+          scheduler.submit(message.calls);
         }
+        report.stop('exit', scheduler);
         return finish('QuickJS worker stopped unexpectedly.', true, 'PTC_WORKER_EXIT');
       } catch (error) {
+        if (error instanceof ProgramProtocolError) {
+          report.stop('protocol', scheduler);
+          return finish(error.message, true, 'PTC_WORKER_PROTOCOL');
+        }
+        report.stop(
+          timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT')
+            ? 'timeout'
+            : signal?.aborted
+              ? 'cancelled'
+              : terminate
+                ? 'terminated'
+                : 'failed',
+          scheduler,
+        );
         if (timeoutOf(limit.signal, 'RUN_CODE_TIMEOUT'))
           return finish(timeoutResult().content[0]!.text, true, 'RUN_CODE_TIMEOUT');
         signal?.throwIfAborted();
@@ -646,11 +650,14 @@ export function createRunCodeTool(
           terminate,
         };
       } finally {
+        scheduler.close();
         stop.abort();
-        queue.length = 0;
-        await worker.terminate();
-        if (active.size)
-          await Promise.race([Promise.allSettled(active), delay(500, undefined, { ref: false })]);
+        try {
+          await worker.terminate();
+        } finally {
+          const drained = await scheduler.drain(500);
+          report.publish(drained);
+        }
       }
     },
   };
