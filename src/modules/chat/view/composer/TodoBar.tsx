@@ -5,16 +5,16 @@ import {
   ClipboardDocumentCheckIcon,
   ClockIcon,
   MinusCircleIcon,
-  PlayCircleIcon,
 } from '@heroicons/react/24/outline';
 import { t } from '../../../../core/protocol/i18n';
 import { Button } from '../../../../ui/Button';
+import { Spinner } from '../../../../ui/Spinner';
 import { cn } from '../../../../ui/cn';
 import type { SessionTodos } from '../tab/session-todos';
 
 const status = {
   pending: { icon: ClockIcon, label: 'chat.todo_pending', tone: 'text-ink-3' },
-  in_progress: { icon: PlayCircleIcon, label: 'chat.todo_in_progress', tone: 'text-accent-ink' },
+  in_progress: { icon: Spinner, label: 'chat.todo_in_progress', tone: 'text-accent-ink' },
   completed: { icon: CheckCircleIcon, label: 'chat.todo_completed', tone: 'text-success' },
   cancelled: { icon: MinusCircleIcon, label: 'chat.todo_cancelled', tone: 'text-ink-3' },
 };
@@ -30,14 +30,14 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
     <div
       data-composer-bar
       className={cn(
-        'min-w-0 rounded-card bg-surface px-3 py-1 text-ui-body shadow-hairline',
+        'min-w-0 rounded-card bg-surface py-1 text-ui-body shadow-hairline',
         embedded ? 'mx-floating-chat-inset mb-1 touch:mx-floating-chat-inset-touch' : 'mb-2',
       )}
     >
       <Button
         variant="ghost"
         size="sm"
-        className="w-full min-w-0 justify-start gap-2 rounded-none px-0 font-normal hover:bg-transparent aria-expanded:bg-transparent has-[>svg]:px-0"
+        className="w-full min-w-0 justify-start gap-2 rounded-none font-normal hover:bg-transparent active:scale-100 aria-expanded:bg-transparent has-[>svg]:px-3"
         aria-expanded={expanded}
         aria-controls={id}
         title={label}
@@ -60,14 +60,17 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
         id={id}
         hidden={!expanded}
         aria-label={t('chat.todo_list')}
-        className="max-h-48 overflow-y-auto overscroll-contain pb-1"
+        className="max-h-48 overflow-y-auto overscroll-contain px-3 pb-1"
       >
         {todos.map((item) => {
           const { icon: Icon, label: state, tone } = status[item.status];
           const settled = item.status === 'completed' || item.status === 'cancelled';
           return (
             <li key={item.content} className="flex items-start gap-2 py-1">
-              <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', tone)} />
+              <Icon
+                aria-hidden
+                className={cn('mt-0.5 size-4 shrink-0 motion-reduce:animate-none', tone)}
+              />
               <span
                 className={cn(
                   'min-w-0 flex-1 wrap-anywhere',

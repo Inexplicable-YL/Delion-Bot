@@ -41,15 +41,22 @@ it('expands the current checklist, reflects progress and collapses without losin
       );
     await render(todos);
     const button = host.querySelector('button')!;
+    const arrow = button.querySelector('svg:last-child')!;
+    const clickArrow = () =>
+      act(async () => {
+        arrow.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
     const list = host.querySelector('ol')!;
     expect(button.textContent).toContain('1/3');
     expect(button.textContent).toContain('Second');
     expect(button.getAttribute('aria-controls')).toBe(list.id);
     expect(list.hidden).toBe(true);
-    await act(async () => button.click());
+    await clickArrow();
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(list.hidden).toBe(false);
     expect(list.children).toHaveLength(4);
+    expect(list.querySelectorAll('[data-slot="spinner"]')).toHaveLength(1);
+    expect(list.children[1]?.querySelector('[data-slot="spinner"]')).not.toBeNull();
     for (const item of todos) expect(list.textContent).toContain(item.content);
     await render(
       todos.map((item) =>
@@ -59,6 +66,11 @@ it('expands the current checklist, reflects progress and collapses without losin
     expect(list.hidden).toBe(false);
     expect(button.textContent).toContain('2/3');
     expect(button.textContent).toContain('Third');
+    expect(list.querySelector('[data-slot="spinner"]')).toBeNull();
+    await clickArrow();
+    expect(list.hidden).toBe(true);
+    await act(async () => button.click());
+    expect(list.hidden).toBe(false);
     await act(async () => button.click());
     expect(list.hidden).toBe(true);
   } finally {
