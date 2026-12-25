@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../../../src/core/protocol/agent';
+import { t } from '../../../../../src/core/protocol/i18n';
 import type { TodoItem } from '../../../../../src/core/protocol/todo';
 import { TodoBar } from '../../../../../src/modules/chat/view/composer/TodoBar';
 import { sessionTodos } from '../../../../../src/modules/chat/view/tab/session-todos';
@@ -55,9 +56,15 @@ it('expands the current checklist, reflects progress and collapses without losin
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(list.hidden).toBe(false);
     expect(list.children).toHaveLength(4);
-    expect(list.querySelectorAll('[data-slot="spinner"]')).toHaveLength(1);
-    expect(list.children[1]?.querySelector('[data-slot="spinner"]')).not.toBeNull();
-    for (const item of todos) expect(list.textContent).toContain(item.content);
+    expect(button.textContent).toBe(`${t('chat.todo_list')} 1/3`);
+    expect(list.querySelector('[data-slot="spinner"]')).toBeNull();
+    expect(list.querySelectorAll('li > svg')).toHaveLength(4);
+    expect(Array.from(list.children, (row) => row.textContent)).toEqual([
+      'First' + t('chat.todo_completed'),
+      'Second' + t('chat.todo_in_progress'),
+      'Third' + t('chat.todo_pending'),
+      'Old' + t('chat.todo_cancelled'),
+    ]);
     await render(
       todos.map((item) =>
         item.status === 'in_progress' ? { ...item, status: 'completed' } : item,
@@ -65,14 +72,21 @@ it('expands the current checklist, reflects progress and collapses without losin
     );
     expect(list.hidden).toBe(false);
     expect(button.textContent).toContain('2/3');
-    expect(button.textContent).toContain('Third');
-    expect(list.querySelector('[data-slot="spinner"]')).toBeNull();
+    expect(button.textContent).not.toContain('Third');
     await clickArrow();
     expect(list.hidden).toBe(true);
+    expect(button.textContent).toContain('Third');
     await act(async () => button.click());
     expect(list.hidden).toBe(false);
+    await render([todos[0]!]);
+    expect(button.textContent).toBe(`${t('chat.todo_list')} 1/1`);
     await act(async () => button.click());
     expect(list.hidden).toBe(true);
+    expect(button.textContent).toContain(t('chat.todo_finished'));
+    await render([todos[3]!]);
+    expect(button.textContent).toContain(t('chat.todo_all_cancelled'));
+    await clickArrow();
+    expect(button.textContent).toBe(t('chat.todo_list'));
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

@@ -5,20 +5,19 @@ import {
   ClipboardDocumentCheckIcon,
   ClockIcon,
   MinusCircleIcon,
+  StopCircleIcon,
 } from '@heroicons/react/24/outline';
 import { t } from '../../../../core/protocol/i18n';
 import { Button } from '../../../../ui/Button';
-import { Spinner } from '../../../../ui/Spinner';
 import { cn } from '../../../../ui/cn';
 import type { SessionTodos } from '../tab/session-todos';
 
 const status = {
   pending: { icon: ClockIcon, label: 'chat.todo_pending', tone: 'text-ink-3' },
-  in_progress: { icon: Spinner, label: 'chat.todo_in_progress', tone: 'text-accent-ink' },
+  in_progress: { icon: StopCircleIcon, label: 'chat.todo_in_progress', tone: 'text-ink' },
   completed: { icon: CheckCircleIcon, label: 'chat.todo_completed', tone: 'text-success' },
   cancelled: { icon: MinusCircleIcon, label: 'chat.todo_cancelled', tone: 'text-ink-3' },
 };
-const priorities = { high: 'chat.todo_high', medium: 'chat.todo_medium', low: 'chat.todo_low' };
 
 export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: boolean }) {
   const [expanded, setExpanded] = useState(false);
@@ -48,13 +47,15 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
           {t('chat.todo_list')}
           {total > 0 && ` ${summary.completed}/${total}`}
         </span>
-        <span
-          className="min-w-0 flex-1 truncate text-left text-ui-body text-ink"
-          aria-live="polite"
-        >
-          {preview}
-        </span>
-        <ChevronDownIcon className={cn('size-4', expanded && 'rotate-180')} />
+        {!expanded && (
+          <span
+            className="min-w-0 flex-1 truncate text-left text-ui-body text-ink"
+            aria-live="polite"
+          >
+            {preview}
+          </span>
+        )}
+        <ChevronDownIcon className={cn('ml-auto size-4', expanded && 'rotate-180')} />
       </Button>
       <ol
         id={id}
@@ -67,10 +68,7 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
           const settled = item.status === 'completed' || item.status === 'cancelled';
           return (
             <li key={item.content} className="flex items-start gap-2 py-1">
-              <Icon
-                aria-hidden
-                className={cn('mt-0.5 size-4 shrink-0 motion-reduce:animate-none', tone)}
-              />
+              <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', tone)} />
               <span
                 className={cn(
                   'min-w-0 flex-1 wrap-anywhere',
@@ -79,9 +77,13 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
               >
                 {item.content}
               </span>
-              <span className="flex shrink-0 gap-2 text-ui-subhead text-ink-2">
-                <span>{t(priorities[item.priority])}</span>
-                <span className={item.status === 'in_progress' ? tone : undefined}>{t(state)}</span>
+              <span
+                className={cn(
+                  'shrink-0 text-ui-subhead',
+                  item.status === 'in_progress' ? tone : 'text-ink-2',
+                )}
+              >
+                {t(state)}
               </span>
             </li>
           );
