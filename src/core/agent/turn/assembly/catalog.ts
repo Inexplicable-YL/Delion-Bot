@@ -279,10 +279,11 @@ export class TurnCatalog {
       const mode = source.getMode();
       const last = this.current;
       const changed = last.mode !== mode || this.publication.needsRecovery || !this.fresh;
+      const before = source.revision?.();
       const tools = changed ? await source.loadTools(mode) : last.definitions;
       signal?.throwIfAborted();
       if (serial !== this.serial) throw new Error('Tool catalog refresh superseded');
-      if (source.getMode() !== mode) continue;
+      if (source.getMode() !== mode || before !== source.revision?.()) continue;
       if (changed || last.route !== modelIdentity(model)) this.register(api, tools, mode, model);
       this.activate(api);
       return mode;

@@ -1,3 +1,4 @@
+import { ownerOf } from '../agent/turn/assembly/capabilities/ownership';
 import { createHash } from 'node:crypto';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
@@ -30,7 +31,7 @@ export function connectorRecords(details: unknown) {
 
 export function connectorDigest(tool: ToolDefinition) {
   return createHash('sha256')
-    .update(JSON.stringify(connectorDefinition(tool)))
+    .update(JSON.stringify([ownerOf(tool).key, connectorDefinition(tool)]))
     .digest('hex');
 }
 
