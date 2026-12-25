@@ -146,3 +146,28 @@ it('passes integral milliseconds to the physical adapter', async () => {
   expect(budget).toBeGreaterThan(0);
   expect(budget).toBeLessThanOrEqual(1234);
 });
+
+it('does not replay a native tool call before the adapter emits normalized text', async () => {
+  let count = 0;
+  const output = await withLLMRetry(async (active, _context, options) => {
+    count++;
+    await options?.onProviderStreamEvent?.(
+      { choices: [{ delta: { tool_calls: [{ index: 0 }] } }] },
+      active,
+    );
+    throw Error('503 Service unavailable');
+  }, policy)(model, context);
+  expect((await output.result()).stopReason).toBe('error');
+  expect(count).toBe(1);
+});
+it('preserves a provider veto despite later headers on the same auxiliary call', async () => {
+  let count = 0;
+  const output = await withLLMRetry(async (active, _context, options) => {
+    count++;
+    await options?.onResponse?.({ status: 503, headers: { 'x-should-retry': 'false' } }, active);
+    await options?.onResponse?.({ status: 503, headers: {} }, active);
+    throw Error('503 Service unavailable');
+  }, policy)(model, context);
+  expect((await output.result()).stopReason).toBe('error');
+  expect(count).toBe(1);
+});

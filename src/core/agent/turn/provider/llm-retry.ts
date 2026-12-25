@@ -1,11 +1,13 @@
-import { setTimeout as delay } from 'node:timers/promises';
+import { AuxiliaryAttempt } from './auxiliary/attempt';
+import { AuxiliaryAccounting } from './auxiliary/accounting';
+import { AuxiliaryDeadline } from './auxiliary/deadline';
 import { channel } from 'node:diagnostics_channel';
 import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
 import { classifyLLMError } from './llm-error-classifier';
 import { decideResend } from './resend';
-import type { ProviderResponse } from '@earendil-works/pi-ai';
-import { failedReply, withLLMStreamTimeouts, errorResponse } from './llm-stream-timeout';
-import { ProviderSource, waitFor } from './source';
+
+import { failedReply, withLLMStreamTimeouts } from './llm-stream-timeout';
+
 import type { StreamFn } from './request';
 
 interface RetryOptions {
@@ -26,31 +28,22 @@ const attempts = channel('nisyro.agent.auxiliary.attempt');
 export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
   return (model, context, options) => {
     const result = createAssistantMessageEventStream();
-    const start = performance.now();
-    const policy = { ...config.policy };
-    const timeout = options?.timeoutMs;
-    const totalMs =
-      timeout && Number.isFinite(timeout) && timeout > 0 ? Math.min(timeout, 2147483647) : 30000;
-    const deadline = start + totalMs;
-    const controller = new AbortController();
-    const signal = options?.signal
-      ? AbortSignal.any([options.signal, controller.signal])
-      : controller.signal;
-    const timer = setTimeout(
-      () => controller.abort(new Error('Provider request timed out')),
-      totalMs,
-    );
+    const budget = new AuxiliaryDeadline(options?.signal, options?.timeoutMs, config.policy);
+    const accounting = new AuxiliaryAccounting(config);
+    const { totalMs, signal, policy } = budget;
     const timed = withLLMStreamTimeouts(send, {
       firstEventTimeoutMs: totalMs,
       idleTimeoutMs: totalMs,
     });
+    let current: AuxiliaryAttempt | undefined;
     let count = 0;
     let finished = false;
     let started = false;
     function settle(reply: AssistantMessage) {
       if (finished) return;
       finished = true;
-      clearTimeout(timer);
+      accounting.finish(reply, budget);
+      budget.close();
       const reason = reply.stopReason;
       try {
         config.onCallSettled?.({ attempts: count, reason });
@@ -68,62 +61,21 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
     }
     async function run() {
       for (;;) {
-        signal.throwIfAborted();
-        count++;
-        let committed = false;
-        let message: AssistantMessage | undefined;
-
-        let response: ProviderResponse | undefined;
-        const source = new ProviderSource(signal);
-        try {
-          await source.open(() =>
-            timed(model, context, {
-              ...options,
-              maxRetries: 0,
-              signal: source.signal,
-              timeoutMs: Math.max(1, Math.floor(deadline - performance.now())),
-              onResponse: (value, route) => {
-                if (source.signal.aborted) return;
-                response = value;
-                return options?.onResponse?.(value, route);
-              },
-            }),
-          );
-          for (;;) {
-            const next = await source.next();
-            if (next.done) {
-              message = await source.result();
-
-              break;
-            }
-            const event = next.value;
-
-            if (event.type === 'error') {
-              message = event.error;
-              break;
-            }
-            if (event.type === 'done') {
-              message = event.message;
-              break;
-            }
-            if (event.type === 'start') {
-              if (event.partial.content.length) committed = true;
-              if (started) continue;
-              started = true;
-            } else committed = true;
-            result.push(event);
+        budget.admit();
+        count = accounting.start();
+        current = new AuxiliaryAttempt({ model, context, options, timed, budget });
+        const outcome = await current.run((event) => {
+          if (event.type === 'start') {
+            if (started) return;
+            started = true;
           }
-        } finally {
-          source.close();
-        }
-        response = errorResponse(message) ?? response;
+          result.push(event);
+        });
+        const { message, response, committed } = outcome;
         const kind = classifyLLMError(message.errorMessage ?? '');
-        const elapsed = performance.now() - start;
+        const elapsed = budget.elapsed;
         const decision = decideResend({
-          policy: {
-            ...policy,
-            maxRetryElapsedMs: Math.min(totalMs, policy.maxRetryElapsedMs ?? 10000),
-          },
+          policy,
           count,
           elapsed,
           committed,
@@ -131,6 +83,7 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
           response,
           cancelled: signal.aborted,
         });
+        accounting.observe(outcome, decision, elapsed);
         const retry = decision.action === 'retry';
         if (attempts.hasSubscribers)
           attempts.publish({
@@ -142,16 +95,13 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
             kind,
             retry,
             decision,
+            dispatch: outcome.evidence.dispatch,
           });
         if (decision.action !== 'retry') {
           settle(message);
           return;
         }
-        const ms = decision.delayMs;
-        if (config.sleep) await waitFor(config.sleep(ms, options?.signal), signal);
-        else await delay(ms, undefined, { signal });
-        signal.throwIfAborted();
-        if (performance.now() - start >= Math.min(totalMs, policy.maxRetryElapsedMs ?? 10000)) {
+        if (!(await budget.pause(decision.delayMs, config.sleep))) {
           settle(message);
           return;
         }
@@ -162,7 +112,8 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
         failedReply(
           model,
           cause instanceof Error ? cause.message : 'Request failed',
-          !!options?.signal?.aborted,
+          budget.cancelled,
+          current?.interrupted(),
         ),
       ),
     );

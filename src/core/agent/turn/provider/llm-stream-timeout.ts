@@ -1,3 +1,4 @@
+import { snapshotResponse } from './dispatch/response';
 import { OutputWriter } from '../execution/output-writer';
 import { OutputError } from '../execution/output';
 import { ProviderSource } from './source';
@@ -91,7 +92,7 @@ export function withLLMStreamTimeouts(
             signal: source.signal,
             onResponse: (received, route) => {
               if (source.signal.aborted) return;
-              response = received;
+              response = snapshotResponse(received);
               return options?.onResponse?.(received, route);
             },
             onProviderStreamEvent: (event, route) => {
