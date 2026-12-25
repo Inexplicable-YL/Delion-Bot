@@ -62,13 +62,7 @@ import { useTaskHistory } from './task-history';
 import { formatDuration } from '../thread/ToolTimeline';
 import { openSubagent } from '../thread/ToolViews';
 import { ChatSessionMenu } from './ChatSessionMenu';
-
-const chatGreetings = [
-  'chat.when_you_are_ready',
-  'chat.what_do_you_want',
-  'chat.is_there_anything_you',
-  'chat.where_do_we_start',
-];
+import { pickChatGreeting } from './greetings';
 
 function parseChatTabId(tabId: string): string | null {
   if (!tabId.startsWith('chat:')) return null;
@@ -335,9 +329,7 @@ function ChatSessionView({
   const project = useWorkspaceStore((state) =>
     state.workspace.entries.find((entry) => entry.id === projectId),
   );
-  const [greeting] = useState(
-    () => chatGreetings[Math.floor(Math.random() * chatGreetings.length)],
-  );
+  const [greeting] = useState(() => pickChatGreeting());
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [floatingMode, setFloatingMode] = useState<'compact' | 'expanded' | 'minimized'>(
     initiallyExpanded ? 'expanded' : 'compact',
@@ -688,7 +680,7 @@ function ChatSessionView({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-app py-app">
           <div className="mx-auto my-auto grid w-full max-w-reading shrink-0 gap-6">
             <h1 className="wrap-anywhere text-center text-ui-large-title text-ink">
-              {projectId === null ? i18nT(greeting ?? '') : project?.name}
+              {projectId === null ? i18nT(greeting) : project?.name}
             </h1>
             {composer(true)}
             {modelSetup}

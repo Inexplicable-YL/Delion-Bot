@@ -620,7 +620,11 @@ it('新对话只建议可用的 Agent 操作，点击时将任务写入聊天草
   });
   queryClient.setQueryData(
     ['connectors', 'pipedream', 'catalog'],
-    [{ slug: 'gmail', name: 'Gmail', logo: 'https://example.test/gmail.png' }],
+    ['gmail', 'googlecalendar', 'slack', 'notion'].map((slug) => ({
+      slug,
+      name: slug,
+      logo: `https://example.test/${slug}.png`,
+    })),
   );
   queryClient.setQueryData(
     ['connectors', 'pipedream', 'accounts'],
@@ -637,6 +641,19 @@ it('新对话只建议可用的 Agent 操作，点击时将任务写入聊天草
   expect(action('查看 Gmail 未读邮件')).toBeDefined();
   expect(action('查看今日日程')).toBeUndefined();
   expect(action('搜索网络')).toBeUndefined();
+
+  act(() => action('查看 Gmail 未读邮件')!.click());
+  expect(replaceWithToken).toHaveBeenLastCalledWith(0, 0, {
+    kind: 'connector',
+    provider: 'pipedream',
+    slug: 'gmail',
+    name: 'gmail',
+    logo: 'https://example.test/gmail.png',
+  });
+  expect(host.querySelector('textarea')?.value).toBe(
+    '帮我查看 Gmail 最近的未读邮件，并列出需要处理的事项。',
+  );
+  typeText('');
 
   await act(async () =>
     queryClient.setQueryData(webSearchKey, { entries, selectedId: 'search-id' }),
@@ -659,4 +676,38 @@ it('新对话只建议可用的 Agent 操作，点击时将任务写入聊天草
     ['查看 Gmail 未读邮件', '查看今日日程', '搜索 Slack 消息', '查找 Notion 页面'].filter(action),
   ).toHaveLength(3);
   expect(action('搜索网络')).toBeUndefined();
+});
+
+it('新对话的技能建议附带技能 token，并过滤未启用技能', async () => {
+  queryClient.setQueryDefaults(['capabilities'], { staleTime: Infinity });
+  queryClient.setQueryData(['capabilities', 'builtin'], []);
+  queryClient.setQueryData(
+    ['capabilities', 'skills'],
+    ['deploy-site', 'schedule', 'docx'].map((name, index) => ({
+      id: name,
+      name,
+      description: '',
+      enabled: index < 2,
+      origin: 'builtin',
+      path: name,
+    })),
+  );
+  const action = (label: string) =>
+    [...host.querySelectorAll('button')].find((button) => button.textContent === label);
+
+  await act(async () => root.render(<Harness contextUsage={usage()} hero />));
+  expect(action('制作并发布网站')).toBeDefined();
+  expect(action('做一个个人主页')).toBeDefined();
+  expect(action('创建定时任务')).toBeDefined();
+  expect(action('写一份 Word 文档')).toBeUndefined();
+
+  act(() => action('制作并发布网站')!.click());
+  expect(replaceWithToken).toHaveBeenLastCalledWith(0, 0, {
+    kind: 'skill',
+    name: 'deploy-site',
+    origin: 'builtin',
+  });
+  expect(host.querySelector('textarea')?.value).toBe(
+    '帮我做一个网站并发布。先问我想做什么样的网站、给谁看、要放哪些内容，再动手。',
+  );
 });

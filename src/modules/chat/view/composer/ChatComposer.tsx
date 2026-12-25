@@ -5,19 +5,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathRoundedSquareIcon,
   ArrowsPointingInIcon,
-  CalendarDaysIcon,
   ChatBubbleLeftEllipsisIcon,
   CommandLineIcon,
   ChatBubbleLeftIcon as MessageSquare,
   ClipboardDocumentListIcon,
   CodeBracketIcon,
   DocumentTextIcon as FileText,
-  EnvelopeIcon,
   FlagIcon,
   FolderIcon,
-  FolderOpenIcon,
-  GlobeAltIcon as Globe,
-  LinkIcon,
   PaperClipIcon,
   PhotoIcon,
   PlayIcon as ResumeIcon,
@@ -101,6 +96,8 @@ import { agentClient, capabilitiesClient, chatClient, onWebSearchChanged } from 
 import { useAttachmentStaging } from './use-chat-attachments';
 import { Skeleton } from '../../../../ui/Skeleton';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { pickChatPlaceholder } from './placeholders';
+import { pickChatSuggestions, randomSuggestionOrder, type ChatSuggestion } from './suggestions';
 
 const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = {
   new: PlusIcon,
@@ -114,51 +111,6 @@ const sessionCommandIcons: Record<SessionCommandName, typeof CommandLineIcon> = 
   name: TagIcon,
   btw: ChatBubbleLeftEllipsisIcon,
 };
-
-const connectorActions = [
-  {
-    slug: 'gmail',
-    icon: EnvelopeIcon,
-    label: 'chat.view_unread_messages_in',
-    prompt: 'chat.help_me_review_my',
-  },
-  {
-    slug: 'outlook',
-    icon: EnvelopeIcon,
-    label: 'chat.check_outlook_unread_messages',
-    prompt: 'chat.help_me_review_recent',
-  },
-  {
-    slug: 'googlecalendar',
-    icon: CalendarDaysIcon,
-    label: 'chat.view_today_s_schedule',
-    prompt: 'chat.help_me_see_today',
-  },
-  {
-    slug: 'googledrive',
-    icon: FolderOpenIcon,
-    label: 'chat.find_google_drive_files',
-    prompt: 'chat.please_find_these_files',
-  },
-  {
-    slug: 'slack',
-    icon: MessageSquare,
-    label: 'chat.search_slack_messages',
-    prompt: 'chat.please_search_this_topic',
-  },
-  {
-    slug: 'notion',
-    icon: FileText,
-    label: 'chat.find_the_notion_page',
-    prompt: 'chat.please_find_these_pages',
-  },
-  {
-    slug: 'github',
-    icon: FolderOpenIcon,
-    label: 'chat.query_github_repository',
-    prompt: 'chat.check_out_this_github',
-  },
-];
 
 type MenuState = { kind: 'command' | 'mention'; query: string; start: number } | null;
 type MenuItem =
@@ -342,6 +294,7 @@ export function ChatComposer({
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState<{ id: string; name: string } | null>(null);
+  const [placeholder] = useState(() => pickChatPlaceholder());
   const queryClient = useQueryClient();
   const customCommands = useQuery({
     queryKey: ['settings', 'commands'],
@@ -362,15 +315,7 @@ export function ChatComposer({
     configured: connectorsConfigured,
     accounts,
   } = useConnectorAccounts();
-  const [connectorOrder] = useState(() =>
-    connectorActions
-      .map((action) => ({
-        action: { ...action, label: i18nT(action.label), prompt: i18nT(action.prompt) },
-        order: Math.random(),
-      }))
-      .sort((left, right) => left.order - right.order)
-      .map(({ action }) => action),
-  );
+  const [suggestionOrder] = useState(() => randomSuggestionOrder());
   const connectedApps = new Set(
     (connectorsConfigured ? accounts.data : undefined)
       ?.filter(({ status }) => status === 'ACTIVE')
@@ -393,23 +338,18 @@ export function ChatComposer({
       Boolean(window.nisyro) &&
       (menu?.kind === 'command' || (showAgentActions && !context?.remote)),
   });
-  const agentActions = [
-    ...connectorOrder.map((action) => ({ ...action, available: connectedApps.has(action.slug) })),
-    {
-      icon: LinkIcon,
-      label: i18nT('chat.summary_page'),
-      prompt: i18nT('chat.please_read_and_summarize'),
-      available: capabilities?.some(({ name, enabled }) => name === 'web_fetch' && enabled),
-    },
-    {
-      icon: Globe,
-      label: i18nT('chat.search_the_web'),
-      prompt: i18nT('chat.please_search_online'),
-      available: searchSelectedId !== null,
-    },
-  ]
-    .filter(({ available }) => available)
-    .slice(0, 3);
+  const connectedConnectors = new Set(
+    connectorProvider ? (availableConnectors?.map(({ slug }) => slug) ?? []) : [],
+  );
+  const enabledSkills = new Set(
+    (skills ?? []).filter(({ enabled }) => enabled).map(({ name }) => name),
+  );
+  const agentActions = pickChatSuggestions(suggestionOrder, {
+    connected: connectedConnectors,
+    skills: enabledSkills,
+    webFetch: capabilities?.some(({ name, enabled }) => name === 'web_fetch' && enabled) ?? false,
+    webSearch: searchSelectedId !== null,
+  });
   const refreshSearch = async () => {
     await queryClient.cancelQueries({ queryKey: webSearchOptionsKey });
     await queryClient.invalidateQueries({ queryKey: webSearchOptionsKey });
@@ -648,6 +588,38 @@ export function ChatComposer({
   const appendPrompt = (prompt: string) => {
     editorRef.current?.insertAt(value.length, `${value.trim() ? '\n\n' : ''}${prompt}`);
     editorRef.current?.focus();
+  };
+
+  const appendPromptToken = (token: ChatToken, prompt: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const separator = value.trim() ? '\n\n' : '';
+    if (separator) editor.insertAt(value.length, separator);
+    const at = value.length + separator.length;
+    editor.replaceWithToken(at, at, token);
+    editor.insertAt(editor.selectionStart(), prompt);
+    editor.focus();
+  };
+
+  const runSuggestion = (suggestion: ChatSuggestion) => {
+    if (suggestion.group === 'connector') {
+      const app = availableConnectors?.find(({ slug }) => slug === suggestion.slug);
+      if (app && connectorProvider) {
+        appendPromptToken(
+          { kind: 'connector', provider: connectorProvider, ...app },
+          i18nT(suggestion.prompt),
+        );
+        return;
+      }
+    }
+    if (suggestion.group === 'skill') {
+      appendPromptToken(
+        { kind: 'skill', name: suggestion.skill, origin: 'builtin' },
+        i18nT(suggestion.prompt),
+      );
+      return;
+    }
+    appendPrompt(i18nT(suggestion.prompt));
   };
 
   const addImageView = (view: ChatMediaView) => {
@@ -956,7 +928,7 @@ export function ChatComposer({
           onSend={(key) => {
             if (resume || (canSend && (sendsWithoutModel || !modelUnavailable))) send(key);
           }}
-          placeholderText={sidechat ? i18nT('chat.by_the_way') : i18nT('chat.how_can_i_help')}
+          placeholderText={sidechat ? i18nT('chat.by_the_way') : i18nT(placeholder)}
           referenceOptions={referenceOptions}
           tokens={tokens}
           value={value}
@@ -1122,20 +1094,23 @@ export function ChatComposer({
             (draft.length > 0 || attachments.length > 0 || comments.length > 0) && 'invisible',
           )}
         >
-          {agentActions.map(({ icon: Icon, label, prompt }) => (
-            <Button
-              className="group h-row-regular w-full justify-start gap-3 rounded-control px-3 text-ui-body focus-visible:bg-hover focus-visible:text-ink"
-              key={label}
-              onClick={() => appendPrompt(prompt)}
-              variant="ghost"
-            >
-              <span aria-hidden className="grid size-5 shrink-0 place-items-center">
-                <Icon className="size-5 group-hover:hidden group-focus-visible:hidden" />
-                <PlayIcon className="hidden size-5 text-accent-ink group-hover:block group-focus-visible:block" />
-              </span>
-              {label}
-            </Button>
-          ))}
+          {agentActions.map((suggestion) => {
+            const Icon = suggestion.icon;
+            return (
+              <Button
+                className="group h-row-regular w-full justify-start gap-3 rounded-control px-3 text-ui-body focus-visible:bg-hover focus-visible:text-ink"
+                key={suggestion.id}
+                onClick={() => runSuggestion(suggestion)}
+                variant="ghost"
+              >
+                <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+                  <Icon className="size-5 group-hover:hidden group-focus-visible:hidden" />
+                  <PlayIcon className="hidden size-5 text-accent-ink group-hover:block group-focus-visible:block" />
+                </span>
+                {i18nT(suggestion.label)}
+              </Button>
+            );
+          })}
         </div>
       )}
     </div>
