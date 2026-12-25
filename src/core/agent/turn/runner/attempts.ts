@@ -5,12 +5,12 @@ import type { OutputWriter } from '../execution/output-writer';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { Failure } from '../../stream/stream-failure';
 import { Distribution } from './activity';
-import type { MediaRemoval } from '../provider/rejected-media-retry';
+import type { MediaAction } from '../provider/media/replay';
 export interface AttemptScope {
   sessionId?: string;
   turnId?: string;
 }
-export type MediaStrategy = 'reduce' | 'omit' | MediaRemoval;
+export type MediaStrategy = MediaAction;
 export interface AttemptOutcome {
   reason: AssistantMessage['stopReason'] | 'steered';
   usage: Pick<AssistantMessage['usage'], 'input' | 'output' | 'cacheRead' | 'cacheWrite'>;

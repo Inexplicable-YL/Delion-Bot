@@ -1,3 +1,4 @@
+import { MediaReplay } from '../turn/provider/media/replay';
 import { randomUUID } from 'node:crypto';
 import { ProviderDispatch } from '../turn/provider/dispatch/transaction';
 import { transportFailure } from '../turn/provider/transport-failure';
@@ -6,11 +7,7 @@ import { WireHistory } from '../turn/provider/wire-observation';
 import { OutputWriter } from '../turn/execution/output-writer';
 import { OutputError } from '../turn/execution/output';
 import { RequestPayload, type FileTransport } from '../turn/provider/payload';
-import {
-  RequestMediaRegistry,
-  MediaRecovery,
-  type MediaRemoval,
-} from '../turn/provider/rejected-media-retry';
+import { RequestMediaRegistry, MediaRecovery } from '../turn/provider/rejected-media-retry';
 import { SignedHistory } from './signed-history';
 import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
@@ -174,9 +171,9 @@ export function guardStream(
       const chain = { id: randomUUID() };
 
       let media: Awaited<ReturnType<typeof requestMedia>> | undefined;
-      let removal: MediaRemoval | undefined;
+      const replay = new MediaReplay(model);
       for (;;) {
-        metrics = observeStream(removal ?? fallback, scope, summary, chain);
+        metrics = observeStream(replay.strategy, scope, summary, chain);
         if (!metrics) {
           history.reset();
           wireHistory.reset();
@@ -216,14 +213,14 @@ export function guardStream(
           metrics.media = { ...media.stats, omitted: media.stats.omitted + omitted };
         }
         let dispatched = false;
-        let committed = false;
+
         const source = new ProviderSource(signal);
         const attempt = metrics;
         const dispatch = new ProviderDispatch({
           model,
           signal: source.signal,
           callbacks: options,
-          files: files ? payloads : undefined,
+          files: files && !replay.forceInline ? payloads : undefined,
           response: (received) => {
             response = received;
             attempt?.response(received.status, received.headers);
@@ -237,33 +234,22 @@ export function guardStream(
         });
         if (attempt) attempt.dispatchEvidence = () => dispatch.snapshot();
         const retryMedia = (error: AssistantMessage) => {
-          if (
-            signal.aborted ||
-            !dispatched ||
-            dispatch.retryBlocked ||
-            !count ||
-            committed ||
-            error.stopReason !== 'error' ||
-            error.content.length
-          )
-            return false;
-          const status = response?.status;
-          if (status !== undefined && [401, 403, 407, 429].includes(status)) return false;
-          if (
-            Object.entries(response?.headers ?? {}).some(
-              ([key, value]) =>
-                key.toLowerCase() === 'x-should-retry' && value.trim().toLowerCase() === 'false',
-            )
-          )
-            return false;
-          const specific = recovery?.retry(error.errorMessage);
-          const retry =
-            specific ?? (!fallback && !removal ? mediaRetry(error.errorMessage ?? '') : undefined);
+          const retry = replay.decide({
+            signal,
+            dispatched,
+            blocked: dispatch.retryBlocked,
+            commitment: dispatch.commitment,
+            count,
+            message: error,
+            response,
+            recovery,
+            receipt: dispatch.receipt,
+            fallback: mediaRetry,
+          });
           if (!retry) return false;
           settleMeter(error);
           metrics?.finish(error, 'media', retry);
-          if (retry === 'content' || retry === 'count') removal = retry;
-          else {
+          if (retry === 'reduce' || retry === 'omit') {
             fallback = retry;
             media = undefined;
             recovery = undefined;
@@ -305,6 +291,7 @@ export function guardStream(
             }
             if (signal.aborted) return;
             const event = writer.accept(next.value);
+            dispatch.commitment.accept(event);
             metrics?.observe(event);
             if ('partial' in event) {
               partial = event.partial;
@@ -313,13 +300,11 @@ export function guardStream(
             if (event.type === 'error' && event.reason === 'error' && retryMedia(event.error))
               break;
             if (event.type === 'start') {
-              if (event.partial.content.length) committed = true;
               watchdog.received();
               if (started) continue;
               started = true;
             }
             if (event.type !== 'start') {
-              committed = true;
               dispatch.delivered();
             }
             if (event.type !== 'start') watchdog.received();
@@ -333,6 +318,7 @@ export function guardStream(
 
             if (event.type === 'done') {
               checkSummary(event.message);
+              dispatch.receipt?.accept();
               request.remember?.(event.message);
             }
             if (event.type === 'done' || event.type === 'error') {
@@ -352,8 +338,10 @@ export function guardStream(
             if (retryMedia(final)) continue;
             stopListening();
             checkSummary(final);
-            if (final.stopReason !== 'error' && final.stopReason !== 'aborted')
+            if (final.stopReason !== 'error' && final.stopReason !== 'aborted') {
+              dispatch.receipt?.accept();
               request.remember?.(final);
+            }
             output.end(finish(final));
             return;
           }

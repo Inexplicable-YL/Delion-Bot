@@ -1,3 +1,6 @@
+import { ReferencePolicy } from './media/reference-policy';
+import { ReferenceReceipt } from './media/reference-receipt';
+import { includesInlineMedia } from './media/probe';
 import { wireStamp } from './transcript/transaction';
 import { channel } from 'node:diagnostics_channel';
 import type { Api, Model } from '@earendil-works/pi-ai';
@@ -18,16 +21,20 @@ export interface TransferEvidence {
 }
 export class RequestPayload {
   private readonly pool = new UploadPool();
+  private readonly policy = new ReferencePolicy();
   constructor(private config?: FileTransport) {}
   async patch(
     model: Model<Api>,
     payload: unknown,
     signal: AbortSignal,
     observe?: (evidence: TransferEvidence) => void,
+    receipt?: (value: ReferenceReceipt) => void,
   ) {
     signal.throwIfAborted();
     const route = fileRoute(this.config, model);
-    if (!route) return;
+    if (!route || !includesInlineMedia(payload)) return;
+    const lease = this.policy.begin(route.scope);
+    if (!lease) return;
     const revision = wireStamp(payload);
     if (!revision) return;
     const plan = attachmentPlan(payload);
@@ -60,12 +67,25 @@ export class RequestPayload {
       );
       signal.throwIfAborted();
       if (group.aborted || outcomes.some((outcome) => outcome.status === 'rejected')) return;
-      if (fileRoute(this.config, model)?.scope !== route.scope || wireStamp(payload) !== revision) {
+      if (
+        !this.policy.current(lease) ||
+        fileRoute(this.config, model)?.scope !== route.scope ||
+        wireStamp(payload) !== revision
+      ) {
         stale = true;
         return;
       }
       const patched = plan.publish(references);
       published = !!patched;
+      if (patched)
+        receipt?.(
+          new ReferenceReceipt({
+            policy: this.policy,
+            lease,
+            references,
+            evict: (key, url) => this.pool.evict(route.scope, key, url),
+          }),
+        );
       return patched;
     } finally {
       controller.abort();

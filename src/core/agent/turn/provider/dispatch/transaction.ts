@@ -1,3 +1,5 @@
+import type { ReferenceReceipt } from '../media/reference-receipt';
+import { OutputCommitment } from '../media/commitment';
 import type { Api, Model, ProviderResponse } from '@earendil-works/pi-ai';
 import type { Agent } from '@earendil-works/pi-agent-core';
 import type { RequestPayload, TransferEvidence } from '../payload';
@@ -16,6 +18,11 @@ interface DispatchOptions {
   observe?: (value: unknown) => void;
 }
 export class ProviderDispatch {
+  readonly commitment: OutputCommitment;
+  private reference?: ReferenceReceipt;
+  get receipt() {
+    return this.reference;
+  }
   private ownership: DispatchOwnership;
   private responses = new ResponseHistory();
   private published = 0;
@@ -32,6 +39,7 @@ export class ProviderDispatch {
   private firstResponse?: number;
   private firstEvent?: number;
   constructor(private readonly input: DispatchOptions) {
+    this.commitment = new OutputCommitment(input.model.api);
     this.ownership = new DispatchOwnership(input.model, input.signal);
   }
   get retryBlocked() {
@@ -69,9 +77,17 @@ export class ProviderDispatch {
     if (!this.input.files) return;
     const start = performance.now();
     try {
-      const patched = await this.input.files.patch(model, payload, signal, (report) => {
-        this.transfer = report;
-      });
+      const patched = await this.input.files.patch(
+        model,
+        payload,
+        signal,
+        (report) => {
+          this.transfer = report;
+        },
+        (receipt) => {
+          this.reference = receipt;
+        },
+      );
       if (patched) this.patched++;
       return patched;
     } finally {
@@ -81,6 +97,8 @@ export class ProviderDispatch {
   readonly onPayload = async (payload: unknown, model: Route) => {
     if (this.ownership.closed) return;
     const owner = this.ownership.reserve(model);
+    this.reference = undefined;
+    this.transfer = undefined;
     this.firstPayload ??= performance.now();
     try {
       const replaced = await this.prepare(payload, model, owner.signal);
@@ -110,6 +128,7 @@ export class ProviderDispatch {
     if (!this.ownership.stream(model)) return;
     this.firstEvent ??= performance.now();
     this.events++;
+    this.commitment.wire(value);
     this.input.observe?.(value);
     const callback = this.input.callbacks?.onProviderStreamEvent;
     if (callback) return this.ownership.invoke(Promise.resolve(callback(value, model)));
@@ -125,6 +144,7 @@ export class ProviderDispatch {
       at === undefined ? undefined : Math.round(at - this.started);
     return {
       ownership: this.ownership.snapshot(),
+      commitment: this.commitment.snapshot(),
       responses: this.responses.snapshot(),
       payload: {
         published: this.published,

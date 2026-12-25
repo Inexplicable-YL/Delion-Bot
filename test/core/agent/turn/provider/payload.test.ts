@@ -1,3 +1,5 @@
+import { guardStream } from '../../../../../src/core/agent/stream/stream-guard';
+import { normalizeContext } from '@earendil-works/pi-ai';
 import { WireHistory } from '../../../../../src/core/agent/turn/provider/wire-observation';
 import { it, expect, vi } from 'vitest';
 import {
@@ -318,3 +320,68 @@ it('bounds simultaneous network uploads across distinct patches', async () => {
   expect(peak).toBe(3);
   expect(all.every(Boolean)).toBe(true);
 });
+
+it.each([
+  { blocked: false, produced: false, expected: 2 },
+  { blocked: true, produced: false, expected: 1 },
+  { blocked: false, produced: true, expected: 1 },
+])(
+  'replays a rejected reference with inline data only before commitment: %o',
+  async ({ blocked, produced, expected }) => {
+    const sent: unknown[] = [];
+    const fetch = vi.fn(async () => Response.json({ id: 'ref' }));
+    const stream = guardStream(
+      async (active, _context, options) => {
+        const payload = await options?.onPayload?.(body, active);
+        sent.push(payload ?? body);
+        const source = createAssistantMessageEventStream();
+        if (sent.length === 1) {
+          await options?.onResponse?.(
+            { status: 400, headers: blocked ? { 'x-should-retry': 'false' } : {} },
+            active,
+          );
+          if (produced)
+            await options?.onProviderStreamEvent?.(
+              { type: 'content_block_start', content_block: { type: 'tool_use' } },
+              active,
+            );
+          source.push({
+            type: 'error',
+            reason: 'error',
+            error: {
+              ...partial,
+              api: active.api,
+              stopReason: 'error',
+              errorMessage: 'uploaded file has expired',
+            },
+          });
+        } else
+          source.push({
+            type: 'done',
+            reason: 'stop',
+            message: { ...partial, api: active.api, stopReason: 'stop' },
+          });
+        return source;
+      },
+      async () => null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { ...config, fetch },
+    );
+    const result = await stream(
+      route,
+      normalizeContext({ messages: [{ role: 'user', content: 'hello', timestamp: 1 }] }),
+    );
+    const reply = await result.result();
+    expect(sent).toHaveLength(expected);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.stringify(sent[0])).toContain('file://ref');
+    if (expected === 2) {
+      expect(sent[1]).toBe(body);
+      expect(reply.stopReason).toBe('stop');
+    }
+  },
+);

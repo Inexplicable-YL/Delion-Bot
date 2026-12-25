@@ -61,6 +61,11 @@ export class UploadPool {
   private readonly slots = new UploadSlots();
   private readonly flights = new Map<string, Flight>();
   private readonly cache = new Map<string, Entry>();
+  evict(scope: string, key: string, url: string) {
+    const id = scope + ':' + key;
+    if (this.cache.get(id)?.url !== url) return false;
+    return this.cache.delete(id);
+  }
   private cached(key: string) {
     const found = this.cache.get(key);
     if (!found) return;
