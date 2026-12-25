@@ -337,3 +337,32 @@ it('refreshes the model-bound tool set on API or endpoint changes only once', as
   await catalog.refresh(api, { ...next, baseUrl: 'https://alternative.invalid' });
   expect(prepare).toHaveBeenCalledTimes(2);
 });
+
+it('prevents a retired invocation from closing or rewriting a later turn that reused its ID', async () => {
+  const catalog = {
+    epoch: 1,
+    ptc: false,
+    signal: new AbortController().signal,
+    canDispatch: () => true,
+    canBind: () => true,
+  };
+  const gate = new ToolAdmission(catalog);
+  const request = { toolCallId: 'shared', toolName: 'read', input: { path: 'first' } };
+  const begin = (input: typeof request.input) => {
+    expect(gate.reserve({ ...request, input })).toBeUndefined();
+    expect(gate.admit('shared')).toBeUndefined();
+    return gate.claim('shared', 'read', input)!;
+  };
+  const first = begin(request.input);
+  gate.reset();
+  const next = begin({ path: 'second' });
+  expect(first.current()).toBe(false);
+  expect(first.signal.aborted).toBe(true);
+  const review = vi.fn(async () => undefined);
+  expect(await first.rewrite({ path: 'stale' }, review)).toContain('expired');
+  expect(review).not.toHaveBeenCalled();
+  first.complete();
+  expect(next.approved({ path: 'second' })).toBe(true);
+  next.complete();
+  expect(next.current()).toBe(false);
+});

@@ -22,7 +22,9 @@ const expired = 'Tool admission expired.';
 export class ToolAdmission {
   private tickets = new Map<string, Ticket>();
   private seen = new Set<string>();
-  constructor(private catalog: TurnCatalog) {}
+  constructor(
+    private catalog: Pick<TurnCatalog, 'epoch' | 'ptc' | 'signal' | 'canDispatch' | 'canBind'>,
+  ) {}
   private check(call: ToolCall) {
     const { toolName: name, parentToolCallId: parent } = call;
     if (!this.catalog.canDispatch(name)) return name + ' is unavailable under current permissions.';
@@ -119,6 +121,26 @@ export class ToolAdmission {
     if (!ticket || !this.active(id)) return AbortSignal.abort(new Error(expired));
     if (upstream) ticket.signal = AbortSignal.any([ticket.signal, upstream]);
     return ticket.signal;
+  }
+  claim(id: string, name: string, input: unknown, upstream?: AbortSignal) {
+    const call = this.start(id, name, input);
+    const ticket = this.tickets.get(id);
+    if (!call || !ticket) return;
+    const signal = this.signal(id, upstream);
+    const owns = () => this.tickets.get(id) === ticket;
+    const current = () => owns() && !signal.aborted && this.active(id);
+    const approved = (value: unknown) => current() && this.matches(ticket, value);
+    const rewrite = async (
+      proposal: Record<string, unknown>,
+      review: (call: ToolCall) => Promise<string | undefined>,
+    ) => {
+      if (!current()) return expired;
+      return this.rewrite(id, proposal, review);
+    };
+    const complete = () => {
+      if (owns()) this.complete(id);
+    };
+    return { call, signal, current, approved, rewrite, complete };
   }
   async rewrite(
     id: string,

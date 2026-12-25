@@ -1,9 +1,10 @@
+import { TurnExecutor } from './turn/execution/executor';
 import { RequestPreparation } from './turn/assembly/preparation';
 import { requestPlan } from './turn/assembly/request-plan';
 import { AssemblyObservation } from './turn/assembly/observation';
 import type { FileTransport } from './turn/provider/payload';
 import { TurnProgress } from './turn/execution/progress/observer';
-import { TurnCatalog, permissionChanged } from './turn/assembly/catalog';
+import { TurnCatalog } from './turn/assembly/catalog';
 import { ToolAdmission } from './turn/execution/admission';
 import { completeAuxiliary } from './turn/provider/completion';
 import { t as i18nT } from '../protocol/i18n';
@@ -46,7 +47,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SkillOrigin } from '../protocol/capabilities';
 import { defaultSessionPreferences } from '../protocol/session-preferences';
 import { hostPorts } from '../ports';
-import { PENDING_IMAGE_COUNT, runCodeCatalog } from '../capabilities/run-code';
+import { runCodeCatalog } from '../capabilities/run-code';
 import { type ToolDisclosure } from '../capabilities/tool-search';
 import { connectorRecovery } from './context/connector-recovery';
 
@@ -266,75 +267,25 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     if (Array.isArray(args.edits) && exceedsEditBudget(args.edits))
       return 'This edit would compare too many changed lines. Split the replacements into smaller targeted edits. No changes were written.';
   }
+  const executor = new TurnExecutor({
+    admission,
+    catalog: turnCatalog,
+    hooks: toolHooks,
+    before: input.beforeTool,
+    after: input.afterTool,
+    checkEdit: validateEdit,
+    denied: (id) => {
+      progress.deny(id);
+      audit?.deny(id);
+    },
+    audit: audit ? (id, work) => audit.execute(id, work) : undefined,
+    pendingImages: () => pendingImageCount(),
+    sessionId: input.auditSessionId,
+    turnId: input.turnId,
+  });
   const wrapToolExecution = (tool: ToolDefinition): ToolDefinition => {
     executionTools.add(tool.name);
-    const timed = interruptibleTool(bindToolTimeout(tool), () => session);
-    return {
-      ...timed,
-      async execute(id, args, signal, onUpdate, context) {
-        const call = admission.start(id, tool.name, args);
-        if (!call) {
-          progress.deny(id);
-          audit?.deny(id);
-          return permissionChanged();
-        }
-        try {
-          const cancellation = admission.signal(id, signal);
-          cancellation.throwIfAborted();
-          const reason = await input.beforeTool?.(call);
-          if (reason) {
-            progress.deny(id);
-            audit?.deny(id);
-            return {
-              content: [{ type: 'text', text: reason }],
-              details: undefined,
-              isError: true,
-            };
-          }
-          signal?.throwIfAborted();
-          const execute = () => {
-            signal?.throwIfAborted();
-            if (cancellation.aborted || !admission.active(id, args))
-              return Promise.resolve(permissionChanged());
-            const runCodeContext =
-              tool.name === 'run_code'
-                ? Object.create(context, {
-                    [PENDING_IMAGE_COUNT]: { value: pendingImageCount },
-                  })
-                : context;
-            if (tool.name === 'run_code')
-              return timed.execute(
-                id,
-                args,
-                cancellation,
-                onUpdate,
-                Object.create(runCodeContext, {
-                  tools: { value: context.tools.filter(({ name }) => turnCatalog.canBind(name)) },
-                }),
-              );
-            return timed.execute(id, args, cancellation, onUpdate, runCodeContext);
-          };
-          const invoke = () =>
-            toolHooks
-              ? toolHooks.execute(id, execute, async (updated) => {
-                  const reason = validateEdit(tool.name, updated);
-                  if (reason) return reason;
-                  return admission.rewrite(id, updated, async (request) => {
-                    await input.afterTool?.(id);
-                    cancellation.throwIfAborted();
-                    return input.beforeTool?.(request);
-                  });
-                })
-              : execute();
-          const result = await (audit ? audit.execute(id, invoke) : invoke());
-          if (signal?.aborted && result.isError) return result;
-          signal?.throwIfAborted();
-          return cancellation.aborted ? permissionChanged() : result;
-        } finally {
-          admission.complete(id);
-        }
-      },
-    };
+    return executor.wrap(interruptibleTool(bindToolTimeout(tool), () => session));
   };
   let permissionApi: ExtensionAPI | undefined;
   const agentDir = piAgentDir();
