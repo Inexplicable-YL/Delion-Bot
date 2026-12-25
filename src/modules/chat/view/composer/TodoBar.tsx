@@ -19,12 +19,20 @@ const status = {
   cancelled: { icon: MinusCircleIcon, label: 'chat.todo_cancelled', tone: 'text-ink-3' },
 };
 
+function taskPreview({ current, summary, total }: SessionTodos, expanded: boolean) {
+  if (!current) return t('chat.todo_finished', { count: summary.completed });
+  if (expanded)
+    return t('chat.todo_summary', {
+      active: summary.active,
+      processed: summary.completed + summary.cancelled,
+    });
+  return t('chat.todo_progress', { completed: summary.completed, total, name: current.content });
+}
+
 export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  const { todos, current, summary, total } = list;
   const label = t(expanded ? 'chat.todo_collapse' : 'chat.todo_expand');
-  const preview = current?.content ?? t(total ? 'chat.todo_finished' : 'chat.todo_all_cancelled');
   return (
     <div
       data-composer-bar
@@ -43,19 +51,14 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
         onClick={() => setExpanded(!expanded)}
       >
         <ClipboardDocumentCheckIcon />
-        <span className="shrink-0 text-ui-subhead tabular-nums">
-          {t('chat.todo_list')}
-          {total > 0 && ` ${summary.completed}/${total}`}
+        <span className="shrink-0 text-ui-subhead">{t('chat.todo_list')}</span>
+        <span
+          className="min-w-0 flex-1 truncate text-left text-ui-body text-ink tabular-nums"
+          aria-live="polite"
+        >
+          {taskPreview(list, expanded)}
         </span>
-        {!expanded && (
-          <span
-            className="min-w-0 flex-1 truncate text-left text-ui-body text-ink"
-            aria-live="polite"
-          >
-            {preview}
-          </span>
-        )}
-        <ChevronDownIcon className={cn('ml-auto size-4', expanded && 'rotate-180')} />
+        <ChevronDownIcon className={cn('size-4', expanded && 'rotate-180')} />
       </Button>
       <ol
         id={id}
@@ -63,7 +66,7 @@ export function TodoBar({ list, embedded }: { list: SessionTodos; embedded: bool
         aria-label={t('chat.todo_list')}
         className="max-h-48 overflow-y-auto overscroll-contain px-3 pb-1"
       >
-        {todos.map((item) => {
+        {list.todos.map((item) => {
           const { icon: Icon, label: state, tone } = status[item.status];
           const settled = item.status === 'completed' || item.status === 'cancelled';
           return (

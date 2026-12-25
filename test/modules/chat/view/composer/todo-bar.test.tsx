@@ -48,15 +48,16 @@ it('expands the current checklist, reflects progress and collapses without losin
         arrow.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       });
     const list = host.querySelector('ol')!;
-    expect(button.textContent).toContain('1/3');
-    expect(button.textContent).toContain('Second');
+    const preview = button.querySelector('[aria-live="polite"]')!;
+    expect(button.querySelector('span')?.textContent).toBe('任务');
+    expect(preview.textContent).toBe('1/3 · Second');
     expect(button.getAttribute('aria-controls')).toBe(list.id);
     expect(list.hidden).toBe(true);
     await clickArrow();
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(list.hidden).toBe(false);
     expect(list.children).toHaveLength(4);
-    expect(button.textContent).toBe(`${t('chat.todo_list')} 1/3`);
+    expect(preview.textContent).toBe('2 进行中 · 2 已处理');
     expect(list.querySelector('[data-slot="spinner"]')).toBeNull();
     expect(list.querySelectorAll('li > svg')).toHaveLength(4);
     expect(Array.from(list.children, (row) => row.textContent)).toEqual([
@@ -71,22 +72,27 @@ it('expands the current checklist, reflects progress and collapses without losin
       ),
     );
     expect(list.hidden).toBe(false);
-    expect(button.textContent).toContain('2/3');
-    expect(button.textContent).not.toContain('Third');
+    expect(preview.textContent).toBe('1 进行中 · 3 已处理');
     await clickArrow();
     expect(list.hidden).toBe(true);
-    expect(button.textContent).toContain('Third');
+    expect(preview.textContent).toBe('2/3 · Third');
     await act(async () => button.click());
     expect(list.hidden).toBe(false);
     await render([todos[0]!]);
-    expect(button.textContent).toBe(`${t('chat.todo_list')} 1/1`);
+    expect(preview.textContent).toBe('1 已完成');
     await act(async () => button.click());
     expect(list.hidden).toBe(true);
-    expect(button.textContent).toContain(t('chat.todo_finished'));
-    await render([todos[3]!]);
-    expect(button.textContent).toContain(t('chat.todo_all_cancelled'));
+    expect(preview.textContent).toBe('1 已完成');
+    await render([todos[0]!, todos[3]!]);
+    expect(preview.textContent).toBe('1 已完成');
     await clickArrow();
-    expect(button.textContent).toBe(t('chat.todo_list'));
+    expect(list.hidden).toBe(false);
+    expect(preview.textContent).toBe('1 已完成');
+    await render([todos[3]!]);
+    expect(preview.textContent).toBe('0 已完成');
+    await clickArrow();
+    expect(list.hidden).toBe(true);
+    expect(preview.textContent).toBe('0 已完成');
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

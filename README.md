@@ -128,7 +128,7 @@ Type `/` to see what’s available in the current chat. Reviews need a Git repos
 
 ### Goals, background tasks, and subagents
 
-For multi-step work, the agent can keep a checklist above the composer. The bar shows progress and the current step. Select it to see the status of each step. The counter excludes cancelled steps. Ask the agent to revise or clear the list. An unfinished list stays available when you reopen the chat or compact its history.
+The Tasks bar above the composer shows progress and the current step. Expand it to see each step’s status. The in-progress count includes pending steps. The processed count includes completed and cancelled steps. Once all steps are done or cancelled, the summary shows only the number completed in both views. Cancelled steps don’t count toward progress or completion. Ask the agent to revise or clear the list. An unfinished list stays available when you reopen the chat or compact its history.
 
 | Need                                          | Use                | Example                                                                                                         |
 | --------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- |
