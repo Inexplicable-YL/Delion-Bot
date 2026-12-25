@@ -1,3 +1,4 @@
+import { AttemptLedger, registerAttempts } from './attempts';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { channel } from 'node:diagnostics_channel';
 import { RequestActivity } from './requests';
@@ -27,6 +28,7 @@ function outcome(value: Settlement) {
   return value.status;
 }
 export class TurnReport {
+  readonly attempts: AttemptLedger;
   private requests = new RequestActivity();
   private tools = new ToolActivity();
   private agent = new Intervals();
@@ -53,6 +55,7 @@ export class TurnReport {
     private identity: TurnIdentity,
     private now: () => number = () => performance.now(),
   ) {
+    this.attempts = new AttemptLedger(now);
     this.started = now();
   }
   observe = (event: AgentSessionEvent) => {
@@ -148,6 +151,7 @@ export class TurnReport {
         customMessages: this.customMessages,
       },
       requests: this.requests.snapshot(now),
+      attempts: this.attempts.close(),
       tools: this.tools.close(now),
     };
   }
@@ -155,10 +159,12 @@ export class TurnReport {
 export function observeTurn(session: Pick<AgentSession, 'subscribe'>, identity: TurnIdentity) {
   const report = new TurnReport(identity);
   const unsubscribe = session.subscribe(report.observe);
+  const release = registerAttempts(identity, report.attempts);
   let closed = false;
   return (settlement: Settlement) => {
     if (closed) return;
     closed = true;
+    release();
     unsubscribe();
     const summary = report.finish(settlement);
     if (summary && reports.hasSubscribers) reports.publish(summary);

@@ -254,9 +254,11 @@ export function guardStream(
           return true;
         };
         try {
+          metrics?.metering();
           account = meter?.(outbound, model);
           signal.throwIfAborted();
           dispatched = true;
+          metrics?.dispatch();
           const attempt = ++generation;
           const source = await waitFor(
             Promise.resolve(

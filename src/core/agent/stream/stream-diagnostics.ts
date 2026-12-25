@@ -1,5 +1,4 @@
-import type { MediaRemoval } from '../turn/provider/rejected-media-retry';
-type MediaStrategy = 'reduce' | 'omit' | MediaRemoval;
+import { routeAttempt, type MediaStrategy } from '../turn/runner/attempts';
 import type { WireHistory } from '../turn/provider/wire-observation';
 import {
   parseGatewayServerTiming,
@@ -25,6 +24,14 @@ import type { TraceScope } from '../../data/diagnostics/trace';
 const attempts = channel('nisyro.agent.model.attempt');
 
 export class StreamDiagnostics {
+  private readonly physical: ReturnType<typeof routeAttempt>;
+  private readonly turnAtStart?: string;
+  metering() {
+    this.physical?.metering();
+  }
+  dispatch() {
+    this.physical?.dispatch();
+  }
   private readonly started = performance.now();
   private readonly startedAt = Date.now();
   wire?: ReturnType<WireHistory['begin']>;
@@ -85,6 +92,8 @@ export class StreamDiagnostics {
     private readonly scope: TraceScope | undefined,
     private readonly summary: boolean,
   ) {
+    this.turnAtStart = scope?.turnId;
+    this.physical = routeAttempt(scope, summary);
     this.parentId = (summary ? scope?.compactionId : undefined) ?? scope?.attemptId;
     if (scope && !summary) scope.attemptId = this.id;
   }
@@ -161,12 +170,28 @@ export class StreamDiagnostics {
       cacheReadTokens: usage.cacheRead,
       cacheWriteTokens: usage.cacheWrite,
     };
-    const { sessionId, turnId } = this.scope ?? {};
+    this.physical?.finish({
+      reason: isSteeringBoundary(message) ? 'steered' : message.stopReason,
+      usage,
+      status: this.status,
+      failure,
+      retry,
+      mediaFallback: this.fallback,
+      images: this.images,
+      omitted: this.media?.omitted ?? 0,
+      remembered: this.remembered,
+      requestBytes: this.payload?.bytes,
+      firstOutputMs: metrics.firstOutputMs ?? undefined,
+      headerWaitMs: this.timing?.headerWaitMs,
+      gapMs: metrics.longestEventGapMs,
+    });
+    const sessionId = this.scope?.sessionId;
+    const turnId = this.turnAtStart;
     if (this.scope && sessionId)
       auditWriter.write({
         area: 'model_attempts',
         database: () => hostPorts().database(),
-        correlation: this.scope.correlation(),
+        correlation: { sessionId, turnId },
         sql: `INSERT INTO model_attempts
           (session_id, metrics, turn_id, attempt_id, parent_id, created_at)
           VALUES (?, ?, ?, ?, ?, ?)`,

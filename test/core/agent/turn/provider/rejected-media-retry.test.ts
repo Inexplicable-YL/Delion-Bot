@@ -1,3 +1,6 @@
+import { TraceScope } from '../../../../../src/core/data/diagnostics/trace';
+import { observeTurn } from '../../../../../src/core/agent/turn/runner/report';
+import { auditWriter } from '../../../../../src/core/data/diagnostics/audit-writer';
 import { channel } from 'node:diagnostics_channel';
 import { expect, it, vi } from 'vitest';
 import {
@@ -219,3 +222,62 @@ it.each(['open', 'next'])(
     if (phase === 'next') expect(release).toHaveBeenCalledTimes(1);
   },
 );
+
+it('reports each actual send to the originating turn when the provider rejects media', async () => {
+  const reports: unknown[] = [];
+  const channelName = channel('nisyro.agent.turn.report');
+  const receive = (record: unknown) => {
+    reports.push(record);
+  };
+  const spy = vi.spyOn(auditWriter, 'write').mockReturnValue(true);
+  const sessionId = 'media-accounting';
+  const turnId = 'one';
+  let active = turnId;
+  const scope = new TraceScope(sessionId, () => active);
+  const off = observeTurn(
+    { subscribe: () => () => {} },
+    { sessionId, turnId, source: 'direct', readOnly: false },
+  );
+  channelName.subscribe(receive);
+  try {
+    const sent: string[][] = [];
+    const run = guardStream(
+      (_model, request) => {
+        sent.push(images(request));
+        if (sent.length === 3) active = 'following';
+        return outcome(sent.length <= 2 ? reject : undefined);
+      },
+      vi.fn(),
+      undefined,
+      undefined,
+      scope,
+    );
+    const reply = await (await run(model, context)).result();
+    off({ status: 'completed' });
+    expect(reply.stopReason).toBe('stop');
+    expect(sent).toEqual([['old', 'new'], ['old'], []]);
+    expect(reports).toMatchObject([
+      {
+        turnId,
+        attempts: {
+          main: {
+            sent: 3,
+            settled: 3,
+            failed: 2,
+            completed: 1,
+            usage: { input: 46 },
+            discardedUsage: { input: 34 },
+            media: { scheduled: 2, resent: 2, recovered: 1, omitted: 3 },
+          },
+          compaction: { sent: 0 },
+        },
+      },
+    ]);
+    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy.mock.calls.at(-1)?.[0]).toMatchObject({ correlation: { sessionId, turnId } });
+  } finally {
+    off({ status: 'failed' });
+    channelName.unsubscribe(receive);
+    spy.mockRestore();
+  }
+});
