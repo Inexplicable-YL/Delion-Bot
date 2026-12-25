@@ -2,6 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
 import { runtimeContextDetails } from '../runtime-context';
 import { reminderLedgerSummary } from '../system-reminder/state';
+import { validTodoEnvelope, todoReminderType } from '../system-reminder/todo-history';
 
 type Estimate = (message: AgentMessage) => number;
 type CustomMessage = Extract<AgentMessage, { role: 'custom' }>;
@@ -25,6 +26,13 @@ const scriptDetails = z.object({
 
 const reminderCategories: Readonly<Record<string, string>> = {
   'nisyro-context': 'runtime',
+  'nisyro-reminder-todo-state': 'checklist',
+  'nisyro-reminder-skill-catalog': 'catalog',
+  'nisyro-reminder-ask-user-guidance': 'guidance',
+  'nisyro-reminder-media-output': 'guidance',
+  'nisyro-reminder-async-audit': 'guidance',
+  'nisyro-reminder-skill-evolution': 'guidance',
+  'nisyro-reminder-secret-env': 'guidance',
   'nisyro-background-tasks': 'tasks',
   'nisyro-permissions': 'permissions',
   'nisyro-project-instructions': 'project',
@@ -42,6 +50,24 @@ const reminderCategories: Readonly<Record<string, string>> = {
 };
 
 function reminderDetails(message: CustomMessage) {
+  if (message.customType === todoReminderType) {
+    const marker = validTodoEnvelope(message);
+    if (!marker) return { provider: 'todo-state', malformed: true };
+    return {
+      provider: 'todo-state',
+      reason: marker.reason,
+      level: marker.level,
+      assistantIterations: marker.iterations,
+      userMessages: marker.users,
+      compact: marker.compact,
+      ptc: marker.ptc,
+    };
+  }
+  if (
+    message.customType.startsWith('nisyro-reminder-') &&
+    Object.hasOwn(reminderCategories, message.customType)
+  )
+    return { provider: message.customType.slice('nisyro-reminder-'.length) };
   const runtime = runtimeContextDetails(message);
   if (runtime) {
     const sections = Object.entries(runtime.sections)

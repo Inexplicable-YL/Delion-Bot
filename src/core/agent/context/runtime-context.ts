@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { questionPolicyPrompt, type QuestionPolicy } from '../../capabilities/ask-user';
 import { textTokens } from './text-cost';
 import { segmentStart } from './request-prefix';
 import { escapeQuotedTags, systemReminderService } from './system-reminder';
@@ -68,6 +69,7 @@ export function runtimeContextUpdate(
   messages: readonly AgentMessage[],
   current: RuntimeContextSections,
   usage: {
+    questionPolicy?: QuestionPolicy;
     modelId?: string;
     tokens: number;
     window: number;
@@ -90,6 +92,10 @@ export function runtimeContextUpdate(
     }
   }
   const previous = complete ? latest : undefined;
+  if (usage.questionPolicy) {
+    const policy = questionPolicyPrompt(usage.questionPolicy, previous?.sections.question_policy);
+    if (policy) current = { ...current, question_policy: policy };
+  }
   const sections: RuntimeContextSections = previous
     ? changedContextSections(previous.sections, current)
     : { ...current, docs: null };

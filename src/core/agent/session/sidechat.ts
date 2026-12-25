@@ -131,6 +131,8 @@ async function createSide(parentId: string): Promise<Side> {
     branch,
   );
   const session = await openPiSession({
+    reminderFramework: 'sidechat',
+    systemReminders: () => ({ workspace: meta.project_id ? 'project' : 'chat' }),
     cwd,
     inMemory,
     selection,

@@ -10,7 +10,8 @@ type SectionGroup = {
 const sectionGroups: readonly SectionGroup[] = [
   { name: 'context-budget', sections: ['context_budget'], priority: 'critical' },
   { name: 'active-goal', sections: ['goal', 'goal_round', 'goal_budget'] },
-  { name: 'user-context', sections: ['question_policy', 'user_background'] },
+  { name: 'ask-user-policy', sections: ['question_policy'], priority: 'critical' },
+  { name: 'user-context', sections: ['user_background'] },
   { name: 'agent-capabilities', sections: ['loaded_connectors', 'program_storage'] },
   { name: 'workspace-instructions', sections: ['scoped_directory_instructions', 'docs'] },
 ];
@@ -67,6 +68,15 @@ function sectionProvider({ name, sections, priority }: SectionGroup): SystemRemi
 }
 
 export const systemReminderProviders: readonly SystemReminderProvider[] = [
+  {
+    name: 'pending-session',
+    priority: 'critical',
+    build: ({ pending }) =>
+      pending
+        ?.map((text) => text.trim())
+        .filter(Boolean)
+        .join('\n\n'),
+  },
   ...sectionGroups.map(sectionProvider),
   {
     name: 'unclassified-context',

@@ -27,7 +27,12 @@ export interface ReminderCadenceState {
 function messageHasTool(message: AgentMessage, names: ReadonlySet<string>) {
   if (message.role === 'assistant')
     return message.content.some((block) => block.type === 'toolCall' && names.has(block.name));
-  return message.role === 'toolResult' && names.has(message.toolName);
+  return (
+    message.role === 'toolResult' &&
+    (names.has(message.toolName) ||
+      (message.toolName === 'run_code' &&
+        message.nestedCalls?.calls.some((call) => names.has(call.name) && call.status === 'ok')))
+  );
 }
 
 function countsAsIteration(message: AgentMessage) {
@@ -47,7 +52,7 @@ export function reminderCadence(
     if (message.role === 'custom' && message.customType === rule.customType) latestReminder = index;
     if (tools.size && messageHasTool(message, tools)) latestInspection = index;
   }
-  const baseline = Math.max(latestReminder, latestInspection);
+  const baseline = Math.max(start - 1, latestReminder, latestInspection);
   let iterations = 0;
   let turns = 0;
   for (let index = baseline + 1; index < messages.length; index++) {

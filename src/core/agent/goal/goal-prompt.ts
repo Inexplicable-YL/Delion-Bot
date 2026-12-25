@@ -19,6 +19,7 @@ Budget:
 - Automatic work stops at the round or resource limit.${goal.budget && Object.keys(goal.budget.limits).length ? ` Resource limits: ${JSON.stringify(goal.budget.limits)}.` : ''}${goal.budget?.verify ? ' Independent read-only review is enabled. Include the deliverables, checks and evidence in the completion reason. Address any findings before resubmitting.' : ''}
 
 Work from evidence:
+If todo_write is available, use it to track meaningful multi-step work. Keep the checklist current. Summarize newly completed steps in the user’s language when reporting progress. A checklist change alone never proves progress or completion.
 Use the current worktree and external state as authoritative. Previous conversation context can help locate relevant work, but inspect the current state before relying on it. Improve, replace, or remove existing work as needed to satisfy the actual objective.
 
 No-progress check:

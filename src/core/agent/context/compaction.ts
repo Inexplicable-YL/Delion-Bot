@@ -18,6 +18,12 @@ export function hasCompactionProgress(
   let needed = Math.min(8192, Math.ceil(window / 2));
   for (let i = branch.length - 1; i > previous; i--) {
     for (const message of sessionEntryToContextMessages(branch[i]!)) {
+      if (
+        message.role === 'custom' &&
+        !message.display &&
+        message.customType.startsWith('nisyro-reminder-')
+      )
+        continue;
       needed -= estimate(message);
       if (needed <= 0) return true;
     }

@@ -8,7 +8,6 @@ import { syncRemoteContext, type RemoteContext } from '../remote/context';
 import { gateDomainCommands } from './permissions/domain';
 import { executeDomainCommand } from '../capabilities/command-dispatch';
 import { ToolError } from '../capabilities/domain-tools';
-import { ASK_USER_PROMPT } from '../capabilities/ask-user';
 import { commandPrompt, type Command } from '../capabilities/commands';
 import {
   SITE_DEPLOY_DESCRIPTION,
@@ -138,7 +137,6 @@ export function agentEnvironment() {
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
       const meta = row(sessionId);
-      const asks = taskParent && !meta.parent_id ? ASK_USER_PROMPT : '';
       const mode = executionMode(meta);
       const owner = ownerRow(meta);
       const directories = scopedDirectories(meta);
@@ -158,6 +156,7 @@ export function agentEnvironment() {
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
       const selectedSkills = new Map<string, SkillOrigin>();
+      let advertisedSkills: Skill[] = [];
       const skillReferences = (
         items: {
           name: string;
@@ -247,7 +246,6 @@ ${
 }
 - Follow the current permission mode for installation. If the destination cannot be written with the available permissions, explain what access is needed; do not silently install elsewhere.`,
 
-          asks,
           instruction ? `## Additional user instructions\n${instruction}` : '',
         ].filter(Boolean),
         ptc: {
@@ -342,6 +340,10 @@ ${content}
         restricted: true,
         scopedResources: {
           selectedSkills,
+          skillCatalog: () => [
+            ...advertisedSkills,
+            ...(remote && readPermissionMode(owner.id) === 'full' ? mirroredSkills.values() : []),
+          ],
           agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
             path: path,
             content: content,
@@ -357,8 +359,9 @@ ${content}
               ({ enabled, name, disableModelInvocation }) =>
                 enabled && !disableModelInvocation && !skills.has(name),
             );
+            advertisedSkills = [...skills.values(), ...skillReferences(global)];
             const skillPrompt = skillCatalogPrompt(
-              [...skills.values(), ...skillReferences(global)],
+              advertisedSkills,
               pi.formatSkillsForPrompt,
               window,
               branch,

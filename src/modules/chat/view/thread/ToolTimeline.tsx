@@ -2,6 +2,7 @@ import { t as i18nT } from '../../../../core/protocol/i18n';
 import { useChatDisplay } from '../display-settings';
 import {
   CodeBracketIcon,
+  ClipboardDocumentCheckIcon,
   CommandLineIcon,
   DocumentMagnifyingGlassIcon,
   DocumentPlusIcon,
@@ -90,6 +91,8 @@ const verbs: Record<string, { doing: string; done: string; noun: string }> = {
   task_stop: { doing: 'chat.stopping_task', done: 'chat.stop_task', noun: 'chat.times' },
   task: { doing: 'chat.sub_agent_is_processing', done: 'chat.sub_agent', noun: 'chat.tasks' },
   ask_user: { doing: 'chat.inquiring', done: 'chat.question', noun: 'chat.times' },
+  todo_write: { doing: 'chat.todo_updating', done: 'chat.todo_updated', noun: 'chat.times' },
+  todo_read: { doing: 'chat.todo_reading', done: 'chat.todo_read', noun: 'chat.times' },
   get_goal: { doing: 'chat.viewing_target', done: 'chat.view_goals', noun: 'chat.times' },
   update_goal: { doing: 'chat.updating_target', done: 'chat.update_target', noun: 'chat.times' },
   exit_plan_mode: {
@@ -134,6 +137,8 @@ const icons: Record<string, ReactNode> = {
   web_fetch: <LinkIcon className="size-4" />,
   task: <UserGroupIcon className="size-4" />,
   ask_user: <QuestionMarkCircleIcon className="size-4" />,
+  todo_write: <ClipboardDocumentCheckIcon className="size-4" />,
+  todo_read: <ClipboardDocumentCheckIcon className="size-4" />,
   get_goal: <FlagIcon className="size-4" />,
   update_goal: <FlagIcon className="size-4" />,
   exit_plan_mode: <DocumentTextIcon className="size-4" />,

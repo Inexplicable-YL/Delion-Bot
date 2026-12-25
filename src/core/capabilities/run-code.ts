@@ -7,6 +7,8 @@ import {
 import { catalogBudget, type CatalogModel } from './catalog/definition';
 import { inspectStoredValues, type SavedValues } from './catalog/stored';
 import { ProgramTaskReads } from '../agent/tasks/program-reads';
+import { ProgramTodos } from './todo';
+import { readTodoResult } from '../protocol/todo';
 import { toolFacts, type ExecutionFacts } from '../agent/tools/execution-facts';
 import { on } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -311,6 +313,7 @@ export function createRunCodeTool(
       const stop = new AbortController();
       const cancellation = AbortSignal.any([limit.signal, stop.signal]);
       using taskReads = new ProgramTaskReads();
+      const todos = new ProgramTodos();
       const savedOutputs: SavedProgramOutput[] = [];
       const programOutput = createProgramOutput(
         session,
@@ -337,7 +340,14 @@ export function createRunCodeTool(
       const executionFacts = new Map<string, ExecutionFacts>();
       const connectorSchemas = new Map<string, ConnectorSchemaRecord>();
       const update = () =>
-        onUpdate?.({ content: [], details: { calls: [...calls], previews: { ...previews } } });
+        onUpdate?.({
+          content: [],
+          details: {
+            calls: [...calls],
+            previews: { ...previews },
+            ...(todos.result && { todoResult: todos.result }),
+          },
+        });
       const finish = (text: string, isError: boolean, errorCode?: string) => {
         const content: (TextContent | ImageContent)[] = [{ type: 'text', text }];
         let imageLimit = maxImages;
@@ -378,6 +388,7 @@ export function createRunCodeTool(
           content,
           details: {
             previews,
+            ...(todos.result && { todoResult: todos.result }),
             ...(siteDeployments.length && { siteDeployments }),
             ...(savedOutputs.length && { savedOutputs: [...savedOutputs] }),
             ...(executionFacts.size && { executionFacts: Object.fromEntries(executionFacts) }),
@@ -420,7 +431,9 @@ export function createRunCodeTool(
         });
         update();
         const { result, isError, toolCall, durationMs } = await withDeadline(limit, () =>
-          taskReads.run(() => context.executeTool(name, args, { signal: cancellation })),
+          taskReads.run(() =>
+            todos.run(() => context.executeTool(name, args, { signal: cancellation })),
+          ),
         );
         cancellation.throwIfAborted();
         const text = result.content
@@ -459,6 +472,10 @@ export function createRunCodeTool(
           ...(isError && { error: text.slice(0, 500) }),
         };
         const facts = toolFacts(name, result.details);
+        if (!isError && name === 'todo_write') {
+          const written = readTodoResult(result.details);
+          if (written) todos.result = { ...written, source: toolCall.id };
+        }
         if (facts) executionFacts.set(toolCall.id, facts);
         if (!isError && name === TOOL_SEARCH_TOOL) {
           for (const record of connectorRecords(result.details)) {

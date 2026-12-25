@@ -128,6 +128,8 @@ Type `/` to see what’s available in the current chat. Reviews need a Git repos
 
 ### Goals, background tasks, and subagents
 
+For multi-step work, the agent can keep a checklist above the composer. Select the bar to see each step, its priority and status. The counter excludes cancelled steps. Ask the agent to revise or clear the list. An unfinished list stays available when you reopen the chat or compact its history.
+
 | Need                                          | Use                | Example                                                                                                         |
 | --------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- |
 | Reach a verifiable outcome                    | Goal               | `/goal Fix broken links, rerun the checker, and list any remaining failures`                                    |

@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ChatBubbleLeftIcon,
+  ClipboardDocumentCheckIcon,
   ChevronDownIcon,
   ClockIcon as History,
   EllipsisHorizontalIcon,
@@ -28,6 +29,8 @@ import {
 } from '../../../../ui/DropdownMenu';
 import { ChatComposer } from '../composer/ChatComposer';
 import { GoalBar } from '../composer/GoalBar';
+import { TodoBar } from '../composer/TodoBar';
+import { sessionTodos } from './session-todos';
 import { MessageQueue } from '../composer/MessageQueue';
 import { addChatReferenceFolder, useChatDrafts } from '../composer/drafts';
 import { ChatPermissionRequest } from '../permission/ChatPermissionRequest';
@@ -375,6 +378,8 @@ function ChatSessionView({
   });
   const clearedBefore = useTaskHistory((state) => state.clearedBefore[active]);
   const history = compacted ? transcript?.history : undefined;
+  const todos =
+    chat && sessionTodos((compacted && messagesAfterCompaction) || chat.messages, history);
   const tasks = chat
     ? sessionTasks(chat, compacted ? transcript?.tasks : undefined, taskHistory, clearedBefore)
     : [];
@@ -421,6 +426,7 @@ function ChatSessionView({
                 onCommand={chatState.runGoal}
               />
             )}
+            {todos && <TodoBar key={active} list={todos} embedded={floating} />}
             <MessageQueue sessionId={active} embedded={floating} />
           </div>
         }
@@ -560,6 +566,15 @@ function ChatSessionView({
               onClick={() => setFloatingMode('expanded')}
             >
               <FlagIcon />
+            </IconButton>
+          )}
+          {compact && todos && (
+            <IconButton
+              aria-label={i18nT('chat.todo_expand')}
+              title={i18nT('chat.todo_expand')}
+              onClick={() => setFloatingMode('expanded')}
+            >
+              <ClipboardDocumentCheckIcon />
             </IconButton>
           )}
           {compact && hasQueuedMessages && (

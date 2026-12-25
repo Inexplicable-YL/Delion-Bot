@@ -204,6 +204,62 @@ async function requestTool(id: string, name: string, args: object) {
   };
 }
 
+it('persists checklist events across requests, compaction, reload and clearing', async () => {
+  const id = (await newSession(null)).sessionId!;
+  const todos = [{ content: 'Inspect the files', priority: 'high', status: 'in_progress' }];
+  const write = await requestTool(id, 'todo_write', { todos });
+  expect(JSON.parse(write.output)).toMatchObject({ active: 1 });
+  expect(write.text.match(/<todo-state>/g)).toHaveLength(1);
+  expect(write.text.match(/<ask-user-guidance>/g)).toHaveLength(1);
+  expect(write.text.match(/<async-audit>/g)).toHaveLength(1);
+  const read = await requestTool(id, 'todo_read', {});
+  expect(JSON.parse(read.output).items).toMatchObject(todos);
+  expect(read.text.match(/<todo-state>/g)).toHaveLength(1);
+  const session = live.get(id)!.session;
+  vi.spyOn(session.settingsManager, 'getCompactionKeepRecentTokens').mockReturnValue(1);
+  await session.compact('--trim');
+  expect(
+    session.sessionManager
+      .getBranch()
+      .some((item) => item.type === 'custom' && item.customType === 'nisyro-todo-checkpoint'),
+  ).toBe(true);
+  await runLocalSessionCommand(id, 'reload', '');
+  const restored = await requestTool(id, 'todo_read', {});
+  expect(JSON.parse(restored.output).items).toMatchObject(todos);
+  expect(restored.text).toContain('recovered after context compaction');
+  const conflict = await requestTool(id, 'todo_write', { todos: [], expectedRevision: 'stale' });
+  expect(conflict.output).toContain('checklist has changed');
+  await requestTool(id, 'todo_write', {
+    todos: [],
+    expectedRevision: JSON.parse(restored.output).revision,
+  });
+  const cleared = await requestTool(id, 'todo_read', {});
+  expect(JSON.parse(cleared.output).items).toEqual([]);
+});
+
+it('preserves the final successful nested checklist write and supports reads in a program', async ({
+  onTestFinished,
+}) => {
+  state.disabled = ['save_run_code_script'];
+  onTestFinished(() => {
+    state.disabled = ['run_code', 'save_run_code_script'];
+  });
+  const id = (await newSession(null)).sessionId!;
+  const todos = [{ content: 'Check delivery', priority: 'medium', status: 'pending' }];
+  const result = await requestTool(id, 'run_code', {
+    code:
+      'await tools.todo_write({todos:[]}); await tools.todo_write(' +
+      JSON.stringify({ todos }) +
+      '); return (await tools.todo_read({})).data',
+  });
+  expect(JSON.parse(result.output).items).toMatchObject(todos);
+  expect(result.text).toContain('Call checklist tools inside run_code');
+  const restored = await requestTool(id, 'run_code', {
+    code: 'return (await tools.todo_read({})).data',
+  });
+  expect(JSON.parse(restored.output).items).toMatchObject(todos);
+});
+
 it('advertises skills installed between turns in the same live session', async () => {
   const id = (await newSession(null)).sessionId!;
   server.enqueue(reply('Ready'));

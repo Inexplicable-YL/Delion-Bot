@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
-import { backgroundTaskCadence } from './cadence';
+import { BACKGROUND_CADENCE_INTERVAL, reminderCadence } from './cadence';
+import { effectiveInterval, type ReminderPolicy } from './policy';
 import { admitSystemReminder } from './admission';
 import { normalizeTasks } from './providers';
 import { systemReminderService } from './service';
@@ -16,6 +17,7 @@ const storedTasks = z.object({
     }),
   ),
   idleRounds: z.number().int().nonnegative().optional(),
+  level: z.number().int().nonnegative().optional(),
 });
 
 function backgroundTaskDetails(message: AgentMessage) {
@@ -24,6 +26,7 @@ function backgroundTaskDetails(message: AgentMessage) {
   if (!parsed.success) return;
   return {
     tasks: normalizeTasks(parsed.data.tasks),
+    level: parsed.data.level ?? 0,
     ...(parsed.data.idleRounds !== undefined && { idleRounds: parsed.data.idleRounds }),
   };
 }
@@ -41,7 +44,9 @@ function sameTasks(left: readonly SystemReminderTask[], right: readonly SystemRe
 export function backgroundTaskReminderUpdate(
   messages: readonly AgentMessage[],
   tasks: readonly SystemReminderTask[],
+  policy?: ReminderPolicy,
 ) {
+  if (policy?.enabled === false) return;
   const current = normalizeTasks(tasks);
   let previous: ReturnType<typeof backgroundTaskDetails>;
   let compacted = false;
@@ -57,8 +62,14 @@ export function backgroundTaskReminderUpdate(
   }
   if (previous && sameTasks(previous.tasks, current)) {
     if (!current.length) return;
-    const cadence = backgroundTaskCadence(messages);
-    if (!cadence.due) return;
+    const cadence = reminderCadence(messages, {
+      customType: backgroundTaskMessage,
+      interval: BACKGROUND_CADENCE_INTERVAL,
+      inspectionTools: ['task_list', 'task_output'],
+    });
+    const level = cadence.lastInspectionIndex > cadence.lastReminderIndex ? 0 : previous.level;
+    const interval = effectiveInterval(level, policy?.intervals, [BACKGROUND_CADENCE_INTERVAL])!;
+    if (cadence.iterations < interval) return;
     const content = systemReminderService.build({
       backgroundTasks: current,
       backgroundTaskAge: cadence.iterations,
@@ -68,7 +79,11 @@ export function backgroundTaskReminderUpdate(
       customType: backgroundTaskMessage,
       content,
       display: false,
-      details: { tasks: current, idleRounds: cadence.iterations },
+      details: {
+        tasks: current,
+        idleRounds: cadence.iterations,
+        ...(policy?.intervals && { level: level + 1 }),
+      },
       timestamp: Date.now(),
     };
   }
