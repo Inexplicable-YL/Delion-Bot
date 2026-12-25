@@ -10,8 +10,8 @@ for (const key of ['NISYRO_SMOKE_BASE_URL', 'NISYRO_SMOKE_API_KEY', 'NISYRO_SMOK
   if (!env[key]) throw new Error(`缺少环境变量 ${key}`);
 const root = resolve(process.argv[2] || '.');
 const profile = mkdtempSync(join(tmpdir(), 'nisyro-agent-smoke-'));
-app.setPath('userData', profile);
-app.setPath('documents', profile);
+app.setPath('userData', mkdtempSync(join(profile, 'data-')));
+app.setPath('documents', mkdtempSync(join(profile, 'documents-')));
 process.argv.push('--terminal-smoke-test');
 
 app.once('browser-window-created', (_event, window) => {
@@ -54,7 +54,7 @@ async function run(window: BrowserWindow) {
 
   const ask = async (sessionId: string, text: string, context: string[] = []) => {
     const chat = await call(
-      `window.nisyro.bridge.invoke('agent:ask', ${JSON.stringify({ sessionId, text, attachments: [], context })})`,
+      `window.nisyro.bridge.invoke('agent:ask', ${JSON.stringify({ sessionId, text, attachments: [], comments: [], context })})`,
     );
     const reply = chat.messages.at(-1);
     console.log(
