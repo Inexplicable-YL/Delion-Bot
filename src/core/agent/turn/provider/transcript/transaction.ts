@@ -1,3 +1,5 @@
+import { repairChat } from './chat-repair';
+import { repairResponses } from './response-repair';
 import { channel } from 'node:diagnostics_channel';
 import { createHash } from 'node:crypto';
 import { types } from 'node:util';
@@ -7,7 +9,14 @@ import { shapeOf } from './records';
 const observations = channel('nisyro.agent.request.exchanges');
 export function prepareTranscript(api: string, payload: unknown) {
   const shape = shapeOf(payload, api);
-  const repair = shape === 'messages' ? repairMessages(payload) : undefined;
+  const repair =
+    shape === 'messages'
+      ? repairMessages(payload)
+      : shape === 'chat'
+        ? repairChat(payload)
+        : shape === 'responses' && (api === 'openai-responses' || api === 'openai-codex-responses')
+          ? repairResponses(payload)
+          : undefined;
   const actual = repair?.payload ?? payload;
   if (observations.hasSubscribers) {
     const report = inspectExchanges(actual, api);
