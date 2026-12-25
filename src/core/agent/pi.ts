@@ -332,6 +332,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
                 })
               : execute();
           const result = await (audit ? audit.execute(id, invoke) : invoke());
+          if (signal?.aborted && result.isError) return result;
           signal?.throwIfAborted();
           return cancellation.aborted ? permissionChanged() : result;
         } finally {
