@@ -1,3 +1,5 @@
+import { TurnCapture } from '../turn/runner/capture';
+import { TurnSettlement } from '../turn/runner/settlement';
 import { sessionCompaction } from '../turn/runner/compaction/session';
 import { waitingQuestion } from '../turn/execution/question-result';
 import { cancelQuestion, scheduleQuestion } from '../turn/runner/question-timeout';
@@ -1068,8 +1070,7 @@ async function runTurn(
   let failure: string | undefined;
   let stopNotice: string | undefined;
   const startedAt = new Date().toISOString();
-  let before: changes.DirectorySnapshot | null = null;
-  let captureError: string | undefined;
+
   const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
   const compaction = sessionCompaction(entry, {
@@ -1085,27 +1086,20 @@ async function runTurn(
     source: child ? 'subagent' : typeof source === 'object' ? 'scheduled' : source,
     readOnly: run.readOnly === true,
   });
+  const remote = isRemoteSession(meta);
+  const capture = new TurnCapture<changes.DirectorySnapshot>({
+    sessionId: id,
+    turnId,
+    mode: remote ? 'remote' : child ? 'child' : chat ? 'chat' : 'project',
+    remoteReason: i18nT('core.remote_sessions_do_not'),
+    startChat: () => chatFiles.startChatTurn(id, turnId),
+    baseline: () => changes.captureTurnDirectory(id, turnId, entry.cwd, scoped),
+    save: (before) => changes.saveTurnBaseline(id, turnId, before),
+    onSaveError: (error) => console.error(i18nT('core.failed_to_record_pre_2'), error),
+  });
+  let primaryFailure = false;
   try {
-    if (isRemoteSession(meta)) captureError = i18nT('core.remote_sessions_do_not');
-    else if (!child && chat)
-      run.captured = chatFiles.startChatTurn(id, turnId).then(
-        () => {},
-        (error: unknown) => {
-          captureError = error instanceof Error ? error.message : String(error);
-        },
-      );
-    else if (!child)
-      run.captured = changes.captureTurnDirectory(id, turnId, entry.cwd, scoped).then(
-        async (snapshot) => {
-          before = snapshot;
-          await changes.saveTurnBaseline(id, turnId, snapshot).catch((error: unknown) => {
-            console.error(i18nT('core.failed_to_record_pre_2'), error);
-          });
-        },
-        (error: unknown) => {
-          captureError = error instanceof Error ? error.message : String(error);
-        },
-      );
+    run.captured = capture.start();
     await entry.hooks?.begin(
       turnId,
       entry.session.messages.some((message) => message.role === 'user'),
@@ -1120,12 +1114,34 @@ async function runTurn(
       child,
     ));
   } catch (error) {
+    primaryFailure = true;
     status = run.cancelled ? 'stopped' : 'failed';
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
     report.finalizing();
     const hookHalted = Boolean(entry.hooks?.halted);
+    const settlement = new TurnSettlement({
+      sessionId: id,
+      turnId,
+      current: () => entry.run === run,
+      release() {
+        entry.run = undefined;
+        liveSteps.delete(id);
+        liveProjection.delete(id);
+        liveThinking.delete(id);
+      },
+      finish: finishRun,
+      report: () =>
+        report({
+          status: status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+          cancelled: run.cancelled,
+          goalLimited: run.goalLimited,
+          runaway: run.runaway,
+          hookHalted,
+          compaction: compaction.snapshot(),
+        }),
+    });
     try {
       if (status !== 'completed' && entry.hooks) {
         run.finishing = true;
@@ -1136,59 +1152,55 @@ async function runTurn(
           })
           .catch((error: unknown) => console.error(error));
       }
-      reconcilePendingInputs(id);
-      settleTurn(
-        id,
-        turnId,
-        status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
-        failure,
+      settlement.record('inputs', () => reconcilePendingInputs(id));
+      settlement.record('turn', () =>
+        settleTurn(
+          id,
+          turnId,
+          status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+          failure,
+        ),
       );
       run.finishing = true;
-      stopGoalClock(entry);
-      limitGoal(entry);
+      settlement.record('clock', () => {
+        stopGoalClock(entry);
+        limitGoal(entry);
+      });
       const activeGoal = entry.goal?.status === 'active' ? entry.goal : undefined;
       if (activeGoal && (!awaitingAnswer || run.cancelled))
-        saveGoal(entry, { ...activeGoal, status: 'paused' });
-      let changesError: string | undefined;
-      try {
-        await run.captured;
-        if (chat) {
-          await chatFiles.endChatTools(id);
-          await chatFiles.freezeChatTurn(
-            meta.parent_id ?? id,
+        settlement.record('goal', () => saveGoal(entry, { ...activeGoal, status: 'paused' }));
+      const changesError = await capture.settle({
+        chat,
+        remote,
+        child: Boolean(child),
+        endChat: () => chatFiles.endChatTools(id),
+        endProject: () => projectHistory.endProjectTools(id),
+        freezeChat: (problem) =>
+          chatFiles.freezeChatTurn(meta.parent_id ?? id, id, turnId, startedAt, status, problem),
+        freezeProject: (before, problem) =>
+          changes.freezeTurnChanges(
             id,
             turnId,
+            entry.cwd,
             startedAt,
             status,
-            captureError,
-          );
-        } else {
-          if (!isRemoteSession(meta)) await projectHistory.endProjectTools(id);
-          if (!child)
-            await changes.freezeTurnChanges(
-              id,
-              turnId,
-              entry.cwd,
-              startedAt,
-              status,
-              before,
-              captureError,
-              scoped,
-            );
-        }
-      } catch (error) {
-        changesError = error instanceof Error ? error.message : String(error);
-      }
+            before,
+            problem,
+            scoped,
+          ),
+      });
       const orphaned = takeSteers(entry, run);
       const archived = Boolean(row(id).archived);
       if (archived) for (const { inputId } of orphaned) removePendingInput(id, inputId);
       const lostNotices = undeliveredNotices(run);
       try {
-        releaseChatAttachments([
-          ...attachments,
-          ...run.steers.flatMap((steer) => steer.input.attachments),
-          ...(archived ? orphaned.flatMap((steer) => steer.input.attachments) : []),
-        ]);
+        settlement.record('attachments', () =>
+          releaseChatAttachments([
+            ...attachments,
+            ...run.steers.flatMap((steer) => steer.input.attachments),
+            ...(archived ? orphaned.flatMap((steer) => steer.input.attachments) : []),
+          ]),
+        );
         const finishedThinking = [...(liveThinking.get(id) ?? [])].filter(
           ([, time]) => time.finishedAt !== undefined,
         );
@@ -1210,13 +1222,11 @@ async function runTurn(
               at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
             }),
           });
-        if (status === 'completed' && !archived) await compaction.evaluate('settlement');
-        entry.hooks?.finish();
-        if (archived) await entry.hooks?.end('archive');
-        entry.run = undefined;
-        liveSteps.delete(id);
-        liveProjection.delete(id);
-        liveThinking.delete(id);
+        if (status === 'completed' && !archived)
+          await settlement.perform('compaction', () => compaction.evaluate('settlement'));
+        settlement.record('hooks', () => entry.hooks?.finish());
+        if (archived) await settlement.perform('close', () => entry.hooks?.end('archive'));
+        settlement.release();
         if (entry.session.sessionFile) storeSessionFile(id, entry.session.sessionFile);
         touch(id, entry);
         runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
@@ -1276,15 +1286,13 @@ async function runTurn(
             notifier.notifyRunFinished(id, status);
           }
         }
-        checkpointSession(id, entry.session.sessionFile ?? '');
-        if (entry.stale) disposeLive(id, entry);
+        settlement.record('checkpoint', () =>
+          checkpointSession(id, entry.session.sessionFile ?? ''),
+        );
+        if (entry.stale) settlement.record('dispose', () => disposeLive(id, entry));
       } finally {
-        if (entry.run === run) {
-          entry.run = undefined;
-          liveSteps.delete(id);
-          liveProjection.delete(id);
-          liveThinking.delete(id);
-        }
+        if (!settlement.did('hooks')) settlement.record('hooks', () => entry.hooks?.finish());
+        settlement.release();
       }
       if (!archived) {
         if (!run.cancelled || run.cancelled === 'goal')
@@ -1297,16 +1305,11 @@ async function runTurn(
             console.error(i18nT('core.background_task_notification_delivery'), error),
           );
       }
+    } catch (error) {
+      settlement.interrupt(error);
     } finally {
-      finishRun();
-      report({
-        status: status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
-        cancelled: run.cancelled,
-        goalLimited: run.goalLimited,
-        runaway: run.runaway,
-        hookHalted,
-        compaction: compaction.snapshot(),
-      });
+      if (!settlement.did('hooks')) settlement.record('hooks', () => entry.hooks?.finish());
+      settlement.finish(primaryFailure);
     }
   }
   return status;
