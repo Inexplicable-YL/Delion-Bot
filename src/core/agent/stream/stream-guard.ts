@@ -1,7 +1,8 @@
 import { transportFailure } from '../turn/provider/transport-failure';
 import { ProviderSource, waitFor } from '../turn/provider/source';
 import { WireHistory } from '../turn/provider/wire-observation';
-import { OutputBoundary, OutputError } from '../turn/execution/output';
+import { OutputWriter } from '../turn/execution/output-writer';
+import { OutputError } from '../turn/execution/output';
 import { RequestPayload, type FileTransport } from '../turn/provider/payload';
 import {
   RequestMediaRegistry,
@@ -11,7 +12,7 @@ import {
 import { SignedHistory } from './signed-history';
 import { RequestPrefixHistory } from './request-prefix-history';
 import { RequestImageCache } from './request-image-cache';
-import { ToolArgumentStream } from './tool-argument-stream';
+
 import { interruptedDraft, steeringBoundaryId, type SteeringContext } from './stream-steering';
 import { observeStream } from './stream-diagnostics';
 import { streamFailure, type StreamTimeout } from './stream-failure';
@@ -291,8 +292,8 @@ export function guardStream(
           );
           const tails = { text_delta: '', thinking_delta: '' };
           const loopGuard = new ReplyLoopGuard();
-          const toolArguments = new ToolArgumentStream();
-          const boundary = new OutputBoundary();
+          const writer = new OutputWriter();
+          if (metrics) metrics.writer = writer;
           let ended = false;
           for (;;) {
             const next = await source.next();
@@ -300,14 +301,13 @@ export function guardStream(
               ended = true;
               break;
             }
-            const event = next.value;
             if (signal.aborted) return;
+            const event = writer.accept(next.value);
             metrics?.observe(event);
             if ('partial' in event) {
-              boundary.checkPartial(event);
               partial = event.partial;
             }
-            if (event.type === 'error') boundary.accept(event);
+
             if (event.type === 'error' && event.reason === 'error' && retryMedia(event.error))
               break;
             if (event.type === 'start') {
@@ -325,8 +325,7 @@ export function guardStream(
               const trip = loopGuard.feed(event);
               if (trip) return fail(replyLoopMessage(trip), 'reply_loop');
             }
-            toolArguments.observe(event);
-            if (event.type !== 'error') boundary.accept(event);
+
             if (event.type === 'done') {
               checkSummary(event.message);
               request.remember?.(event.message);
@@ -344,9 +343,7 @@ export function guardStream(
             output.push(event);
           }
           if (ended) {
-            const final = await source.result();
-            toolArguments.finish(final);
-            boundary.finish(final);
+            const final = writer.finish(await source.result());
             if (retryMedia(final)) continue;
             stopListening();
             checkSummary(final);

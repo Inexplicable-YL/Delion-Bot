@@ -63,7 +63,11 @@ export function validateToolArguments(
       )
         return { valid: false, issue: 'type' };
       if (array && current.length > limits.nodes - nodes) return { valid: false, issue: 'nodes' };
+      if (array && Object.getPrototypeOf(current) !== Array.prototype)
+        return { valid: false, issue: 'type' };
       const keys = Object.keys(current);
+      if (Reflect.ownKeys(current).length !== keys.length + (array ? 1 : 0))
+        return { valid: false, issue: 'property' };
       if (!array && keys.length > limits.maxKeys) return { valid: false, issue: 'keys' };
       if (array && keys.length !== current.length) return { valid: false, issue: 'property' };
       if (keys.length > limits.nodes - nodes) return { valid: false, issue: 'nodes' };

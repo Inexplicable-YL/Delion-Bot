@@ -47,6 +47,11 @@ export class ToolArgumentStream {
     }
   }
 
+  applyRecovered(call: ToolCall) {
+    const previous = this.recovered.get(call.id);
+    if (previous && !call.argumentsError && isDeepStrictEqual(previous.original, call.arguments))
+      call.arguments = structuredClone(previous.exact);
+  }
   private restore(index: number, call: ToolCall) {
     const raw = this.fragments.get(index);
     if (raw !== undefined) {
@@ -58,9 +63,7 @@ export class ToolArgumentStream {
       }
       return;
     }
-    const previous = this.recovered.get(call.id);
-    if (previous && !call.argumentsError && isDeepStrictEqual(previous.original, call.arguments))
-      call.arguments = previous.exact;
+    this.applyRecovered(call);
   }
 }
 

@@ -1,3 +1,4 @@
+import type { OutputWriter } from '../turn/execution/output-writer';
 import { routeAttempt, type MediaStrategy } from '../turn/runner/attempts';
 import type { WireHistory } from '../turn/provider/wire-observation';
 import {
@@ -24,6 +25,7 @@ import type { TraceScope } from '../../data/diagnostics/trace';
 const attempts = channel('nisyro.agent.model.attempt');
 
 export class StreamDiagnostics {
+  writer?: OutputWriter;
   private readonly physical: ReturnType<typeof routeAttempt>;
   private readonly turnAtStart?: string;
   metering() {
@@ -132,6 +134,7 @@ export class StreamDiagnostics {
     );
     const wire = this.wire?.finish(message);
     const metrics = {
+      ...(this.writer && { delivery: this.writer.stats }),
       ...(wire && { wire }),
       startedAt: this.startedAt,
       provider: message.provider,

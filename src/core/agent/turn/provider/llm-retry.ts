@@ -7,7 +7,7 @@ import type { ProviderResponse } from '@earendil-works/pi-ai';
 import { failedReply, withLLMStreamTimeouts, errorResponse } from './llm-stream-timeout';
 import { ProviderSource, waitFor } from './source';
 import type { StreamFn } from './request';
-import { OutputBoundary } from '../execution/output';
+
 interface RetryOptions {
   scope: 'title' | 'memory';
   sessionId: string;
@@ -72,7 +72,7 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
         count++;
         let committed = false;
         let message: AssistantMessage | undefined;
-        const gate = new OutputBoundary();
+
         let response: ProviderResponse | undefined;
         const source = new ProviderSource(signal);
         try {
@@ -93,12 +93,11 @@ export function withLLMRetry(send: StreamFn, config: RetryOptions): StreamFn {
             const next = await source.next();
             if (next.done) {
               message = await source.result();
-              gate.finish(message);
+
               break;
             }
             const event = next.value;
-            if ('partial' in event) gate.checkPartial(event);
-            gate.accept(event);
+
             if (event.type === 'error') {
               message = event.error;
               break;

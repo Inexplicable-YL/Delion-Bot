@@ -1,3 +1,4 @@
+import { OutputWriter } from '../../../../../src/core/agent/turn/execution/output-writer';
 import { it, expect } from 'vitest';
 import { type Model, type AssistantMessage } from '@earendil-works/pi-ai';
 const model: Model<'openai-completions'> = {
@@ -115,4 +116,110 @@ it('bounds error content, zero length floods and complete calls without deltas',
   expect(() => gate.accept({ type: 'text_delta', contentIndex: 0, delta: '', partial })).toThrow(
     /output_limit/,
   );
+});
+
+it('isolates delivered snapshots from subsequent changes to a shared provider message', () => {
+  const writer = new OutputWriter();
+  const item = { ...call, arguments: { path: 'before' } };
+  const message = {
+    ...partial,
+    content: [{ type: 'text' as const, text: 'before' }, item],
+    usage: structuredClone(partial.usage),
+  };
+  const frame = writer.accept({
+    type: 'toolcall_delta',
+    contentIndex: 1,
+    delta: '{',
+    partial: message,
+  });
+  item.arguments.path = 'after';
+  message.usage.cost.input = 3;
+  message.content.splice(0, 1);
+  expect(frame).toMatchObject({
+    partial: {
+      content: [{ text: 'before' }, { arguments: { path: 'before' } }],
+      usage: { cost: { input: 0 } },
+    },
+  });
+  expect(JSON.stringify(writer.stats)).not.toMatch(/before|after/);
+});
+it('suppresses redacted text throughout a block and preserves the opaque signature for replay', () => {
+  const writer = new OutputWriter();
+  const reasoning = {
+    type: 'thinking' as const,
+    redacted: true,
+    thinking: 'hidden',
+    thinkingSignature: 'signed',
+  };
+  const message = { ...partial, content: [reasoning] };
+  const frame = writer.accept({
+    type: 'thinking_delta',
+    contentIndex: 0,
+    delta: 'hidden',
+    partial: message,
+  });
+  expect(JSON.stringify(frame)).not.toContain('hidden');
+  reasoning.redacted = false;
+  const end = writer.accept({
+    type: 'thinking_end',
+    contentIndex: 0,
+    content: 'hidden',
+    partial: message,
+  });
+  expect(JSON.stringify(end)).not.toContain('hidden');
+  expect(writer.finish({ ...message, stopReason: 'stop' })).toMatchObject({
+    content: [{ thinking: '', redacted: true, thinkingSignature: 'signed' }],
+  });
+  expect(writer.stats).toMatchObject({ suppressed: 2, terminal: true, thinkingBytes: 0 });
+});
+it('rejects malformed frames before forwarding any metadata or invoking getters', () => {
+  const writer = new OutputWriter();
+  let accessed = false;
+  const input = {
+    ...partial,
+    get content() {
+      accessed = true;
+      return [];
+    },
+  };
+  expect(() => writer.accept({ type: 'start', partial: input })).toThrow(/invalid_frame/);
+  expect(accessed).toBe(false);
+  expect(() => writer.finish({ ...partial, stopReason: 'stop' })).toThrow(/invalid_frame/);
+  for (const usage of [
+    { ...partial.usage, input: -1 },
+    { ...partial.usage, output: Infinity },
+    { ...partial.usage, cost: { ...partial.usage.cost, total: NaN } },
+  ])
+    expect(() =>
+      new OutputWriter().accept({ type: 'start', partial: { ...partial, usage } }),
+    ).toThrow(/invalid_usage/);
+  expect(() => new OutputWriter().accept({ type: 'unexpected' } as never)).toThrow(/invalid_frame/);
+  expect(() => new OutputWriter().finish(partial)).toThrow(/invalid_metadata/);
+});
+it('measures cumulative UTF-8 output even in a different partial block', () => {
+  const writer = new OutputWriter({ maxBytes: 5 });
+  const frame = {
+    ...partial,
+    content: [
+      { type: 'text' as const, text: '\ud83d' },
+      { type: 'text' as const, text: 'a' },
+    ],
+  };
+  const next = () =>
+    writer.accept({ type: 'text_delta', contentIndex: 1, delta: 'a', partial: frame });
+  next();
+  frame.content[0]!.text += '\udc32';
+  next();
+  expect(writer.stats.peakBytes).toBe(5);
+  frame.content[0]!.text += 'b';
+  expect(next).toThrow(/output_limit/);
+});
+it('keeps namespaces and argument failures bound to a completed call', () => {
+  for (const extra of [{ namespace: 'other' }, { argumentsError: 'incomplete' }]) {
+    const writer = new OutputWriter();
+    writer.accept({ type: 'toolcall_end', contentIndex: 0, toolCall: call, partial });
+    expect(() =>
+      writer.finish({ ...partial, stopReason: 'toolUse', content: [{ ...call, ...extra }] }),
+    ).toThrow(/changed_/);
+  }
 });

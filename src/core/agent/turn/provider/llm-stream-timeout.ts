@@ -1,3 +1,5 @@
+import { OutputWriter } from '../execution/output-writer';
+import { OutputError } from '../execution/output';
 import { ProviderSource } from './source';
 import { transportFailure } from './transport-failure';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
@@ -77,6 +79,7 @@ export function withLLMStreamTimeouts(
     const output = createAssistantMessageEventStream();
     const budget = new TimeBudget(options?.signal, options?.timeoutMs);
     const source = new ProviderSource(budget.signal);
+    const writer = new OutputWriter();
     let last: AssistantMessage | undefined;
     let response: ProviderResponse | undefined;
     async function pump() {
@@ -105,11 +108,11 @@ export function withLLMStreamTimeouts(
           const next = await source.next();
           if (next.done) {
             budget.arm(limits.idleTimeoutMs, 'final message');
-            const reply = await source.result();
+            const reply = writer.finish(await source.result());
             output.end(reply);
             return;
           }
-          const event = next.value;
+          const event = writer.accept(next.value);
           output.push(event);
           if (event.type === 'error' || event.type === 'done') return;
           last = event.partial;
@@ -122,7 +125,7 @@ export function withLLMStreamTimeouts(
           model,
           cancelled ? 'Request cancelled' : failure.message,
           cancelled,
-          last,
+          cause instanceof OutputError ? undefined : last,
         );
         if (failure.response) receivedErrors.set(error, failure.response);
         output.push({ type: 'error', reason: cancelled ? 'aborted' : 'error', error });

@@ -11,8 +11,15 @@ interface Block {
   id?: string;
   name?: string;
   digest?: string;
+  namespace?: string;
+  argumentError?: string;
 }
 export type OutputViolation =
+  | 'invalid_frame'
+  | 'invalid_metadata'
+  | 'invalid_usage'
+  | 'invalid_content'
+  | 'snapshot_limit'
   | 'invalid_position'
   | 'block_limit'
   | 'invalid_sequence'
@@ -29,14 +36,14 @@ export class OutputError extends Error {
     this.name = 'OutputError';
   }
 }
-interface OutputPolicy {
+export interface OutputPolicy {
   maxBlocks: number;
   maxArgumentBytes: number;
   maxBytes: number;
   maxCalls: number;
   maxEvents: number;
 }
-const defaults: OutputPolicy = {
+export const outputDefaults: OutputPolicy = {
   maxBlocks: 8192,
   maxArgumentBytes: 16 * 1024 * 1024,
   maxBytes: 64 * 1024 * 1024,
@@ -83,7 +90,7 @@ export class OutputBoundary {
   private terminal = false;
   private policy: OutputPolicy;
   constructor(options: Partial<OutputPolicy> = {}) {
-    this.policy = { ...defaults, ...options };
+    this.policy = { ...outputDefaults, ...options };
   }
   private charge(bytes: number) {
     this.total += bytes;
@@ -160,6 +167,8 @@ export class OutputBoundary {
       this.charge(Math.max(0, Buffer.byteLength(JSON.stringify(call.arguments)) - block.bytes));
       block.id = call.id;
       block.name = call.name;
+      block.namespace = call.namespace;
+      block.argumentError = call.argumentsError;
       this.calls.set(call.id, index);
       block.closed = true;
     } else if ('content' in event) {
@@ -183,6 +192,8 @@ export class OutputBoundary {
       const slot = this.blocks.get(position);
       if (complete && slot?.id && (part.type !== 'toolCall' || slot.id !== part.id))
         throw new OutputError('changed_identity');
+      if (complete && slot && slot.kind !== 'toolcall' && part.type !== slot.kind)
+        throw new OutputError('invalid_sequence');
       switch (part.type) {
         case 'toolCall': {
           const digest = argumentDigest(part, this.policy.maxArgumentBytes);
@@ -196,8 +207,13 @@ export class OutputBoundary {
           )
             throw new OutputError('changed_identity');
           const prior = index === undefined ? undefined : this.blocks.get(index);
-          if (prior && prior.name !== part.name) throw new OutputError('changed_identity');
-          if (prior?.digest && prior.digest !== digest) throw new OutputError('changed_arguments');
+          if (prior && (prior.name !== part.name || prior.namespace !== part.namespace))
+            throw new OutputError('changed_identity');
+          if (
+            prior?.digest &&
+            (prior.digest !== digest || prior.argumentError !== part.argumentsError)
+          )
+            throw new OutputError('changed_arguments');
           bytes += Buffer.byteLength(JSON.stringify(part.arguments));
           break;
         }
