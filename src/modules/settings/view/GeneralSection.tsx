@@ -12,6 +12,7 @@ import { SettingsGroup } from '../../../ui/SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/Toast';
 import { UpdateControl } from '../../update/view';
+import { TelemetrySettings } from '../../telemetry/view';
 import { errorMessage } from '../../../core/protocol/contract';
 import { t } from '../../../core/protocol/i18n';
 import { LocaleSetting } from './LocaleSetting';
@@ -196,7 +197,10 @@ export function GeneralSection() {
           />
         </SettingRow>
       </SettingsGroup>
-      <UpdateControl />
+      <SettingsGroup settingId="app-update" title={t('settings.about')}>
+        <TelemetrySettings />
+        <UpdateControl />
+      </SettingsGroup>
     </div>
   );
 }

@@ -1,14 +1,28 @@
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
+import { Redactor } from '../../../data/diagnostics/redact';
 import { Distribution, Intervals } from './activity';
 import { isEffectiveOutputEvent } from '../provider/timing';
 const bounds = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000];
+const strictRedactor = new Redactor({ strict: true, limits: { text: 1024 } });
+export interface RequestErrorExcerpt {
+  stage: 'model' | 'compaction';
+  code: string;
+  snippet: string;
+}
+function safeModelLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 128) return undefined;
+  return /^[A-Za-z0-9._:/@-]+$/.test(trimmed) ? trimmed : undefined;
+}
 class TokenTotals {
   private input = 0;
   private output = 0;
   private read = 0;
   private write = 0;
   private invalid = 0;
+  private peakContext = 0;
   private safe(value: number) {
     if (Number.isSafeInteger(value) && value >= 0) return value;
     this.invalid++;
@@ -20,10 +34,16 @@ class TokenTotals {
       this.invalid++;
       return;
     }
-    this.input += this.safe(usage.input);
-    this.output += this.safe(usage.output);
-    this.read += this.safe(usage.cacheRead);
-    this.write += this.safe(usage.cacheWrite);
+    const input = this.safe(usage.input);
+    const output = this.safe(usage.output);
+    const read = this.safe(usage.cacheRead);
+    const write = this.safe(usage.cacheWrite);
+    this.input += input;
+    this.output += output;
+    this.read += read;
+    this.write += write;
+    const context = input + read + write;
+    if (context > this.peakContext) this.peakContext = context;
   }
   snapshot() {
     const prompt = this.input + this.read + this.write;
@@ -34,6 +54,7 @@ class TokenTotals {
       cacheWrite: this.write,
       prompt,
       invalid: this.invalid,
+      peakContext: this.peakContext,
       cacheReadRatio: prompt > 0 ? this.read / prompt : undefined,
     };
   }
@@ -75,6 +96,9 @@ export class RequestActivity {
   private retryDelayMs = 0;
   private recovered = 0;
   private exhausted = 0;
+  private modelMeta?: { provider?: string; api?: string; id?: string };
+  private readonly modelErrors: RequestErrorExcerpt[] = [];
+  private readonly compactionErrorsList: RequestErrorExcerpt[] = [];
   start(now: number) {
     if (this.current) this.interrupted++;
     this.current = { since: now };
@@ -113,9 +137,23 @@ export class RequestActivity {
       if (request.firstText !== undefined) this.firstText.record(request.firstText - request.since);
     }
     this.usage.add(message);
+    const provider = safeModelLabel(message.provider);
+    const api = safeModelLabel(message.api);
+    const id = safeModelLabel(message.model);
+    if (provider || api || id) {
+      this.modelMeta = {
+        ...(provider && { provider }),
+        ...(api && { api }),
+        ...(id && { id }),
+      };
+    }
     switch (message.stopReason) {
       case 'error':
         this.failed++;
+        if (this.modelErrors.length < 2 && typeof message.errorMessage === 'string') {
+          const snippet = strictRedactor.text(message.errorMessage.trim().slice(0, 4096), 1024);
+          if (snippet) this.modelErrors.push({ stage: 'model', code: 'MODEL_ERROR', snippet });
+        }
         break;
       case 'aborted':
         this.cancelled++;
@@ -153,8 +191,19 @@ export class RequestActivity {
       case 'compaction_end':
         this.compaction.stop(now);
         if (event.aborted) this.compactionAborts++;
-        else if (event.errorMessage) this.compactionErrors++;
-        else if (event.result) this.successfulCompactions++;
+        else if (event.errorMessage) {
+          this.compactionErrors++;
+          if (this.compactionErrorsList.length < 1) {
+            const snippet = strictRedactor.text(event.errorMessage.trim().slice(0, 4096), 1024);
+            if (snippet) {
+              this.compactionErrorsList.push({
+                stage: 'compaction',
+                code: 'COMPACTION_ERROR',
+                snippet,
+              });
+            }
+          }
+        } else if (event.result) this.successfulCompactions++;
         if (event.willRetry) this.compactionRetries++;
         break;
       case 'auto_retry_start':
@@ -179,6 +228,8 @@ export class RequestActivity {
     return {
       events: this.observed,
       interrupted: this.interrupted + Number(this.current !== undefined),
+      model: this.modelMeta,
+      errorExcerpts: [...this.modelErrors, ...this.compactionErrorsList],
       usage: this.usage.snapshot(),
       responses: {
         completed: this.completed,

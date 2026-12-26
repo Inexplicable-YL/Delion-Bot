@@ -45,6 +45,7 @@ import {
 } from '../../modules/settings';
 import { storageDirectory, writeStorage } from './storage';
 import { locateBash } from '../../modules/terminal';
+import { recordTurnResult } from '../../modules/telemetry';
 import { projectsPort } from '../../modules/remotes';
 import { t } from '../../core/protocol/i18n';
 
@@ -198,7 +199,10 @@ export const electronPorts: HostPorts = {
     },
   },
   notifier: {
-    notifyRunFinished,
+    notifyRunFinished(sessionId, status, source, detail) {
+      notifyRunFinished(sessionId, status, source, detail);
+      recordTurnResult(status);
+    },
     notifyAwaitingAnswer,
     notifyScheduleFailed,
     show(title, body, onClick) {

@@ -51,7 +51,11 @@ export default defineConfig({
     outDir: 'out/main',
     license: { fileName: 'BUNDLE_LICENSES.md' },
     lib: {
-      entry: { index: 'src/app/main/index.ts', 'quickjs-worker': 'src/app/main/quickjs-worker.ts' },
+      entry: {
+        index: 'src/app/main/index.ts',
+        'quickjs-worker': 'src/app/main/quickjs-worker.ts',
+        'telemetry-worker': 'src/modules/telemetry/main/worker.ts',
+      },
       formats: ['cjs'],
       fileName: (_, name) => `${name}.cjs`,
     },

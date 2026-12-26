@@ -14,6 +14,7 @@ import { reviewContract } from '../modules/review/contract';
 import { scheduleContract } from '../modules/schedule/contract';
 import { searchContract } from '../modules/search/contract';
 import { settingsContract } from '../modules/settings/contract';
+import { telemetryContract } from '../modules/telemetry/contract';
 import { terminalContract } from '../modules/terminal/contract';
 import { updateContract } from '../modules/update/contract';
 import { workspaceContract } from '../modules/workspace/contract';
@@ -33,6 +34,7 @@ export const contracts: Contract[] = [
   reviewContract,
   connectorsContract,
   settingsContract,
+  telemetryContract,
   updateContract,
   onboardingContract,
   searchContract,

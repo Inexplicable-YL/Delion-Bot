@@ -5,16 +5,25 @@ import type { CompactionScheduler } from './compaction/scheduler';
 import { AttemptLedger, registerAttempts } from './attempts';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { channel } from 'node:diagnostics_channel';
+import { Redactor } from '../../../data/diagnostics/redact';
 import { RequestActivity } from './requests';
 import { ToolActivity } from './tools';
 import { Intervals } from './activity';
 const channelName = 'nisyro.agent.turn.report';
 const reports = channel(channelName);
+const strictRedactor = new Redactor({ strict: true, limits: { text: 1024 } });
+export interface TurnModelInfo {
+  provider: string;
+  api: string;
+  id: string;
+  contextWindow: number;
+}
 export interface TurnIdentity {
   sessionId: string;
   turnId: string;
   source: 'direct' | 'background' | 'scheduled' | 'subagent';
   readOnly: boolean;
+  model?: TurnModelInfo;
 }
 interface Settlement {
   compaction?: ReturnType<CompactionScheduler['snapshot']>;
@@ -23,6 +32,7 @@ interface Settlement {
   runaway?: string;
   goalLimited?: boolean;
   hookHalted?: boolean;
+  failure?: string;
 }
 function outcome(value: Settlement) {
   if (value.status === 'waiting_input') return 'waiting_input';
@@ -138,8 +148,27 @@ export class TurnReport {
     const elapsed = (timestamp?: number) =>
       timestamp === undefined ? undefined : Math.max(0, Math.round(timestamp - this.started));
     const attempts = this.attempts.close();
+    const requestSummary = this.requests.snapshot(now);
+    const toolSummary = this.tools.close(now);
+    const errors: Array<{ stage: string; code: string; tool?: string; snippet: string }> = [
+      ...requestSummary.errorExcerpts,
+      ...toolSummary.errorExcerpts,
+    ];
+    if (settlement.status === 'failed' && settlement.failure && settlement.failure.trim()) {
+      const snippet = strictRedactor.text(settlement.failure.trim().slice(0, 4096), 1024);
+      if (snippet) errors.push({ stage: 'turn', code: 'TURN_FAILED', snippet });
+    }
+    const model =
+      this.identity.model || requestSummary.model
+        ? {
+            provider: requestSummary.model?.provider ?? this.identity.model?.provider ?? 'unknown',
+            api: requestSummary.model?.api ?? this.identity.model?.api ?? 'unknown',
+            id: requestSummary.model?.id ?? this.identity.model?.id ?? 'unknown',
+            contextWindow: this.identity.model?.contextWindow ?? 0,
+          }
+        : undefined;
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       evaluation: assessTurn(
         settlement.status,
         this.delivery.finish(now),
@@ -148,6 +177,7 @@ export class TurnReport {
         attempts,
       ),
       ...this.identity,
+      model,
       status: settlement.status,
       outcome: outcome(settlement),
       events: this.events,
@@ -172,9 +202,10 @@ export class TurnReport {
         userMessages: this.userMessages,
         customMessages: this.customMessages,
       },
-      requests: this.requests.snapshot(now),
+      requests: requestSummary,
       attempts,
-      tools: this.tools.close(now),
+      tools: toolSummary,
+      errors: errors.slice(0, 4),
     };
   }
 }

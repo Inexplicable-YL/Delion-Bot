@@ -11,6 +11,7 @@ import { reviewModule } from '../modules/review';
 import { scheduleModule } from '../modules/schedule';
 import { searchModule } from '../modules/search';
 import { settingsModule } from '../modules/settings';
+import { telemetryModule } from '../modules/telemetry';
 import { terminalModule } from '../modules/terminal';
 import { updateModule } from '../modules/update';
 import { workspaceModule } from '../modules/workspace';
@@ -27,6 +28,7 @@ export const modules: ModuleDefinition[] = [
   reviewModule,
   connectorsModule,
   settingsModule,
+  telemetryModule,
   updateModule,
   onboardingModule,
   searchModule,

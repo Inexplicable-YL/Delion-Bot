@@ -1,4 +1,8 @@
 export const messages: Record<string, string> = {
+  'telemetry.title': '上传日志',
+  'telemetry.description': '上传不携带用户数据的日志以帮助改进产品',
+  'telemetry.blocked': '环境变量已停用所有统计上传。',
+  'telemetry.unavailable': '暂时无法更改日志上传设置。',
   'chat.a': '个',
   'chat.about_to_visit_an': '即将访问外部网站。',
   'chat.add_at_most_images': '最多添加 {value0} 张图片',
