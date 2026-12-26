@@ -374,7 +374,8 @@ export async function runLocalSessionCommand(
   try {
     if (name === 'autocompact') {
       reply = await modelAutoCompactionReply(id, args);
-      if (!sessionPreferences().autoCompact) reply += i18nT('core.automatic_compression_is_turned');
+      if (!sessionPreferences(row(id).project_id).autoCompact)
+        reply += i18nT('core.automatic_compression_is_turned');
     } else if (name === 'permission') reply = await permissionReply(id, args);
     else if (name === 'review') {
       await askSession(id, {
@@ -383,7 +384,7 @@ export async function runLocalSessionCommand(
         context: [],
         sessions: [],
         comments: [],
-        instructions: await reviewPrompt(row(id), args, sessionPreferences()),
+        instructions: await reviewPrompt(row(id), args, sessionPreferences(row(id).project_id)),
         readOnly: true,
       });
       return localCommandReplies(id);
@@ -437,7 +438,12 @@ export async function runSessionCommand(
       await (entry.run?.done ?? entry.session.waitForIdle());
       return runSessionCommand(id, name, text);
     }
-    const action = changeGoal(entry, text, text === 'resume' ? listStoredTasks(id) : undefined);
+    const action = changeGoal(
+      entry,
+      text,
+      text === 'resume' ? listStoredTasks(id) : undefined,
+      meta.project_id,
+    );
     publish(id);
     if (action) {
       try {

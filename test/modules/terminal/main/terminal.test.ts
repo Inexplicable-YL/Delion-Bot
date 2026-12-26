@@ -22,7 +22,10 @@ vi.mock('electron', () => ({
   },
 }));
 vi.mock('node-pty', () => ({ spawn: mocks.spawn }));
-vi.mock('../../../../src/core/ports', () => ({ emit: mocks.emit }));
+vi.mock('../../../../src/core/ports', () => ({
+  emit: mocks.emit,
+  hostPorts: () => ({ paths: { userData: () => state.root } }),
+}));
 vi.mock('../../../../src/modules/remotes', () => ({ remoteById: vi.fn() }));
 vi.mock('../../../../src/modules/workspace', () => ({
   projectLocation: (id: unknown) => ({ kind: 'local', path: mocks.directory(id) }),

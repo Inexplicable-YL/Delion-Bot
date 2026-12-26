@@ -10,7 +10,7 @@ const periodic = toggle.extend({
   intervals: z.array(integer.pipe(z.int().positive())).min(1).max(32).optional(),
 });
 const prefixes = z.array(z.string().trim().min(1)).max(128);
-const config = z.strictObject({
+export const reminderSchema = z.strictObject({
   disabledModelPrefixes: prefixes.optional(),
   criticalOnlyModelPrefixes: prefixes.optional(),
   secretNames: z
@@ -36,13 +36,13 @@ const config = z.strictObject({
     .optional(),
 });
 
-export type ReminderConfig = z.output<typeof config>;
+export type ReminderConfig = z.output<typeof reminderSchema>;
 export type ReminderMode = 'off' | 'critical' | 'all';
 
 export function reminderConfig(raw = process.env.NISYRO_SYSTEM_REMINDERS): ReminderConfig {
   if (!raw) return {};
   try {
-    return config.parse(JSON.parse(raw));
+    return reminderSchema.parse(JSON.parse(raw));
   } catch {
     console.warn('Invalid NISYRO_SYSTEM_REMINDERS configuration. Using default reminders.');
     return {};

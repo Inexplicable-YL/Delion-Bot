@@ -1,6 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
+import { runtimePreferences } from '../../session/preferences';
 import {
   TodoJournal,
   todoCheckpointType,
@@ -20,13 +21,7 @@ import {
   type ReminderMessage,
 } from './batch';
 import { reportProvider } from './diagnostics';
-import {
-  effectiveInterval,
-  findReminderPolicy,
-  reminderConfig,
-  reminderMode,
-  type ReminderConfig,
-} from './policy';
+import { effectiveInterval, findReminderPolicy, reminderMode, type ReminderConfig } from './policy';
 import { systemReminderService } from './service';
 import {
   catalogSnapshot,
@@ -108,7 +103,7 @@ export class SessionReminders {
 
   constructor(
     private readonly framework: ReminderFramework,
-    private readonly config: ReminderConfig = reminderConfig(),
+    private readonly config: ReminderConfig = runtimePreferences().reminders,
   ) {}
 
   afterCompaction(branch: readonly SessionEntry[]) {

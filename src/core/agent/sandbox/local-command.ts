@@ -1,4 +1,5 @@
 import { t } from '../../protocol/i18n';
+import { commandEnvironment } from '../session/command-environment';
 import { prepareCommand } from '../turn/policy/command';
 import { stopCommand } from './stop-command';
 import { spawn } from 'node:child_process';
@@ -450,7 +451,7 @@ export function sandboxCommandTool(
               cwd: policy.cwd,
               signal: options.signal,
               onData: append,
-              env: process.env,
+              env: commandEnvironment(),
               ...(options.onStart && { onStart: options.onStart }),
             },
           );

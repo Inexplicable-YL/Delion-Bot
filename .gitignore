@@ -24,6 +24,7 @@ output/playwright/
 *.pfx
 
 # Local application state
+.nisyro/settings.local.json
 *.db
 *.db-*
 *.sqlite

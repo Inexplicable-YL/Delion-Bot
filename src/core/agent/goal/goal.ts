@@ -118,6 +118,7 @@ export function changeGoal(
   entry: Live,
   args: string,
   records: readonly StoredTask[] = [],
+  projectId: string | null = null,
 ): 'start' | 'resume' | undefined {
   const goal = entry.goal;
   if (args === 'pause' || args === 'clear') {
@@ -154,7 +155,8 @@ export function changeGoal(
       budget: renewBudget(goal.budget),
       status: 'active',
       rounds: entry.run ? rounds : rounds + 1,
-      maxRounds: rounds >= maxRounds ? maxRounds + sessionPreferences().goalRounds : maxRounds,
+      maxRounds:
+        rounds >= maxRounds ? maxRounds + sessionPreferences(projectId).goalRounds : maxRounds,
     });
     if (outcomes.length) manager.appendCustomEntry(GOAL_RESUMED_TASKS, outcomes);
     return entry.run ? undefined : 'resume';
@@ -165,7 +167,7 @@ export function changeGoal(
     ...goalOptions(args),
     status: 'active',
     rounds: 1,
-    maxRounds: sessionPreferences().goalRounds,
+    maxRounds: sessionPreferences(projectId).goalRounds,
   });
   return 'start';
 }

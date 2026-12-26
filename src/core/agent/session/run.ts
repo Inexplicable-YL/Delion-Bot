@@ -193,10 +193,10 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       return readsOnly();
     },
     get backgroundLimit() {
-      return sessionPreferences().backgroundLimit;
+      return sessionPreferences(meta.project_id).backgroundLimit;
     },
     get commandLimits() {
-      return sessionPreferences();
+      return sessionPreferences(meta.project_id);
     },
     publish: () => publish(id),
     deliver: (notice, wake) => deliverTaskNotice(id, notice, wake),
@@ -234,7 +234,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
   });
   const review = planReview(id);
   const questionPolicy = (): QuestionPolicy => {
-    const prefs = sessionPreferences();
+    const prefs = sessionPreferences(meta.project_id);
     if (live.get(id)?.goal?.status === 'active')
       return prefs.goalQuestionPolicy === 'skip' ? 'goal-skip' : prefs.goalQuestionPolicy;
     return readPermissionMode(id) === 'plan' ? prefs.planQuestionPolicy : prefs.questionPolicy;
@@ -362,7 +362,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
       },
     }),
     ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
-    retryAfterLimit: () => sessionPreferences().retryAfterLimit,
+    retryAfterLimit: () => sessionPreferences(meta.project_id).retryAfterLimit,
     steeringContext: () => {
       const run = live.get(id)?.run;
       return {
@@ -686,7 +686,7 @@ export function cancelRun(id: string, source: 'user' | 'hook' = 'user'): ChatQue
   entry?.hooks?.cancel();
   if (entry?.run) {
     entry.run.cancelled = source === 'user' ? 'user' : true;
-    const { stopCommands, stopSubagents } = sessionPreferences();
+    const { stopCommands, stopSubagents } = sessionPreferences(row(id).project_id);
     const matches = (kind: 'bash' | 'subagent') => (kind === 'bash' ? stopCommands : stopSubagents);
     if (stopCommands || stopSubagents) stopSessionTasks(id, matches);
     if (stopSubagents)
@@ -916,7 +916,7 @@ export async function askSession(
       !entry.session.messages.some((message) => message.role === 'user')
     ) {
       const generateTitle =
-        Boolean(userText) && sessionPreferences().generateTitle && !budgetedGoal;
+        Boolean(userText) && sessionPreferences(meta.project_id).generateTitle && !budgetedGoal;
       storeTitle(
         id,
         chatInputLabel(userText, input.tokens) ||
@@ -1046,7 +1046,9 @@ async function runTurn(
   if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
   const child = meta.parent_id !== null;
   const model = entry.session.model;
-  const { autoCompact, keepRecentTokens, retries, retryDelay } = sessionPreferences();
+  const { autoCompact, keepRecentTokens, retries, retryDelay } = sessionPreferences(
+    meta.project_id,
+  );
   const autoCompaction =
     autoCompact && model ? modelAutoCompaction(entry.providerId, model.id) : undefined;
   const profile = model
@@ -1286,7 +1288,7 @@ async function runTurn(
                     !row(id).archived &&
                     entry.goal?.objective === goal?.objective &&
                     entry.goal?.status === 'active' &&
-                    sessionPreferences().goalQuestionPolicy === 'skip',
+                    sessionPreferences(meta.project_id).goalQuestionPolicy === 'skip',
                   busy: () => entry.session.isCompacting || !!entry.extraCompacting,
                   deliver: ({ turnId, content }) =>
                     runTurn(id, entry, turnId, [], () =>
@@ -1324,7 +1326,7 @@ async function runTurn(
             } else if (
               status === 'failed' ||
               source === 'direct' ||
-              sessionPreferences().notifyProgress
+              sessionPreferences(meta.project_id).notifyProgress
             ) {
               notifier.notifyRunFinished(id, terminal);
             }

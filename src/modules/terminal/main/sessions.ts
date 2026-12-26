@@ -1,4 +1,5 @@
 import { t as i18nT } from '../../../core/protocol/i18n';
+import { commandEnvironment } from '../../../core/agent/session/command-environment';
 import { app } from 'electron';
 import { spawn, type IPty } from 'node-pty';
 import { lstatSync } from 'node:fs';
@@ -85,7 +86,7 @@ export function createTerminal(projectId: string, id: string, cwd?: string): Ter
       cols: 80,
       rows: 24,
       ...(process.platform === 'win32' ? { useConptyDll: true } : {}),
-      env: { ...process.env, TERM: 'xterm-256color' },
+      env: { ...commandEnvironment(), TERM: 'xterm-256color' },
     });
     title = shell.title;
   }

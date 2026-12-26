@@ -1,4 +1,9 @@
 export const messages: Record<string, string> = {
+  'settings.config_profile':
+    'NISYRO_PROFILE 限 48 个字符，可用小写字母、数字、短横线和下划线，须以字母或数字开头。',
+  'settings.config_directory': '请将 NISYRO_DATA_DIR 设为绝对路径。',
+  'settings.config_key': '也可填写环境变量引用，如 env:NISYRO_KEY_WORK。',
+  'settings.config_override': '{field} 由用户文件或环境变量指定，请在对应来源修改。',
   'telemetry.title': '上传日志',
   'telemetry.description': '上传不携带用户数据的日志以帮助改进产品',
   'telemetry.blocked': '环境变量已停用所有统计上传。',

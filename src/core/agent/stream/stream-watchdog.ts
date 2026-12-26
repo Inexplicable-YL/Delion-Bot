@@ -6,20 +6,10 @@ import {
   type LlmModelTimeouts,
 } from '../../protocol/llm-models';
 import type { StreamTimeout } from './stream-failure';
+import { runtimePreferences } from '../session/preferences';
 
 const checkMs = 5_000;
 const resumeGraceMs = 30_000;
-
-function modelTimeouts(id: string) {
-  const value = process.env.NISYRO_LLM_MODEL_TIMEOUTS;
-  if (!value) return;
-  try {
-    const settings = JSON.parse(value)?.[id] as Record<string, unknown> | undefined;
-    return settings;
-  } catch {
-    return;
-  }
-}
 
 function timeout(values: readonly unknown[], fallback: number) {
   for (const value of values)
@@ -44,32 +34,21 @@ export class StreamWatchdog {
     callerMs: number | undefined,
     private readonly fail: (message: string, kind: StreamTimeout) => void,
   ) {
-    const local = modelTimeouts(model.id);
+    const runtime = runtimePreferences();
+    const local = runtime.modelTimeouts(model.id);
     const settings = model as Model<Api> & LlmModelTimeouts;
     this.firstEventMs = timeout(
-      [
-        settings.firstEventTimeoutMs,
-        local?.firstEventMs,
-        Number(process.env.NISYRO_LLM_FIRST_EVENT_TIMEOUT_MS),
-      ],
+      [settings.firstEventTimeoutMs, local.firstEventMs, runtime.timeouts.firstEventMs],
       LLM_DEFAULT_FIRST_EVENT_TIMEOUT_MS,
     );
     this.idleMs = timeout(
-      [
-        settings.streamIdleTimeoutMs,
-        local?.idleMs,
-        Number(process.env.NISYRO_LLM_STREAM_IDLE_TIMEOUT_MS),
-      ],
+      [settings.streamIdleTimeoutMs, local.idleMs, runtime.timeouts.idleMs],
       LLM_DEFAULT_STREAM_IDLE_TIMEOUT_MS,
     );
     this.requestMs = Math.min(
       callerMs && callerMs > 0 ? callerMs : Infinity,
       timeout(
-        [
-          settings.requestTimeoutMs,
-          local?.requestMs,
-          Number(process.env.NISYRO_LLM_REQUEST_TIMEOUT_MS),
-        ],
+        [settings.requestTimeoutMs, local.requestMs, runtime.timeouts.requestMs],
         LLM_DEFAULT_REQUEST_TIMEOUT_MS,
       ),
     );

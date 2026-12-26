@@ -8,7 +8,7 @@ import type {
   WebSearchKeySource,
 } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
-import { loadLlmConfig } from '../agent/model/llm-config';
+import { runtimeProviders } from '../agent/model/provider-key';
 import { readDisabledTools, setBuiltinCapabilities } from './tools';
 import { searchDeepSeek } from './deepseek';
 
@@ -221,14 +221,14 @@ function isDeepSeekEndpoint(baseUrl: string): boolean {
 }
 
 export function listWebSearchKeySources(): WebSearchKeySource[] {
-  return loadLlmConfig()
-    .providers.filter((provider) => provider.apiKey && isDeepSeekEndpoint(provider.baseUrl))
+  return runtimeProviders()
+    .filter((provider) => provider.apiKey && isDeepSeekEndpoint(provider.baseUrl))
     .sort((a, b) => Number(b.enabled) - Number(a.enabled))
     .map(({ id, name }) => ({ id, name }));
 }
 
 export function readWebSearchKey(providerId: string): string | null {
-  const provider = loadLlmConfig().providers.find(({ id }) => id === providerId);
+  const provider = runtimeProviders().find(({ id }) => id === providerId);
   return provider?.apiKey && isDeepSeekEndpoint(provider.baseUrl) ? provider.apiKey : null;
 }
 
