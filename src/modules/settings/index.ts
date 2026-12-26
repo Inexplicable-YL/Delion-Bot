@@ -35,7 +35,6 @@ import {
   readSetting,
   resetKeybindingOverrides,
   savedFontSize,
-  savedIcon,
   savedLocale,
   savedTheme,
   savedZoom,
@@ -54,14 +53,7 @@ import {
   setWallpaper,
 } from './main/system';
 
-export {
-  readSetting,
-  savedIcon,
-  savedLocale,
-  savedTheme,
-  savedZoom,
-  writeSetting,
-} from './main/prefs';
+export { readSetting, savedLocale, savedTheme, savedZoom, writeSetting } from './main/prefs';
 export { applyTheme } from './main/system';
 export { settingsSearch } from './main/search';
 export { notifyRunFinished, notifyScheduleFailed } from './main/task-notify';
@@ -139,11 +131,6 @@ export const settingsModule = defineModule({
     },
     theme: savedTheme,
     setTheme,
-    icon: savedIcon,
-    setIcon: (icon) => {
-      writeSetting('icon', icon);
-      return icon;
-    },
     zoom: savedZoom,
     setZoom,
     fontSize: savedFontSize,

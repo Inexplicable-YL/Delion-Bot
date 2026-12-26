@@ -7,18 +7,16 @@ import { defineConfig } from 'vite';
 function prepareMacosIcons(outputDirectory: string) {
   if (process.platform !== 'darwin') return;
   mkdirSync(outputDirectory, { recursive: true });
-  for (const name of ['white', 'black']) {
-    const filename = `Nisyro_${name}_bg.png`;
-    const destination = resolve(outputDirectory, filename);
-    execFileSync(
-      '/usr/bin/sips',
-      ['-z', '824', '824', resolve('assets', filename), '--out', destination],
-      { stdio: 'pipe' },
-    );
-    execFileSync('/usr/bin/sips', ['-p', '1024', '1024', destination, '--out', destination], {
-      stdio: 'pipe',
-    });
-  }
+  const filename = 'Nisyro.png';
+  const destination = resolve(outputDirectory, filename);
+  execFileSync(
+    '/usr/bin/sips',
+    ['-z', '824', '824', resolve('assets', filename), '--out', destination],
+    { stdio: 'pipe' },
+  );
+  execFileSync('/usr/bin/sips', ['-p', '1024', '1024', destination, '--out', destination], {
+    stdio: 'pipe',
+  });
 }
 
 export default defineConfig({
@@ -37,9 +35,7 @@ export default defineConfig({
     {
       name: 'macos-icons',
       buildStart() {
-        if (process.platform === 'darwin')
-          for (const name of ['white', 'black'])
-            this.addWatchFile(resolve('assets', `Nisyro_${name}_bg.png`));
+        if (process.platform === 'darwin') this.addWatchFile(resolve('assets', 'Nisyro.png'));
       },
       writeBundle(output) {
         prepareMacosIcons(resolve(output.dir!, 'icons'));

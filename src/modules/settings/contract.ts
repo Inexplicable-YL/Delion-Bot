@@ -15,8 +15,6 @@ export * from './keybindings';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-export type IconPreference = 'white' | 'black';
-
 export const localeSchema = z.enum(['zh-CN', 'en-US']);
 export type LocalePreference = z.output<typeof localeSchema>;
 
@@ -86,7 +84,6 @@ export interface CacheClearResult {
 }
 
 export const themeSchema = z.enum(['system', 'light', 'dark']);
-export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
 export const desktopSchema = z.object({
@@ -161,8 +158,6 @@ export const settingsContract = defineContract('settings', {
   },
   theme: { input: z.undefined(), output: z.custom<ThemePreference>() },
   setTheme: { input: themeSchema, output: z.custom<ThemePreference>() },
-  icon: { input: z.undefined(), output: z.custom<IconPreference>() },
-  setIcon: { input: iconSchema, output: z.custom<IconPreference>() },
   zoom: { input: z.undefined(), output: z.custom<ZoomPreference>() },
   setZoom: { input: zoomSchema, output: z.custom<ZoomPreference>() },
   fontSize: { input: z.undefined(), output: z.number() },

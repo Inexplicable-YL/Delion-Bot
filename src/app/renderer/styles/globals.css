@@ -321,16 +321,6 @@
   font-size: var(--code-size);
 }
 
-.nisyro-brand-dark {
-  display: none;
-}
-:root.dark .nisyro-brand-light {
-  display: none;
-}
-:root.dark .nisyro-brand-dark {
-  display: block;
-}
-
 /* 只为 streamdown 保留，Nisyro 代码不使用，换掉 Markdown 渲染器时删除。 */
 @theme inline {
   --color-background: var(--surface);
@@ -448,7 +438,7 @@ svg[viewBox='0 0 24 24'][data-slot='icon'] {
   stroke-width: 1.5;
 }
 
-svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
+svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6, .size-nav-icon),
 [data-slot='icon-button'][data-size='lg'] > svg[data-slot='icon'] {
   stroke-width: 1.35;
 }
@@ -532,6 +522,18 @@ svg[viewBox='0 0 24 24'][data-slot='icon']:is(.size-5, .size-6),
   min-width: 0;
   border-radius: var(--radius-panel);
   padding: var(--spacing-app-inset);
+}
+
+@media (forced-colors: none) {
+  .app-wordmark {
+    background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--accent-ink) 80%, var(--ink)),
+      color-mix(in srgb, var(--accent-ink) 15%, var(--ink))
+    );
+    background-clip: text;
+    color: transparent;
+  }
 }
 
 .app-rail {

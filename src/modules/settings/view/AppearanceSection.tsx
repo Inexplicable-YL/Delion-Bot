@@ -1,22 +1,16 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckIcon as Check } from '@heroicons/react/24/outline';
 import {
   fontSizeMax,
   fontSizeMin,
   zoomLevels,
-  type IconPreference,
   type ThemePreference,
   type ZoomPreference,
 } from '../contract';
 import { cn } from '../../../ui/cn';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/Select';
-import blackLogo from '../../../../assets/Nisyro_black_bg.svg';
-import whiteLogo from '../../../../assets/Nisyro_white_bg.svg';
 import { SectionHeader } from '../../../ui/SectionHeader';
 import { SettingRow } from '../../../ui/SettingRow';
 import { SettingsGroup } from '../../../ui/SettingsGroup';
-import { settingsClient } from './client';
 import { AppearanceOptions, FontSizePicker } from './AppearanceOptions';
 import { showToast } from '../../../ui/Toast';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -26,11 +20,6 @@ const themes: Array<{ id: ThemePreference; label: string }> = [
   { id: 'light', label: 'settings.light_mode' },
   { id: 'dark', label: 'settings.dark_mode' },
   { id: 'system', label: 'settings.follow_the_system' },
-];
-
-const icons: Array<{ id: IconPreference; label: string; src: string }> = [
-  { id: 'white', label: 'settings.white_background', src: whiteLogo },
-  { id: 'black', label: 'settings.black_bottom', src: blackLogo },
 ];
 
 const zoomLabel = (zoom: ZoomPreference) => `${Math.round(zoom * 100)}%`;
@@ -69,31 +58,13 @@ export function AppearanceSection({
   theme: ThemePreference;
   zoom: ZoomPreference;
 }) {
-  const queryClient = useQueryClient();
-  const icon =
-    useQuery({
-      queryKey: ['settings', 'icon'],
-      queryFn: () => settingsClient.icon(),
-      enabled: Boolean(window.nisyro),
-    }).data ?? 'white';
   const themeSave = useOptionSave();
-  const iconSave = useOptionSave();
   const zoomSave = useOptionSave();
   const fontSave = useOptionSave();
 
   const selectTheme = (next: ThemePreference) => {
     if (next === theme || themeSave.busy) return;
     void themeSave.save(() => onThemeChange(next));
-  };
-
-  const selectIcon = (next: IconPreference) => {
-    if (next === icon || iconSave.busy) return;
-    void iconSave.save(async () => {
-      queryClient.setQueryData(
-        ['settings', 'icon'],
-        window.nisyro ? await settingsClient.setIcon(next) : next,
-      );
-    });
   };
 
   const selectZoom = (next: ZoomPreference) => {
@@ -159,60 +130,23 @@ export function AppearanceSection({
   );
 
   const display = (
-    <>
-      <SettingRow settingId="zoom" title={t('settings.page_zoom')}>
-        <Select
-          value={String(zoom)}
-          onValueChange={(next) => selectZoom(Number(next) as ZoomPreference)}
-        >
-          <SelectTrigger aria-label={t('settings.page_zoom')} className="w-24 tabular-nums">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {zoomLevels.map((level) => (
-              <SelectItem key={level} value={String(level)}>
-                {zoomLabel(level)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingRow>
-
-      <SettingRow
-        description={t('settings.it_will_take_effect')}
-        settingId="icon"
-        title={t('settings.application_icon')}
+    <SettingRow settingId="zoom" title={t('settings.page_zoom')}>
+      <Select
+        value={String(zoom)}
+        onValueChange={(next) => selectZoom(Number(next) as ZoomPreference)}
       >
-        <div
-          aria-label={t('settings.application_icon')}
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-        >
-          {icons.map(({ id, label, src }) => (
-            <button
-              aria-label={t(label)}
-              aria-pressed={icon === id}
-              className={cn(
-                'relative rounded-card border border-line p-2 transition-colors',
-                icon === id ? 'border-ink bg-hover' : 'border-line hover:bg-hover',
-              )}
-              disabled={iconSave.busy}
-              key={id}
-              onClick={() => selectIcon(id)}
-              title={t(label)}
-              type="button"
-            >
-              <img alt="" className="size-12 rounded-control border border-line" src={src} />
-              {icon === id ? (
-                <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface">
-                  <Check className="size-2.5" />
-                </span>
-              ) : null}
-            </button>
+        <SelectTrigger aria-label={t('settings.page_zoom')} className="w-24 tabular-nums">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {zoomLevels.map((level) => (
+            <SelectItem key={level} value={String(level)}>
+              {zoomLabel(level)}
+            </SelectItem>
           ))}
-        </div>
-      </SettingRow>
-    </>
+        </SelectContent>
+      </Select>
+    </SettingRow>
   );
 
   return (

@@ -9,7 +9,7 @@ export const navRow = (active: boolean) =>
   );
 
 export const navIcon = (active: boolean) =>
-  cn('size-5 shrink-0', active ? 'text-accent-ink' : 'text-ink-2');
+  cn('size-nav-icon shrink-0', active ? 'text-accent-ink' : 'text-ink-2');
 
 export const navSubRow = (active: boolean, nested: boolean) =>
   cn(

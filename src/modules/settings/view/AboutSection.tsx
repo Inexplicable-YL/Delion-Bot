@@ -2,7 +2,7 @@ import { t as i18nT } from '../../../core/protocol/i18n';
 import { GlobeAltIcon as Globe, PencilIcon as Feather } from '@heroicons/react/24/outline';
 import type { ReactNode } from 'react';
 import { Button } from '../../../ui/Button';
-import { NisyroBrand } from './NisyroBrand';
+import appLogo from '../../../../assets/Nisyro.png';
 import {
   creditSections,
   type CreditPerson,
@@ -119,7 +119,7 @@ export function AboutSection() {
     <div className="grid gap-10" data-setting-id="about">
       <SectionHeader title={i18nT('settings.about')} />
       <section className="grid justify-items-center gap-1.5 px-6 pb-10 pt-6 text-center">
-        <NisyroBrand className="h-48 w-48" />
+        <img alt="Nisyro" src={appLogo} className="h-48 w-48" />
         <h2 className="text-ui-title-3">Nisyro</h2>
         <p className="text-ui-body text-ink-2">The world keeps changing. Nisyro stays with you.</p>
         <p className="mt-5 text-ui-subhead text-ink-2">

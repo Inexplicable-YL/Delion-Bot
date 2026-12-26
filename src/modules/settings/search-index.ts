@@ -185,7 +185,6 @@ const settingsSearchItems: Partial<Record<SettingsSectionId, SearchItem[]>> = {
     ['background', 'settings.background_color'],
     ['contrast', 'settings.page_contrast'],
     ['zoom', 'settings.page_zoom', 'settings.zoom_in', 'settings.zoom_out', 'zoom'],
-    ['icon', 'settings.application_icon', 'logo', 'icon'],
   ],
 
   shortcuts: [

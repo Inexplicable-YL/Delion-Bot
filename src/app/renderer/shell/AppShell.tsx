@@ -309,6 +309,7 @@ export function AppShell({
         aria-label={count ? t('shell.unread', { label, count }) : label}
         className={cn(
           'relative',
+          placement === 'rail' && id !== 'new-chat' && '[&_svg]:size-nav-icon',
           placement === 'tab' && 'app-tab-button',
           placement === 'tab' && id === 'sources' && 'app-tab-sources',
         )}
@@ -352,7 +353,7 @@ export function AppShell({
             size={null}
             variant="glass"
           >
-            <Icon className="size-5" />
+            <Icon className="size-nav-icon" />
             {showLabel && (
               <>
                 <span className="min-w-0 flex-1 truncate text-left">{label}</span>
@@ -521,7 +522,13 @@ export function AppShell({
               <div className="flex h-toolbar shrink-0 items-center gap-0.5 px-1">
                 <div className="flex min-w-0 items-center gap-2 px-1">
                   <NisyroBrand alt="" className="-ml-0.5 size-6 shrink-0" />
-                  <span className="truncate text-ui-title-3">Nisyro</span>
+                  <span className="app-wordmark truncate text-ui-body font-wordmark font-bold tracking-normal">
+                    N<span className="ms-wordmark-ni">I</span>
+                    <span className="ms-wordmark-is">S</span>
+                    <span className="ms-wordmark-sy">Y</span>
+                    <span className="ms-wordmark-yr">R</span>
+                    <span className="ms-wordmark-ro">O</span>
+                  </span>
                 </div>
                 <div className="flex-1" />
                 {navItems([notificationsItem, searchItem], 'header')}

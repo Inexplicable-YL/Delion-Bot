@@ -1,7 +1,7 @@
 appId: io.nisyro.desktop
 productName: Nisyro
 artifactName: 'Nisyro-${version}-${os}-${arch}.${ext}'
-icon: assets/Nisyro_white_bg.png
+icon: assets/Nisyro.png
 asar: true
 publish: null
 directories:
@@ -11,8 +11,7 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
-  - assets/Nisyro_white_bg.png
-  - assets/Nisyro_black_bg.png
+  - assets/Nisyro.png
   # 渲染层依赖已移入 devDependencies，由 Vite 打进 out/；
   # 下面只兜底排除依赖收集中漏进产物或带全平台 prebuild 的部分。
   # esbuild 是 Vite 的构建期工具，electron-builder 的 pnpm 依赖收集会漏收它。
@@ -80,7 +79,7 @@ win:
       arch:
         - x64
 mac:
-  icon: out/main/icons/Nisyro_white_bg.png
+  icon: out/main/icons/Nisyro.png
   category: public.app-category.productivity
   target:
     - target: dmg

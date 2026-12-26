@@ -59,7 +59,6 @@ import {
   applyTheme,
   desktopEvents,
   desktopPreferences,
-  savedIcon,
   savedLocale,
   savedTheme,
   savedZoom,
@@ -206,9 +205,7 @@ const initialized = app.whenReady().then(async () => {
   registerPreviewProtocol();
   applyTheme(savedTheme());
   if (process.platform === 'darwin') {
-    app.dock?.setIcon(
-      nativeImage.createFromPath(join(__dirname, 'icons', `Nisyro_${savedIcon()}_bg.png`)),
-    );
+    app.dock?.setIcon(nativeImage.createFromPath(join(__dirname, 'icons', 'Nisyro.png')));
   }
   registerAgentIpc();
   registerModuleIpc(modules);
@@ -244,9 +241,7 @@ async function createWindow(): Promise<void> {
     minHeight: 600,
     show: !smokeTest && (!startHidden || !desktopPreferences().tray),
     backgroundColor: backgroundColor(),
-    icon: nativeImage.createFromPath(
-      join(app.getAppPath(), 'assets', `Nisyro_${savedIcon()}_bg.png`),
-    ),
+    icon: nativeImage.createFromPath(join(app.getAppPath(), 'assets', 'Nisyro.png')),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     titleBarOverlay: process.platform === 'darwin',
     webPreferences: {
@@ -376,11 +371,9 @@ async function createWindow(): Promise<void> {
   }
 
   if (smokeTest && !terminalSmokeTest) {
-    for (const name of ['white', 'black']) {
-      const iconPath = join(app.getAppPath(), 'assets', `Nisyro_${name}_bg.png`);
-      if (nativeImage.createFromPath(iconPath).isEmpty()) {
-        throw new Error(`Application icon failed to load: ${iconPath}`);
-      }
+    const iconPath = join(app.getAppPath(), 'assets', 'Nisyro.png');
+    if (nativeImage.createFromPath(iconPath).isEmpty()) {
+      throw new Error(`Application icon failed to load: ${iconPath}`);
     }
     const database = new Database(':memory:');
     try {
@@ -433,7 +426,7 @@ function showMainWindow(window: BrowserWindow): void {
 function createTray(window: BrowserWindow): void {
   tray?.destroy();
   const icon = nativeImage
-    .createFromPath(join(app.getAppPath(), 'assets', `Nisyro_${savedIcon()}_bg.png`))
+    .createFromPath(join(app.getAppPath(), 'assets', 'Nisyro.png'))
     .resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip('Nisyro');

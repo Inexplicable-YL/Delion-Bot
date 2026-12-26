@@ -478,7 +478,7 @@ export function ProjectSessionNav({
         variant="glass"
       >
         <NewChatIcon className="size-5" />
-        <span className="truncate">{t('shell.new_chat_3')}</span>
+        <span className="truncate font-normal">{t('shell.new_chat_3')}</span>
       </Button>
       <nav
         aria-label={t('shell.navigation')}
@@ -498,8 +498,10 @@ export function ProjectSessionNav({
               }
               type="button"
             >
-              <Icon className={navIcon(active)} />
-              <span className="truncate">{t(item.label)}</span>
+              <span className="grid size-5 shrink-0 place-items-center">
+                <Icon className={navIcon(active)} />
+              </span>
+              <span className="truncate font-normal">{t(item.label)}</span>
             </button>
           );
         })}

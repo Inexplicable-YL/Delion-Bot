@@ -449,8 +449,16 @@
   --spacing-floating-chat-height: min(36rem, 75%);
   --spacing-sidebar: 15.5rem;
   --spacing-sidebar-collapsed: 3.25rem;
+  --spacing-sidebar-logo-offset: 2.5%;
+  --font-wordmark: 'Inter Variable', Inter, sans-serif;
+  --spacing-wordmark-ni: 0.065em;
+  --spacing-wordmark-is: 0.05em;
+  --spacing-wordmark-sy: 0.005em;
+  --spacing-wordmark-yr: 0.04em;
+  --spacing-wordmark-ro: 0.025em;
   /* 侧栏图标列：间距按相邻 SVG 计算（不是按钮间距），折叠与展开共用同一组值，
      两种状态下图标位置一致。行间距与图标列顶部偏移由图标间距、图标尺寸、行高反推。 */
+  --spacing-nav-icon: calc(var(--spacing) * 5 - 1px);
   --spacing-nav-icon-gap: 1.25rem;
   --spacing-nav-row-gap: max(
     0px,

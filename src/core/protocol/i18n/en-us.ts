@@ -3191,7 +3191,6 @@ export const messages: Record<string, string> = {
   'settings.application': 'Application',
   'settings.application_data': 'Application data',
   'settings.application_data_directory': 'Application data directory',
-  'settings.application_icon': 'App icon',
   'settings.applies_to_interface_text': 'Applies to interface text and conversation body text.',
   'settings.apply_wallpaper': 'Apply wallpaper',
   'settings.archive': 'Archive',
@@ -3226,7 +3225,6 @@ export const messages: Record<string, string> = {
   'settings.bilibili': 'Bilibili',
   'settings.billing_based_on_successful':
     'Billing is based on successful requests: ¥5 per 1,000 requests.',
-  'settings.black_bottom': 'Black background',
   'settings.blocking': 'Blocking',
   'settings.blue': 'Blue',
   'settings.blue_gray': 'Blue-gray',
@@ -3473,7 +3471,6 @@ export const messages: Record<string, string> = {
   'settings.it_only_takes_effect': 'Only applies to new local sessions.',
   'settings.it_will_be_used':
     'Takes effect starting with the next consolidation. Existing memories are kept.',
-  'settings.it_will_take_effect': 'Takes effect after restarting the app.',
   'settings.keep_at_least_one': 'Keep at least one model',
   'settings.keep_recent_content': 'Keep recent content',
   'settings.keep_the_original_markdown': 'Keep the original Markdown when writing messages.',
@@ -4041,7 +4038,6 @@ export const messages: Record<string, string> = {
     'Use system notifications for tasks, approvals, and pending answers while in the background.',
   'settings.while_the_task_is':
     'Default behavior while a task runs; press {value0} to reverse it once.',
-  'settings.white_background': 'White background',
   'settings.window_background': 'Window background',
   'settings.window_ratio': 'Window aspect ratio',
   'settings.workbench': 'Workbench',
