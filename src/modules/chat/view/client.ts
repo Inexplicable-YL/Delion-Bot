@@ -30,6 +30,12 @@ export function onCompactionStream(
   return subscribe(chatContract, bridge, 'compactionStream', listener);
 }
 
+export function onFeedbackUpdated(
+  listener: (payload: EventPayload<typeof chatContract, 'feedbackUpdated'>) => void,
+) {
+  return subscribe(chatContract, bridge, 'feedbackUpdated', listener);
+}
+
 export function onAgentEvent<K extends keyof (typeof agentContract)['events']>(
   name: K,
   listener: (payload: EventPayload<typeof agentContract, K>) => void,

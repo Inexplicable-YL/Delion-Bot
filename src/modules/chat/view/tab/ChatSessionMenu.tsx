@@ -2,6 +2,7 @@ import { t as i18nT } from '../../../../core/protocol/i18n';
 import {
   ArrowDownTrayIcon,
   ArrowUpRightIcon,
+  ChatBubbleBottomCenterTextIcon,
   CodeBracketIcon,
   CodeBracketSquareIcon,
   CommandLineIcon,
@@ -10,6 +11,7 @@ import {
   Square2StackIcon,
 } from '@heroicons/react/24/outline';
 import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import { errorMessage } from '../../../../core/protocol/contract';
 import {
   DropdownMenu,
@@ -25,6 +27,7 @@ import { IconButton } from '../../../../ui/IconButton';
 import { showToast } from '../../../../ui/Toast';
 import type { ProjectOpenTarget, WorkspaceEntry } from '../../../workspace/contract';
 import { workspaceClient } from '../../../workspace/view';
+import { FeedbackDialog } from '../feedback/FeedbackDialog';
 import { exportSessionArchive } from '../session/sessions';
 
 type Transcript = readonly { role: 'user' | 'assistant'; content: string }[];
@@ -42,6 +45,7 @@ export function ChatSessionMenu({
   canDownload: boolean;
   project?: WorkspaceEntry;
 }) {
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const fail = (title: string, error: unknown) =>
     showToast({ variant: 'error', title, description: errorMessage(error) });
   const download = useMutation({
@@ -60,50 +64,50 @@ export function ChatSessionMenu({
   };
   const platform = window.nisyro?.platform;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton
-          aria-label={i18nT('chat.session_options')}
-          title={i18nT('chat.session_options')}
-        >
-          <EllipsisHorizontalIcon />
-        </IconButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuItem
-          disabled={
-            !messages.some(({ content }) => content.trim()) &&
-            !history.some(({ content }) => content.trim())
-          }
-          onSelect={() =>
-            copy(
-              [...history, ...messages]
-                .filter(({ content }) => content.trim())
-                .map(
-                  ({ role, content }) =>
-                    `## ${role === 'user' ? i18nT('chat.user') : i18nT('chat.assistant')}\n\n${content}`,
-                )
-                .join('\n\n'),
-            )
-          }
-        >
-          <Square2StackIcon />
-          {i18nT('chat.copy_session_to_markdown')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!canDownload || download.isPending}
-          onSelect={() => download.mutate()}
-        >
-          <ArrowDownTrayIcon />
-          {i18nT('chat.download_session_log')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => copy(sessionId)}>
-          <Square2StackIcon />
-          {i18nT('chat.copy_session_id')}
-        </DropdownMenuItem>
-        {project?.kind === 'project' && (
-          <>
-            <DropdownMenuSeparator />
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            aria-label={i18nT('chat.session_options')}
+            title={i18nT('chat.session_options')}
+          >
+            <EllipsisHorizontalIcon />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-48">
+          <DropdownMenuItem
+            disabled={
+              !messages.some(({ content }) => content.trim()) &&
+              !history.some(({ content }) => content.trim())
+            }
+            onSelect={() =>
+              copy(
+                [...history, ...messages]
+                  .filter(({ content }) => content.trim())
+                  .map(
+                    ({ role, content }) =>
+                      `## ${role === 'user' ? i18nT('chat.user') : i18nT('chat.assistant')}\n\n${content}`,
+                  )
+                  .join('\n\n'),
+              )
+            }
+          >
+            <Square2StackIcon />
+            {i18nT('chat.copy_session_to_markdown')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!canDownload || download.isPending}
+            onSelect={() => download.mutate()}
+          >
+            <ArrowDownTrayIcon />
+            {i18nT('chat.download_session_log')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => copy(sessionId)}>
+            <Square2StackIcon />
+            {i18nT('chat.copy_session_id')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {project?.kind === 'project' && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ArrowUpRightIcon />
@@ -134,9 +138,14 @@ export function ChatSessionMenu({
                 )}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          )}
+          <DropdownMenuItem onSelect={() => setFeedbackOpen(true)}>
+            <ChatBubbleBottomCenterTextIcon />
+            {i18nT('chat.feedback')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} sessionId={sessionId} />
+    </>
   );
 }
