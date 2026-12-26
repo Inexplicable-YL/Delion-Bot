@@ -88,6 +88,40 @@ const localCommandReply = z.object({
 });
 export type LocalCommandReply = z.infer<typeof localCommandReply>;
 
+const feedbackImageMime = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const feedbackImageInput = z.strictObject({
+  name: z.string().max(128),
+  mimeType: feedbackImageMime,
+  dataBase64: z.string().min(1).max(7_000_000),
+});
+const feedbackSubmitInput = z.strictObject({
+  sessionId,
+  description: z.string().trim().min(1).max(1000),
+  contact: z.string().trim().max(200).optional(),
+  images: z.array(feedbackImageInput).max(6),
+});
+const feedbackItem = z.strictObject({
+  id: sessionId,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  sessionId,
+  sessionTitle: z.string(),
+  description: z.string(),
+  turnCount: z.int().nonnegative(),
+  imageCount: z.int().nonnegative(),
+  rawSize: z.int().nonnegative(),
+  totalSize: z.int().nonnegative(),
+  totalChunks: z.int().positive(),
+  ackedChunks: z.int().nonnegative(),
+  status: z.enum(['queued', 'uploading', 'delivered', 'failed']),
+  lastError: z.string(),
+  receiptId: z.string(),
+  acceptedAt: z.string(),
+});
+export type FeedbackImageInput = z.infer<typeof feedbackImageInput>;
+export type FeedbackSubmitInput = z.infer<typeof feedbackSubmitInput>;
+export type FeedbackItem = z.infer<typeof feedbackItem>;
+
 const procedures = {
   setViewedSessions: { input: z.array(sessionId), output: z.void() },
   taskHistory: {
@@ -222,12 +256,17 @@ const procedures = {
   },
   stageReplyImage: { input: replyImage, output: z.custom<ChatMediaView>() },
   saveChatImage: { input: chatImage, output: z.boolean() },
+  feedbackSubmit: { input: feedbackSubmitInput, output: feedbackItem },
+  feedbackList: { input: z.undefined(), output: z.array(feedbackItem) },
+  feedbackRetry: { input: sessionId, output: feedbackItem },
+  feedbackDelete: { input: sessionId, output: z.void() },
 };
 
 export const chatContract = defineContract('chat', procedures, {
   permissionRequestsChanged: z.object({ sessionId, requests: z.array(permissionRequest) }),
   compactionChanged: compactionTranscript.extend({ sessionId }),
   compactionStream: z.object({ sessionId, entryId: z.string(), message: chatMessageSchema }),
+  feedbackUpdated: feedbackItem,
 });
 
 declare module '../../app/module' {

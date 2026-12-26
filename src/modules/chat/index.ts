@@ -77,6 +77,13 @@ import {
   readSessionNotices,
   registerSessionNotices,
 } from './main/session-notices';
+import {
+  deleteFeedback,
+  listFeedback,
+  retryFeedback,
+  startFeedbackService,
+  submitFeedback,
+} from './main/feedback/service';
 
 function withPi<I, O>(fn: (input: I) => O | Promise<O>): (input: I) => Promise<O> {
   return async (input) => {
@@ -119,6 +126,7 @@ export const chatModule = defineModule({
     registerPreviewHost('chat-media', chatMediaResponse);
     registerSessionNotices();
   },
+  start: startFeedbackService,
   ipc: implement(chatContract, {
     setViewedSessions,
     taskHistory: sessionTaskHistory,
@@ -221,5 +229,9 @@ export const chatModule = defineModule({
     imagePreview: readImagePreview,
     stageReplyImage: ({ sessionId, image }) => stageReplyImage(sessionId, image),
     saveChatImage: ({ id, name }) => saveChatImage(id, name),
+    feedbackSubmit: submitFeedback,
+    feedbackList: listFeedback,
+    feedbackRetry: retryFeedback,
+    feedbackDelete: deleteFeedback,
   }),
 });

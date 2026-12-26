@@ -42,20 +42,22 @@ export function ToastCard({
 }) {
   const { color, role } = tone[variant];
   const Icon = icon ?? tone[variant].icon;
+  const multiLine = Boolean(description || children);
   return (
     <div
       role={role}
       aria-label={variant === 'neutral' ? title : undefined}
       className={cn(
-        `pointer-events-auto flex w-96 max-w-full items-start gap-2.5 rounded-full popup-surface glass-thick py-3 pl-4 pr-3`,
+        'pointer-events-auto flex w-96 max-w-full gap-2.5 rounded-full popup-surface glass-thick py-3 pl-4 pr-3',
+        multiLine ? 'items-start' : 'items-center',
         className,
       )}
     >
-      <span className={cn('flex size-7 shrink-0 items-center justify-center', color)}>
+      <span className={cn('flex size-5 shrink-0 items-center justify-center', color)}>
         <Icon aria-hidden className="size-4" />
       </span>
-      <div className="min-w-0 flex-1 pt-0.5">
-        <p className="text-ui-headline text-ink">{title}</p>
+      <div className="min-w-0 flex-1">
+        <p className="text-ui-body text-ink">{title}</p>
         {description && (
           <p className="mt-0.5 break-words text-ui-subhead text-ink-2">{description}</p>
         )}
@@ -63,7 +65,11 @@ export function ToastCard({
       </div>
       {action}
       {onClose && (
-        <IconButton aria-label={t('ui.dismiss_notification')} onClick={onClose} className="-mt-0.5">
+        <IconButton
+          aria-label={t('ui.dismiss_notification')}
+          onClick={onClose}
+          className={multiLine ? '-mt-1' : undefined}
+        >
           <X />
         </IconButton>
       )}
