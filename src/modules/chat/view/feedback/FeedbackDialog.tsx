@@ -1,6 +1,7 @@
 import {
   ArrowLeftIcon,
   ArrowPathIcon,
+  ClockIcon,
   PlusIcon,
   QuestionMarkCircleIcon,
   TrashIcon,
@@ -8,8 +9,10 @@ import {
 } from '@heroicons/react/24/outline';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
-import { t as i18nT } from '../../../../core/protocol/i18n';
+import { intlDateTimeFormat, t as i18nT } from '../../../../core/protocol/i18n';
 import { Button } from '../../../../ui/Button';
+import { Card } from '../../../../ui/Card';
+import { cn } from '../../../../ui/cn';
 import {
   Dialog,
   DialogClose,
@@ -19,9 +22,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../ui/Dialog';
+import { EmptyState } from '../../../../ui/EmptyState';
 import { IconButton } from '../../../../ui/IconButton';
 import { Input } from '../../../../ui/Input';
-import { StatusPill } from '../../../../ui/StatusPill';
 import { Textarea } from '../../../../ui/Textarea';
 import { showToast } from '../../../../ui/Toast';
 import type { FeedbackImageInput, FeedbackItem } from '../../contract';
@@ -60,23 +63,26 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-function statusPillProps(item: FeedbackItem): {
-  tone: 'neutral' | 'green' | 'red';
-  label: string;
-} {
+const dateOptions: Intl.DateTimeFormatOptions = {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  hourCycle: 'h23',
+};
+
+function statusLabel(item: FeedbackItem): string {
   if (item.status === 'delivered') {
-    return { tone: 'green', label: i18nT('chat.feedback_status_delivered') };
+    return i18nT('chat.feedback_status_delivered');
   }
   if (item.status === 'failed') {
-    return { tone: 'red', label: i18nT('chat.feedback_status_failed') };
+    return i18nT('chat.feedback_status_failed');
   }
-  return { tone: 'neutral', label: i18nT('chat.feedback_status_pending') };
+  return i18nT('chat.feedback_status_pending');
 }
 
-function formatTime(iso: string): string {
+function formatFeedbackDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, { hour12: false });
+  return intlDateTimeFormat(dateOptions).format(date);
 }
 
 export function FeedbackDialog({
@@ -89,6 +95,7 @@ export function FeedbackDialog({
   sessionId: string;
 }) {
   const [view, setView] = useState<'form' | 'history'>('form');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [contact, setContact] = useState('');
   const [images, setImages] = useState<DraftImage[]>([]);
@@ -238,6 +245,7 @@ export function FeedbackDialog({
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setView('form');
+      setExpandedId(null);
       setValidationError('');
       setImageError('');
     }
@@ -399,7 +407,10 @@ export function FeedbackDialog({
                   aria-label={i18nT('chat.feedback_back')}
                   size="sm"
                   title={i18nT('chat.feedback_back')}
-                  onClick={() => setView('form')}
+                  onClick={() => {
+                    setExpandedId(null);
+                    setView('form');
+                  }}
                 >
                   <ArrowLeftIcon />
                 </IconButton>
@@ -407,59 +418,77 @@ export function FeedbackDialog({
               </div>
               <DialogClose />
             </DialogHeader>
-            <div className="mt-4 grid max-h-96 gap-2 overflow-y-auto">
+            <div className="mt-4 min-w-0">
               {storeItems.length === 0 ? (
-                <p className="py-10 text-center text-ui-callout text-ink-2">
-                  {i18nT('chat.feedback_empty')}
-                </p>
+                <Card>
+                  <EmptyState icon={ClockIcon} title={i18nT('chat.feedback_empty')} />
+                </Card>
               ) : (
-                storeItems.map((item) => {
-                  const pill = statusPillProps(item);
-                  return (
-                    <div
-                      key={item.id}
-                      className="grid gap-1.5 rounded-control bg-inset p-3 shadow-hairline"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="line-clamp-2 text-ui-body text-ink">{item.description}</p>
-                        <StatusPill
-                          className="shrink-0 whitespace-nowrap"
-                          size="sm"
-                          tone={pill.tone}
+                <Card>
+                  <ul className="max-h-96 divide-y divide-line overflow-y-auto">
+                    {storeItems.map((item) => {
+                      const expanded = expandedId === item.id;
+                      return (
+                        <li
+                          key={item.id}
+                          className="grid min-w-0 gap-2 px-card-ui py-3 transition-colors duration-base hover:bg-hover"
                         >
-                          {pill.label}
-                        </StatusPill>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-ui-caption tabular-nums text-ink-2">
-                          {formatTime(item.createdAt)}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {item.status === 'failed' && (
-                            <Button
-                              disabled={retry.isPending}
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => retry.mutate(item.id)}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <time
+                              className="text-ui-headline text-ink tabular-nums"
+                              dateTime={item.createdAt}
                             >
-                              <ArrowPathIcon />
-                              {i18nT('chat.feedback_retry')}
-                            </Button>
-                          )}
-                          <IconButton
-                            aria-label={i18nT('chat.feedback_delete')}
-                            disabled={remove.isPending}
-                            size="sm"
-                            title={i18nT('chat.feedback_delete')}
-                            onClick={() => remove.mutate(item.id)}
+                              {formatFeedbackDate(item.createdAt)}
+                            </time>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  'text-ui-body',
+                                  item.status === 'failed' ? 'text-danger' : 'text-ink-2',
+                                )}
+                              >
+                                {statusLabel(item)}
+                              </span>
+                              {item.status === 'failed' && (
+                                <Button
+                                  disabled={retry.isPending}
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => retry.mutate(item.id)}
+                                >
+                                  <ArrowPathIcon />
+                                  {i18nT('chat.feedback_retry')}
+                                </Button>
+                              )}
+                              <IconButton
+                                aria-label={i18nT('chat.feedback_delete')}
+                                disabled={remove.isPending}
+                                size="sm"
+                                title={i18nT('chat.feedback_delete')}
+                                onClick={() => remove.mutate(item.id)}
+                              >
+                                <TrashIcon />
+                              </IconButton>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            className={cn(
+                              'min-w-0 cursor-pointer text-left text-ui-body text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink',
+                              expanded
+                                ? 'whitespace-pre-wrap wrap-anywhere'
+                                : 'overflow-hidden whitespace-nowrap mask-r-from-80%',
+                            )}
+                            onClick={() => setExpandedId(expanded ? null : item.id)}
                           >
-                            <TrashIcon />
-                          </IconButton>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
+                            {item.description}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
               )}
             </div>
           </>

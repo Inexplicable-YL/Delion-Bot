@@ -226,3 +226,123 @@ it('closes the form without inline error when submit rejects and records failed 
   expect(recorded[0]?.description).toBe('Offline feedback');
   expect(recorded[0]?.status).toBe('failed');
 });
+
+it('renders empty state inside a Card in My Feedback', async () => {
+  invokeMock.mockImplementation(async (channel: unknown) => {
+    if (channel === 'chat:feedbackList') return [];
+    return undefined;
+  });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const queryClient = new QueryClient();
+  await act(async () => {
+    root!.render(
+      <QueryClientProvider client={queryClient}>
+        <FeedbackDialog
+          open={true}
+          onOpenChange={() => {}}
+          sessionId="00000000-0000-4000-8000-000000000001"
+        />
+      </QueryClientProvider>,
+    );
+  });
+
+  const historyButton = Array.from(document.querySelectorAll('button')).find((btn) =>
+    btn.textContent?.includes('我的反馈'),
+  )!;
+  await act(async () => {
+    historyButton.click();
+  });
+
+  const card = document.querySelector('[data-slot="card"]');
+  expect(card).not.toBeNull();
+  const emptyState = card?.querySelector('[data-slot="empty-state"]');
+  expect(emptyState).not.toBeNull();
+  expect(emptyState?.textContent).toContain('暂无反馈记录');
+});
+
+it('renders divided history list with status styling, expandable description, retry, and delete', async () => {
+  const failedItem: FeedbackItem = {
+    ...sampleItem,
+    id: '22222222-2222-4222-8222-222222222222',
+    createdAt: '2026-12-26T13:30:00Z',
+    updatedAt: '2026-12-26T13:30:00Z',
+    description: 'Long feedback description\nSecond line of details',
+    status: 'failed',
+  };
+  invokeMock.mockImplementation(async (channel: unknown) => {
+    if (channel === 'chat:feedbackList') return [failedItem, sampleItem];
+    if (channel === 'chat:feedbackRetry') return { ...failedItem, status: 'uploading' };
+    if (channel === 'chat:feedbackDelete') return undefined;
+    return undefined;
+  });
+  useFeedbackStore.setState({ items: [failedItem, sampleItem], loaded: true });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const queryClient = new QueryClient();
+  await act(async () => {
+    root!.render(
+      <QueryClientProvider client={queryClient}>
+        <FeedbackDialog
+          open={true}
+          onOpenChange={() => {}}
+          sessionId="00000000-0000-4000-8000-000000000001"
+        />
+      </QueryClientProvider>,
+    );
+  });
+
+  const historyButton = Array.from(document.querySelectorAll('button')).find((btn) =>
+    btn.textContent?.includes('我的反馈'),
+  )!;
+  await act(async () => {
+    historyButton.click();
+  });
+
+  const card = document.querySelector('[data-slot="card"]');
+  expect(card).not.toBeNull();
+  const list = card?.querySelector('ul.divide-y');
+  expect(list).not.toBeNull();
+
+  const items = Array.from(list!.querySelectorAll('li'));
+  expect(items).toHaveLength(2);
+
+  const failedTime = items[0]!.querySelector('time');
+  expect(failedTime?.getAttribute('dateTime')).toBe(failedItem.createdAt);
+  const pendingTime = items[1]!.querySelector('time');
+  expect(pendingTime?.getAttribute('dateTime')).toBe(sampleItem.createdAt);
+
+  const failedStatus = Array.from(items[0]!.querySelectorAll('span')).find(
+    (el) => el.textContent === '提交失败',
+  );
+  expect(failedStatus?.className).toContain('text-danger');
+  const pendingStatus = Array.from(items[1]!.querySelectorAll('span')).find(
+    (el) => el.textContent === '提交中',
+  );
+  expect(pendingStatus?.className).toContain('text-ink-2');
+
+  const descButton = items[0]!.querySelector('button[aria-expanded]') as HTMLButtonElement;
+  expect(descButton.getAttribute('aria-expanded')).toBe('false');
+  expect(descButton.className).toContain('mask-r-from-80%');
+  await act(async () => {
+    descButton.click();
+  });
+  expect(descButton.getAttribute('aria-expanded')).toBe('true');
+  expect(descButton.className).toContain('whitespace-pre-wrap');
+
+  const retryButton = Array.from(items[0]!.querySelectorAll('button')).find((btn) =>
+    btn.textContent?.includes('重试'),
+  )!;
+  await act(async () => {
+    retryButton.click();
+  });
+  expect(invokeMock).toHaveBeenCalledWith('chat:feedbackRetry', failedItem.id);
+
+  const deleteButton = items[1]!.querySelector('button[aria-label="删除"]') as HTMLButtonElement;
+  await act(async () => {
+    deleteButton.click();
+  });
+  expect(invokeMock).toHaveBeenCalledWith('chat:feedbackDelete', sampleItem.id);
+});
