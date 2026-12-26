@@ -1,5 +1,13 @@
 import { expect, it, vi, afterEach } from 'vitest';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, symlinkSync } from 'node:fs';
+import {
+  linkSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  mkdirSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareAttachments } from '../../../../../src/core/agent/turn/assembly/attachment-batch';
@@ -94,4 +102,23 @@ it('handles same-name uploads without replacing different content or writing an 
   expect(readFileSync(first, 'utf8')).toBe('first');
   expect(save('other')).toBe(second);
   expect(write).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a private copy when a same-name upload is linked to another file', () => {
+  const dir = directory();
+  const other = join(dir, 'original.txt');
+  writeFileSync(other, 'notes');
+  mkdirSync(join(dir, 'uploads'));
+  const linked = join(dir, 'uploads', 'notes.txt');
+  linkSync(other, linked);
+  const policy = {
+    directory: dir,
+    reserved: () => false,
+    write: (_target: string, save: () => void) => save(),
+  };
+  const saved = saveInputFile(policy, 'notes.txt', Buffer.from('notes'));
+  expect(saved).not.toBe(linked);
+  writeFileSync(other, 'revised');
+  expect(readFileSync(saved, 'utf8')).toBe('notes');
+  expect(readFileSync(linked, 'utf8')).toBe('revised');
 });

@@ -9,6 +9,7 @@ import {
   readSync,
   realpathSync,
   writeFileSync,
+  type BigIntStats,
 } from 'node:fs';
 import { join, relative } from 'node:path';
 import { t as i18nT } from '../../../protocol/i18n';
@@ -31,22 +32,46 @@ function fileName(name: string, reserved: SavePolicy['reserved']) {
 function digest(data: Buffer) {
   return createHash('sha256').update(data).digest('hex');
 }
-function sameContents(path: string, bytes: Buffer, hash: () => string) {
-  const file = lstatSync(path, { throwIfNoEntry: false });
-  if (!file) return 'absent';
-  if (!file.isFile() || file.isSymbolicLink() || file.size !== bytes.length || file.nlink !== 1)
-    return 'different';
-  const fd = openSync(
-    path,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+function sameFile(expected: BigIntStats, current: BigIntStats | undefined) {
+  return (
+    current?.isFile() &&
+    current.nlink === 1n &&
+    current.dev === expected.dev &&
+    current.ino === expected.ino &&
+    current.size === expected.size &&
+    current.mtimeNs === expected.mtimeNs &&
+    current.ctimeNs === expected.ctimeNs
   );
+}
+function sameContents(path: string, bytes: Buffer, hash: () => string) {
+  let fd: number;
   try {
-    const before = fstatSync(fd);
+    fd = openSync(
+      path,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return 'absent';
+    if (
+      code === 'ELOOP' ||
+      code === 'EISDIR' ||
+      code === 'ENXIO' ||
+      code === 'EACCES' ||
+      code === 'EPERM'
+    )
+      return 'different';
+    throw error;
+  }
+  try {
+    const before = fstatSync(fd, { bigint: true });
+    const matchesPath = () =>
+      sameFile(before, lstatSync(path, { bigint: true, throwIfNoEntry: false }));
     if (
       !before.isFile() ||
-      before.size !== file.size ||
-      before.dev !== file.dev ||
-      before.ino !== file.ino
+      before.nlink !== 1n ||
+      before.size !== BigInt(bytes.length) ||
+      !matchesPath()
     )
       return 'different';
     const buffer = Buffer.alloc(Math.min(bytes.length, 64 * 1024));
@@ -58,13 +83,7 @@ function sameContents(path: string, bytes: Buffer, hash: () => string) {
       existing.update(buffer.subarray(0, count));
       cursor += count;
     }
-    const after = fstatSync(fd);
-    if (
-      after.size !== before.size ||
-      after.mtimeMs !== before.mtimeMs ||
-      after.ctimeMs !== before.ctimeMs
-    )
-      return 'different';
+    if (!sameFile(before, fstatSync(fd, { bigint: true })) || !matchesPath()) return 'different';
     return existing.digest('hex') === hash() ? 'same' : 'different';
   } finally {
     closeSync(fd);

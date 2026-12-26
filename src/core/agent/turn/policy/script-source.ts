@@ -1,5 +1,5 @@
-import { constants } from 'node:fs';
-import { open, realpath, stat } from 'node:fs/promises';
+import { constants, type BigIntStats } from 'node:fs';
+import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { commandLocation, type ProtectedLocations } from './paths';
 import type { FileInput, ScriptLanguage } from './command-surface';
@@ -28,6 +28,19 @@ interface Source {
   source?: string;
   language?: ScriptLanguage;
 }
+async function stillBound(file: string, location: string, entry: BigIntStats) {
+  const resolved = await realpath(file).catch(() => undefined);
+  if (resolved !== location) return false;
+  const current = await lstat(location, { bigint: true }).catch(() => undefined);
+  return (
+    current?.isFile() &&
+    current.dev === entry.dev &&
+    current.ino === entry.ino &&
+    current.size === entry.size &&
+    current.mtimeNs === entry.mtimeNs &&
+    current.ctimeNs === entry.ctimeNs
+  );
+}
 export async function scriptSource(
   input: FileInput,
   scope: ProtectedLocations,
@@ -40,25 +53,22 @@ export async function scriptSource(
     const location = await realpath(file).catch(() => undefined);
     if (!location) continue;
     if (!scope.permitsSource(location)) return { location, identity: 'external', bytes: 0 };
-    const entry = await stat(location, { bigint: true }).catch(() => undefined);
-    if (!entry?.isFile()) continue;
-    const identity = [entry.dev, entry.ino, entry.size, entry.mtimeNs, entry.ctimeNs].join(':');
-    if (entry.size > BigInt(Math.min(remaining, 512 * 1024)))
-      return { location, identity, bytes: 0 };
     const handle = await open(
       location,
       constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-    ).catch(() => undefined);
+    ).catch((error: unknown) =>
+      error instanceof Error && 'code' in error && error.code === 'EISDIR' ? null : undefined,
+    );
+    if (handle === null) continue;
     if (!handle) return { location, identity: 'unreadable', bytes: 0 };
     try {
-      const before = await handle.stat({ bigint: true });
-      if (
-        !before.isFile() ||
-        before.dev !== entry.dev ||
-        before.ino !== entry.ino ||
-        before.size !== entry.size
-      )
+      const entry = await handle.stat({ bigint: true });
+      if (!entry.isFile()) continue;
+      if (!(await stillBound(file, location, entry)))
         return { location, identity: 'changed', bytes: 0 };
+      const identity = [entry.dev, entry.ino, entry.size, entry.mtimeNs, entry.ctimeNs].join(':');
+      if (entry.size > BigInt(Math.min(remaining, 512 * 1024)))
+        return { location, identity, bytes: 0 };
       const data = Buffer.alloc(Number(entry.size) + 1);
       let length = 0;
       while (length < data.length) {
@@ -72,7 +82,9 @@ export async function scriptSource(
       if (
         after.mtimeNs !== entry.mtimeNs ||
         after.ctimeNs !== entry.ctimeNs ||
-        length !== Number(entry.size)
+        length !== Number(entry.size) ||
+        after.size !== entry.size ||
+        !(await stillBound(file, location, entry))
       )
         return { location, identity: 'changed', bytes: 0 };
       const buffer = data.subarray(0, length);

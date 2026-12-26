@@ -94,3 +94,16 @@ it.each(['%SystemRoot%/File', 'C:/Windows/File', '/c/Windows/File', 'FileSystem:
     expect(result?.denyKind).toBe('bypass-immune');
   },
 );
+
+it('retains the directory entry point when reviewing a local module', async () => {
+  await using p = await project();
+  await mkdir(join(p.cwd, 'lib'));
+  const entry = join(p.cwd, 'lib', 'index.js');
+  await writeFile(join(p.cwd, 'main.js'), "require('./lib')");
+  await writeFile(entry, "console.log('ready')");
+  const decision = await p.prepare('node main.js');
+  expect(decision.reason).toBeUndefined();
+  expect(await decision.verify(signal)).toBeUndefined();
+  await writeFile(entry, "console.log('updated')");
+  expect(await decision.verify(signal)).toMatch(/changed/);
+});
