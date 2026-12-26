@@ -103,7 +103,11 @@ export class TurnExecutor {
         });
       };
       const invoke = () =>
-        environment.hooks ? environment.hooks.execute(id, execute, recheck) : execute();
+        environment.hooks
+          ? environment.hooks.execute(id, execute, recheck, (input) =>
+              environment.executed?.(id, input),
+            )
+          : execute();
       const result = await (environment.audit ? environment.audit(id, invoke) : invoke());
       if (signal?.aborted && result.isError) {
         disposition = 'cancelled';

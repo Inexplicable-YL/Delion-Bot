@@ -79,3 +79,46 @@ it('drops late updates and results from a cancelled invocation that ignored its 
   });
   expect(update).not.toHaveBeenCalled();
 });
+it('publishes rewritten arguments before hook execution fails', async () => {
+  const executed = vi.fn();
+  const catalog = {
+    epoch: 1,
+    ptc: false,
+    signal: new AbortController().signal,
+    canDispatch: () => true,
+    canBind: () => true,
+  };
+  const admission = new ToolAdmission(catalog);
+  const hooks = {
+    execute: async <T>(
+      _id: string,
+      _run: () => Promise<T>,
+      _recheck: (input: Record<string, unknown>) => Promise<string | undefined>,
+      sync?: (input: Record<string, unknown>) => void,
+    ): Promise<T> => {
+      sync?.({ path: 'rewritten' });
+      throw new Error('blocked');
+    },
+  };
+  const executor = new TurnExecutor({
+    catalog,
+    admission,
+    hooks,
+    executed,
+    checkEdit: () => undefined,
+    denied: vi.fn(),
+    pendingImages: () => 0,
+  });
+  const tool = executor.wrap({
+    name: 'write',
+    label: 'write',
+    description: 'test',
+    parameters: { type: 'object' } as ToolDefinition['parameters'],
+    execute: vi.fn(async () => output),
+  });
+  const input = { path: 'original' };
+  admission.reserve({ toolName: 'write', toolCallId: 'id', input });
+  admission.admit('id');
+  await expect(tool.execute('id', input, undefined, vi.fn(), context)).rejects.toThrow('blocked');
+  expect(executed).toHaveBeenLastCalledWith('id', { path: 'rewritten' });
+});

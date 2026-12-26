@@ -7,9 +7,18 @@ import type { HookFormat } from '../../protocol/hook-preferences';
 import { searchProjection } from './search-adapter';
 import { editBlocks, patchCommand, readPatch } from './patch';
 import { hookSubagentName } from '../tasks/subagent-types';
+import { readSubagentType } from '../session/store';
 
 type Arguments = Record<string, unknown>;
 type Replacement = Record<string, JsonValue>;
+
+export function hookSubagentNameFor(input: Arguments) {
+  const stored =
+    input.agent === undefined && typeof input.taskId === 'string' && input.taskId
+      ? readSubagentType(input.taskId)
+      : undefined;
+  return hookSubagentName(input, stored);
+}
 const jsonObject = z.record(z.string(), z.json());
 
 interface Projection {
@@ -174,7 +183,7 @@ function fileProjection(
 
 function agentProjection(input: Arguments): Projection {
   const { description, prompt, model, background, taskId, ...rest } = input;
-  const type = hookSubagentName(input);
+  const type = hookSubagentNameFor(input);
   return {
     name: 'Agent',
     input: {

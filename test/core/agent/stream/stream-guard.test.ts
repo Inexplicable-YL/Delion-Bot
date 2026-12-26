@@ -55,6 +55,43 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it('repairs OpenAI transcripts through onPayload without diagnostics scope', async () => {
+  const calls = ['a', 'b'].map((id) => ({
+    id,
+    type: 'function',
+    function: { name: 'read', arguments: '{}' },
+  }));
+  const assistant = { role: 'assistant', tool_calls: calls };
+  const userMessage = { role: 'user', content: 'next' };
+  const results = calls.map(({ id }) => ({
+    role: 'tool',
+    tool_call_id: id,
+    name: 'read',
+    content: 'value',
+  }));
+  const payload = { messages: [assistant, userMessage, results[1], results[0]] };
+  let replacement: unknown;
+  const run = guardStream(async (active, _context, options) => {
+    replacement = await options?.onPayload?.(payload, active);
+    const source = createAssistantMessageEventStream();
+    source.push({
+      type: 'done',
+      reason: 'stop',
+      message: {
+        ...partial,
+        api: active.api,
+        provider: active.provider,
+        model: active.id,
+        stopReason: 'stop',
+      },
+    });
+    return source;
+  }, vi.fn());
+  const output = await run(model, context);
+  expect((await output.result()).stopReason).toBe('stop');
+  expect(replacement).toEqual({ messages: [assistant, results[1], results[0], userMessage] });
+});
+
 it('bounds the entire request even when the provider keeps sending events', async () => {
   vi.useFakeTimers();
   vi.stubEnv('NISYRO_LLM_REQUEST_TIMEOUT_MS', '1200000');

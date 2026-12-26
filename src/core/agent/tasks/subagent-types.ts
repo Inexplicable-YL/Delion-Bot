@@ -56,8 +56,11 @@ export const readOnlySubagent = (type: SubagentType) => subagentProfiles[type].t
 export const defaultSubagentType = (readOnly: unknown): SubagentType =>
   readOnly === true ? 'explore' : 'worker';
 
-export function hookSubagentName({ agent, readOnly }: Record<string, unknown>) {
-  const type = subagentTypeSchema.catch(defaultSubagentType(readOnly)).parse(agent);
+export function hookSubagentName(
+  { agent, readOnly }: Record<string, unknown>,
+  storedType?: SubagentType,
+) {
+  const type = subagentTypeSchema.catch(defaultSubagentType(readOnly)).parse(agent ?? storedType);
   return subagentProfiles[type].hookName;
 }
 

@@ -5,9 +5,8 @@ import type { HookPolicy } from '../../protocol/hook-access';
 import { targetMatches } from '../../protocol/hook-matching';
 import { evaluateCondition } from './matching';
 import type { HookPayload, HookInput } from './events';
-import { hookPath } from './tool-input';
+import { hookPath, hookSubagentNameFor } from './tool-input';
 import { inspectCommand } from './command-condition';
-import { hookSubagentName } from '../tasks/subagent-types';
 
 type PolicyRule = HookPolicy['allow'][number];
 const fileTools = new Set(['read', 'edit', 'write', 'mkdir', 'find', 'grep', 'ls', 'delete']);
@@ -156,7 +155,7 @@ export function permissionRuleMatches(
       const command = input.tool_input?.command;
       return typeof command === 'string' && approvesCommand(content, command, input);
     }
-    if (name === 'task') return content === hookSubagentName(input.tool_input ?? {});
+    if (name === 'task') return content === hookSubagentNameFor(input.tool_input ?? {});
   }
   const match = evaluateCondition(
     { matcher: item.toolName, condition: content ?? '' },

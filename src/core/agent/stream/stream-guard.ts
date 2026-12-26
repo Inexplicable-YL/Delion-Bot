@@ -272,11 +272,7 @@ export function guardStream(
               signal: source.signal,
               onProviderStreamEvent: dispatch.onProviderStreamEvent,
               onResponse: dispatch.onResponse,
-              ...((model.api === 'anthropic-messages' ||
-                prefix ||
-                files ||
-                metrics ||
-                options?.onPayload) && { onPayload: dispatch.onPayload }),
+              onPayload: dispatch.onPayload,
             }),
           );
           const tails = { text_delta: '', thinking_delta: '' };

@@ -93,3 +93,15 @@ it('ignores argument mutation after approval even with a matching object identit
   await f.delivery.accept(result(request));
   expect(f.read).toHaveBeenCalledWith('same-file');
 });
+it('delivers an error result after executed records rewritten arguments', async () => {
+  const f = fixture();
+  const request = call();
+  await f.delivery.review(request, async () => undefined);
+  request.input.path = 'rewritten';
+  f.delivery.executed('same', request.input);
+  await f.delivery.accept({ ...result(request), isError: true });
+  expect(f.retire).toHaveBeenCalledOnce();
+  expect(f.after).toHaveBeenCalledOnce();
+  expect(f.project).toHaveBeenCalledOnce();
+  expect(f.read).not.toHaveBeenCalled();
+});

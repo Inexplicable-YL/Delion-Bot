@@ -7,7 +7,12 @@ import type {
   ToolResultEventResult,
 } from '@earendil-works/pi-coding-agent';
 import { toolOrigin, resultPayload } from './tool-facts';
-import { replaceArguments, rewriteValidator, type ValidateRewrite } from './rewrite';
+import {
+  replaceArguments,
+  rewriteValidator,
+  type HookArguments,
+  type ValidateRewrite,
+} from './rewrite';
 import { requestApproval } from '../../ports';
 import { combine, type HookDecision, type HookPayload } from './events';
 import { HookRewrite, withToolOperation, type ToolOperation } from './permissions';
@@ -52,7 +57,10 @@ async function confirm(call: Call, reason: string) {
   });
 }
 
-async function preflight(call: Call): Promise<ToolCallEventResult | undefined> {
+async function preflight(
+  call: Call,
+  sync?: (input: Record<string, unknown>) => void,
+): Promise<ToolCallEventResult | undefined> {
   const { hooks } = call;
   call.reviewSignal.throwIfAborted();
   const decision = await hooks.emit('PreToolUse', payload(call), call.reviewSignal, call.validate);
@@ -60,13 +68,15 @@ async function preflight(call: Call): Promise<ToolCallEventResult | undefined> {
   if (decision.block) return { block: true, reason: decision.block, terminate: decision.halt };
   hooks.signal.throwIfAborted();
   if (decision.input) {
+    let update: HookArguments;
     try {
-      const update = await call.validate(decision.input);
+      update = await call.validate(decision.input);
       call.reviewSignal.throwIfAborted();
-      replaceArguments(call.input, update);
     } catch {
       return { block: true, reason: 'PreToolUse returned invalid arguments for ' + call.name };
     }
+    replaceArguments(call.input, update);
+    sync?.(call.input);
   }
   if (decision.ask) {
     const reply = await confirm(call, decision.ask);
@@ -156,6 +166,7 @@ export class HookToolLifecycle {
     id: string,
     run: () => Promise<T>,
     recheck: (input: Record<string, unknown>) => Promise<string | undefined>,
+    sync?: (input: Record<string, unknown>) => void,
   ) {
     const call = this.calls.get(id);
     if (!call) return run();
@@ -171,7 +182,8 @@ export class HookToolLifecycle {
       call.reviewSignal.throwIfAborted();
       if (this.calls.get(id) !== call) throw new Error('Tool operation superseded.');
       replaceArguments(call.input, replacement);
-      const blocked = await preflight(call);
+      sync?.(call.input);
+      const blocked = await preflight(call, sync);
       if (blocked?.block) throw new Error(blocked.reason);
       call.reviewSignal.throwIfAborted();
       const reason = await recheck(call.input);

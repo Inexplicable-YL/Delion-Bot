@@ -11,7 +11,7 @@ import {
 import { claudeResponse } from '../../../../src/core/agent/hooks/tool-response';
 import { readFile } from 'node:fs/promises';
 import { HookToolLifecycle } from '../../../../src/core/agent/hooks/tool-lifecycle';
-import { hookApproval } from '../../../../src/core/agent/hooks/permissions';
+import { HookRewrite, hookApproval } from '../../../../src/core/agent/hooks/permissions';
 import { projectTool } from '../../../../src/core/agent/hooks/tool-input';
 import { evaluateCondition } from '../../../../src/core/agent/hooks/matching';
 import { HookArtifacts } from '../../../../src/core/agent/hooks/artifacts';
@@ -556,6 +556,55 @@ it.each([
     ),
   );
   expect(allowed).toEqual([name]);
+});
+
+it('resolves resumed task hooks from the stored subagent type', () => {
+  db.prepare(
+    "INSERT OR REPLACE INTO workspace_settings VALUES ('session-agent:child','explore')",
+  ).run();
+  const args = { prompt: 'follow up', taskId: 'child' };
+  const projected = projectTool('task', args, 'claude', process.cwd());
+  expect(projected.input).toMatchObject({ subagent_type: 'Explore', resume: 'child' });
+  expect(
+    permissionRuleMatches(
+      { toolName: 'Agent', ruleContent: 'Explore' },
+      { tool_name: 'task', tool_input: args },
+      process.cwd(),
+      true,
+    ),
+  ).toBe(true);
+});
+
+it('reports rewritten hook arguments before rechecking them', async () => {
+  configure();
+  const runner = new HookToolLifecycle(session);
+  const order: string[] = [];
+  const input = { command: 'git status' };
+  await runner.before({ toolName: 'command', toolCallId: 't', input }, () => ({
+    name: 'command',
+    description: '',
+    exposure: 'direct',
+    sourceInfo: { path: 'command', source: 'builtin', scope: 'user', origin: 'top-level' },
+    parameters: {
+      type: 'object',
+      properties: { command: { type: 'string' } },
+      required: ['command'],
+    },
+  }));
+  await expect(
+    runner.execute(
+      't',
+      async () => {
+        throw new HookRewrite({ command: 'git diff' });
+      },
+      async (args) => {
+        order.push(String(args.command));
+        return 'blocked rewritten';
+      },
+      (args) => order.push('sync:' + String(args.command)),
+    ),
+  ).rejects.toThrow('blocked rewritten');
+  expect(order).toEqual(['sync:git diff', 'git diff']);
 });
 
 it('reviews and revokes a specific destination with a revision check', () => {
