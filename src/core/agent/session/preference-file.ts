@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  type BigIntStats,
   closeSync,
   constants,
   fstatSync,
@@ -45,6 +46,19 @@ function validDirectory({ root, path }: Location) {
   );
 }
 
+function matchesFile(path: string, opened: BigIntStats) {
+  const entry = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  return (
+    entry?.isFile() &&
+    entry.nlink === 1n &&
+    entry.dev === opened.dev &&
+    entry.ino === opened.ino &&
+    entry.size === opened.size &&
+    entry.mtimeNs === opened.mtimeNs &&
+    entry.ctimeNs === opened.ctimeNs
+  );
+}
+
 export function readPreferenceFile(location: Location) {
   const { path } = location;
   const result = (text: string | null, error?: 'unreadable' | 'tooLarge' | 'invalidPath') => ({
@@ -58,28 +72,22 @@ export function readPreferenceFile(location: Location) {
     if (!isAbsolute(path) || !path.toLowerCase().endsWith('.json'))
       return result(null, 'invalidPath');
     if (!validDirectory(location)) return result(null, 'invalidPath');
-    const entry = lstatSync(path, { throwIfNoEntry: false });
-    if (!entry) return result(null);
-    if (!entry.isFile() || entry.nlink !== 1) return result(null, 'unreadable');
-    if (entry.size > maxBytes) return result(null, 'tooLarge');
     const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
-      const stat = fstatSync(fd);
-      if (
-        !stat.isFile() ||
-        stat.dev !== entry.dev ||
-        stat.ino !== entry.ino ||
-        stat.size !== entry.size
-      )
+      const stat = fstatSync(fd, { bigint: true });
+      if (!stat.isFile() || stat.nlink !== 1n || !matchesFile(path, stat))
         return result(null, 'unreadable');
-      const bytes = Buffer.alloc(entry.size + 1);
+      if (stat.size > maxBytes) return result(null, 'tooLarge');
+      const size = Number(stat.size);
+      const bytes = Buffer.alloc(size + 1);
       let offset = 0;
       while (offset < bytes.length) {
         const n = readSync(fd, bytes, offset, bytes.length - offset, null);
         if (!n) break;
         offset += n;
       }
-      if (offset !== entry.size) return result(null, 'unreadable');
+      if (offset !== size || !matchesFile(path, stat)) return result(null, 'unreadable');
+      if (!validDirectory(location)) return result(null, 'invalidPath');
       return result(
         new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
           bytes.subarray(0, offset),
