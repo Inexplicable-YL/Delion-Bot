@@ -101,7 +101,7 @@ function interpreter(
         surface.script({ file: next, language, cwd });
         return;
       }
-      if (/^-c(?:ommand)?$/i.test(arg)) {
+      if (/^-(?:c|command)$/i.test(arg)) {
         if (next)
           surface.command({ source: args.slice(index + 1).join(' '), shell: 'powershell', cwd });
         return;
