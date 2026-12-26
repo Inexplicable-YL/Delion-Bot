@@ -6,11 +6,8 @@ import type { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { ChatSessionSummary, PermissionMode } from '../../protocol/agent';
 import { hiddenWorkspaceNames } from '../../protocol/files';
 import { llmModelSettings } from '../../protocol/llm-models';
-import {
-  defaultSessionPreferences,
-  sessionPreferencesSchema,
-  type SessionPreferences,
-} from '../../protocol/session-preferences';
+import { sessionPreferencesSchema } from '../../protocol/session-preferences';
+import { sessionPreferences } from './preferences';
 import type { StoredLlmProvider } from '../model/llm-config';
 import { readDisabledTools } from '../../capabilities/tools';
 import { hostPorts } from '../../ports';
@@ -20,6 +17,8 @@ import { forgetSessionInputs } from './inputs';
 import { verifySessionFile } from './integrity/check';
 import { forgetSessionTurns } from './turns';
 import { subagentTypeSchema, type SubagentType } from '../tasks/subagent-types';
+
+export { sessionPreferences };
 
 export interface SessionRow {
   id: string;
@@ -82,19 +81,6 @@ export function setSessionPtc(id: string, enabled = !readDisabledTools().has('ru
 export function readSubagentType(id: string): SubagentType {
   const type = setting('session-agent:' + id);
   return type === undefined ? 'worker' : subagentTypeSchema.catch('explore').parse(type);
-}
-
-export function sessionPreferences(): SessionPreferences {
-  const raw = setting('session-preferences');
-  if (!raw) return defaultSessionPreferences;
-  try {
-    return {
-      ...defaultSessionPreferences,
-      ...sessionPreferencesSchema.partial().parse(JSON.parse(raw)),
-    };
-  } catch {
-    return defaultSessionPreferences;
-  }
 }
 
 export function sessionShell(id: string) {
@@ -192,11 +178,14 @@ export function modelChoice(meta: SessionRow): ModelChoice {
       effort: meta.effort,
     };
   }
-  return defaultModelChoice(usable);
+  return defaultModelChoice(usable, meta.project_id);
 }
 
-export function defaultModelChoice(usable = usableLlmProviders()): ModelChoice {
-  const { defaultModel } = sessionPreferences();
+export function defaultModelChoice(
+  usable = usableLlmProviders(),
+  projectId: string | null = null,
+): ModelChoice {
+  const { defaultModel } = sessionPreferences(projectId);
   if (defaultModel) {
     const provider = usable.find(({ id }) => id === defaultModel.providerId);
     if (provider?.models.includes(defaultModel.model))
@@ -476,7 +465,7 @@ export function insertSession(projectId: string | null): string {
     .run(id, projectId, cwd, '', now, now);
   setSessionPtc(id);
   applyDefaultPermission(id);
-  const { shell } = sessionPreferences();
+  const { shell } = sessionPreferences(projectId);
   if (shell !== 'auto')
     hostPorts()
       .database()

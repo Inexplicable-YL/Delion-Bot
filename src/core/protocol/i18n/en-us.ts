@@ -1,4 +1,9 @@
 export const messages: Record<string, string> = {
+  'settings.config_profile':
+    'Use up to 48 lowercase letters, digits, hyphens or underscores for NISYRO_PROFILE. Start with a letter or digit.',
+  'settings.config_directory': 'NISYRO_DATA_DIR requires an absolute path.',
+  'settings.config_key': 'You can also enter a reference such as env:NISYRO_KEY_WORK.',
+  'settings.config_override': 'Change {field} in the user file or environment that sets it.',
   'telemetry.title': 'Upload logs',
   'telemetry.description': 'Upload logs without user data to help improve the product',
   'telemetry.blocked': 'An environment variable has disabled all telemetry.',

@@ -15,6 +15,7 @@ import {
   Tray,
 } from 'electron';
 import { join } from 'node:path';
+import { profilePaths } from './profile';
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, getDatabase, openDatabase } from './database';
@@ -58,6 +59,7 @@ import { trayMenuPosition } from './tray-menu-position';
 import {
   applyTheme,
   desktopEvents,
+  loadApplicationSettings,
   desktopPreferences,
   savedLocale,
   savedTheme,
@@ -120,11 +122,17 @@ if (smokeTest && !terminalSmokeTest) {
   app.setPath('documents', profile);
   app.setPath('home', profile);
 } else if (!terminalSmokeTest) {
-  const profile = join(app.getPath('appData'), 'nisyro');
+  const profile = profilePaths(
+    app.getPath('appData'),
+    app.getPath('documents'),
+    process.env,
+  ).userData;
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
 }
+const launchLocale = loadApplicationSettings(app.getPath('userData'));
 function bootLocale(): Locale {
+  if (launchLocale === 'en-US' || launchLocale === 'zh-CN') return launchLocale;
   try {
     const path = join(app.getPath('userData'), 'nisyro.db');
     if (!existsSync(path)) return 'zh-CN';

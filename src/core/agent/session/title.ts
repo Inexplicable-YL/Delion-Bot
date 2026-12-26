@@ -27,7 +27,10 @@ async function generateTitle(id: string, question?: string): Promise<boolean> {
   }
   if (!question) return false;
   const sessionChoice = modelChoice(meta);
-  const choice = sessionChoice.kind === 'unavailable' ? defaultModelChoice() : sessionChoice;
+  const choice =
+    sessionChoice.kind === 'unavailable'
+      ? defaultModelChoice(undefined, meta.project_id)
+      : sessionChoice;
   if (choice.kind !== 'ready') return false;
 
   generating.add(id);

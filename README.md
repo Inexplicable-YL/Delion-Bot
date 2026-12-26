@@ -199,6 +199,8 @@ Start from a personal homepage, event invitation, or product page under Website.
 
 ## Data and permissions
 
+Use [settings files and environment variables](docs/settings.md) to configure session defaults, local projects and separate profiles.
+
 Nisyro stores chats, library items, and settings on your device without cloud sync. **Local storage does not mean offline inference.** Your model provider receives conversation context, including file contents and tool results the agent uses. Search services receive queries, and connectors send tool arguments to their services. **MinerU receives the original PDF or Office file when you request parsing.** Previewing a document in the app is a separate action.
 
 | Session mode     | What to expect                                                                                                                                                                          |

@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '../agent/session/inherited-environment';
 import { CapabilityChanges } from '../agent/turn/assembly/capabilities/revision';
 import { isDeepStrictEqual } from 'node:util';
 import { t as i18nT } from '../protocol/i18n';
@@ -172,15 +173,6 @@ function stderrTail(sdk: McpSdk, transport: McpTransport): string {
     : '';
 }
 
-const credentialVariable = /KEY|PASSWORD|SECRET|TOKEN/i;
-
-function scrubbedEnvironment(configured: Record<string, string>): Record<string, string> {
-  const environment: Record<string, string> = {};
-  for (const [name, value] of Object.entries(process.env))
-    if (value !== undefined && !credentialVariable.test(name)) environment[name] = value;
-  return { ...environment, ...configured };
-}
-
 async function createTransport(
   sdk: McpSdk,
   { config, oauth }: ManagedServer,
@@ -189,7 +181,7 @@ async function createTransport(
     return new sdk.StdioTransport({
       command: config.command,
       args: config.args,
-      env: scrubbedEnvironment(config.env),
+      env: { ...inheritedEnvironment(process.env), ...config.env },
       inheritEnv: false,
     });
   const authProvider = await oauth?.provider();

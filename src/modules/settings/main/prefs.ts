@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { applicationOverride } from './application';
+import { t } from '../../../core/protocol/i18n';
 import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
@@ -23,6 +25,8 @@ const openAtLoginSchema = z
   .catch(false);
 
 export function readSetting(key: string): string | undefined {
+  const override = applicationOverride(key);
+  if (override) return override.value;
   const row = hostPorts()
     .database()
     .prepare('SELECT value FROM workspace_settings WHERE key=?')
@@ -31,6 +35,13 @@ export function readSetting(key: string): string | undefined {
 }
 
 export function writeSetting(key: string, value: string): void {
+  const override = applicationOverride(key);
+  if (override)
+    throw new Error(
+      t('settings.config_override', {
+        field: override.source === 'environment' ? override.variable : override.key,
+      }),
+    );
   hostPorts()
     .database()
     .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')

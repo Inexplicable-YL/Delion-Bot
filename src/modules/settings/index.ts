@@ -19,7 +19,7 @@ import {
   clearHookVersions,
 } from '../../core/agent/hooks/config-history';
 import { hookConfig, reviewHookConfig, updateHookConfig } from '../../core/agent/hooks/config';
-import { sessionPreferences } from '../../core/agent/session/store';
+import { sessionPreferences, saveSessionPreferences } from '../../core/agent/session/preferences';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { setLocale as setBackendLocale } from '../../core/protocol/i18n';
@@ -53,6 +53,7 @@ import {
   setWallpaper,
 } from './main/system';
 
+export { loadApplicationSettings, inspectSettings } from './main/application';
 export { readSetting, savedLocale, savedTheme, savedZoom, writeSetting } from './main/prefs';
 export { applyTheme } from './main/system';
 export { settingsSearch } from './main/search';
@@ -123,12 +124,8 @@ export const settingsModule = defineModule({
           ? 'ms-settings:notifications'
           : 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
       ),
-    sessionPreferences,
-    setSessionPreferences: (patch) => {
-      const next = { ...sessionPreferences(), ...patch };
-      writeSetting('session-preferences', JSON.stringify(next));
-      return next;
-    },
+    sessionPreferences: () => sessionPreferences(),
+    setSessionPreferences: saveSessionPreferences,
     theme: savedTheme,
     setTheme,
     zoom: savedZoom,

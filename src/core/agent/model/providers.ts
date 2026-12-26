@@ -26,6 +26,7 @@ import {
   type StoredLlmConfig,
   type StoredLlmProvider,
 } from './llm-config';
+import { resolveProviderKey, runtimeProviders } from './provider-key';
 
 const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(50);
@@ -34,7 +35,13 @@ const baseUrlSchema = z
   .trim()
   .max(2000)
   .pipe(z.url({ protocol: /^https?$/ }));
-const apiKeySchema = z.string().max(4096);
+const apiKeySchema = z
+  .string()
+  .trim()
+  .max(4096)
+  .refine((key) => !key.startsWith('env:') || /^env:NISYRO_KEY_[A-Za-z0-9_]{1,100}$/.test(key), {
+    message: i18nT('settings.config_key'),
+  });
 const modelIdSchema = z.string().trim().min(1).max(200);
 const piProviderSchema = z.string().max(64).nullable().optional();
 const modelsSchema = z.array(modelIdSchema).min(1).max(LLM_MODEL_LIMIT);
@@ -105,7 +112,7 @@ export function listLlmProviders(): LlmProviderView[] {
 }
 
 export function llmProviders(): StoredLlmProvider[] {
-  return loadLlmConfig().providers;
+  return runtimeProviders();
 }
 
 export function usableLlmProviders(providers = llmProviders()): StoredLlmProvider[] {
@@ -298,8 +305,8 @@ const VERIFY_TIMEOUT = 15000;
 
 function verificationKey(input: { id?: string; apiKey?: string }): string {
   const key = input.apiKey?.trim();
-  if (key || !input.id) return key ?? '';
-  return loadLlmConfig().providers.find(({ id }) => id === input.id)?.apiKey ?? '';
+  if (key || !input.id) return resolveProviderKey(key ?? '');
+  return runtimeProviders().find(({ id }) => id === input.id)?.apiKey ?? '';
 }
 
 export async function verifyLlm(input: LlmVerifyInput): Promise<LlmVerifyResult> {

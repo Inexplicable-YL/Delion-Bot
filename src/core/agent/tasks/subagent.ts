@@ -267,7 +267,7 @@ export function taskTool(
         throw new Error(
           `The subagent concurrency limit (${limit}) was reached. Wait for running subagents to finish, or ask the user to raise the limit in Settings › Built-in capabilities.`,
         );
-      const { subagentLimit } = sessionPreferences();
+      const { subagentLimit } = sessionPreferences(row(parent.id).project_id);
       if (
         [...running.values()].filter((entry) => entry.parentId === parent.id).length >=
         subagentLimit

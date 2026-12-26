@@ -1,4 +1,5 @@
 import { t as i18nT } from '../../protocol/i18n';
+import { commandEnvironment } from '../session/command-environment';
 import { fuseOutput, runWithBackgroundLimit } from './command-limits';
 import { afterTaskReads } from './program-reads';
 import { taskList } from './task-list';
@@ -523,7 +524,10 @@ export type BashRunner = (
 export function localBash(operations: BashOperations, cwd: string): BashRunner {
   return async (command, options) => {
     try {
-      const { exitCode } = await operations.exec(command, cwd, { ...options, env: process.env });
+      const { exitCode } = await operations.exec(command, cwd, {
+        ...options,
+        env: commandEnvironment(),
+      });
       return { status: exitCode === 0 ? 'completed' : 'failed', exitCode };
     } catch (error) {
       if (options.signal.aborted) return { status: 'stopped' };

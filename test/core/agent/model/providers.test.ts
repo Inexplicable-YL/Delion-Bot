@@ -438,6 +438,33 @@ describe('verifyLlm', () => {
       headers: { 'Content-Type': 'application/json' },
     });
 
+  it('uses an environment key for discovery without storing or returning its value', async () => {
+    const reference = 'env:NISYRO_KEY_DISCOVERY';
+    const fetcher = vi.fn().mockResolvedValueOnce(json({ data: [{ id: 'model' }] }));
+    vi.stubGlobal('fetch', fetcher);
+    vi.stubEnv('NISYRO_KEY_DISCOVERY', 'discovery-secret');
+    try {
+      const created = await saveLlmProvider({ ...input, apiKey: reference });
+      const probe = { id: created.id, baseUrl: input.baseUrl };
+      const result = await verifyLlm(probe);
+      expect(result.ok).toBe(true);
+      expect(fetcher).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ headers: { Authorization: 'Bearer discovery-secret' } }),
+      );
+      expect(JSON.stringify([created, result, config, listLlmProviders()])).not.toContain(
+        'discovery-secret',
+      );
+      expect(config.providers[0]?.apiKey).toBe(reference);
+      vi.stubEnv('NISYRO_KEY_DISCOVERY', undefined);
+      expect(usableLlmProviders()).toEqual([]);
+      expect((await verifyLlm(probe)).ok).toBe(false);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('uses native authentication and imports Gemini model IDs without the resource prefix', async () => {
     const fetcher = vi
       .fn()
