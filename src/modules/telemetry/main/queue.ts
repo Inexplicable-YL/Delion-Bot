@@ -11,11 +11,13 @@ import {
   eventSchema,
   type UsageEvent,
 } from './events';
-import { upload } from './upload';
+import { upload, type UploadOutcome } from './upload';
 import { schema } from '../data/schema';
 
 const batchSize = 32;
 const maxFailures = 6;
+export const maxBatchAgeMs = 7 * 24 * 60 * 60 * 1000;
+
 const batchSchema = z
   .strictObject({
     id: z.uuidv4().lowercase(),
@@ -24,6 +26,7 @@ const batchSchema = z
     sealed: z.boolean(),
     failures: z.int().min(0).lt(maxFailures),
     due: z.int().nonnegative(),
+    createdAt: z.int().nonnegative().optional(),
   })
   .refine((batch) => batch.events.every((event) => channelFor[event.name] === batch.channel));
 type Batch = z.infer<typeof batchSchema>;
@@ -43,12 +46,28 @@ function initial(): State {
   };
 }
 
+function parseSavedState(raw: string): z.infer<typeof preferences> | undefined {
+  try {
+    const parsed = preferences.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch (error) {
+    void error;
+    return undefined;
+  }
+}
+
+function isExpired(batch: Batch, now: number): boolean {
+  return batch.createdAt !== undefined && now - batch.createdAt > maxBatchAgeMs;
+}
+
 export class UploadQueue {
   private readonly db: DatabaseSync;
   private state = initial();
   private timer?: NodeJS.Timeout;
   private active?: { batch: Batch; controller: AbortController };
   private stopped = false;
+  private cooldownUntil = 0;
+  private powDifficulty?: number;
   private readonly url: string | null;
 
   constructor(
@@ -70,28 +89,33 @@ export class UploadQueue {
   private restore() {
     this.db.exec(schema);
     const row = this.db.prepare('SELECT state FROM telemetry WHERE id=1').get();
-    if (row) {
-      const saved = preferences.parse(JSON.parse(String(row.state)));
-      if (!saved.install || (this.url && this.url !== saved.destination)) {
-        this.commit({ ...saved, destination: this.url, batches: [] });
-      } else {
-        let remaining = capacity;
-        const batches = saved.batches.flatMap((raw) => {
-          const parsed = batchSchema.safeParse(raw);
-          if (
-            !parsed.success ||
-            (parsed.data.channel === 'session' && !saved.full) ||
-            disabled(this.env) ||
-            parsed.data.events.length > remaining
-          )
-            return [];
-          remaining -= parsed.data.events.length;
-          return [parsed.data];
-        });
-        this.state = { ...saved, batches };
-        if (batches.length !== saved.batches.length) this.commit(this.state);
-      }
+    if (!row) return;
+    const saved = parseSavedState(String(row.state));
+    if (!saved) {
+      this.commit(initial());
+      return;
     }
+    if (!saved.install || (this.url && this.url !== saved.destination)) {
+      this.commit({ ...saved, destination: this.url, batches: [] });
+      return;
+    }
+    const now = Date.now();
+    let remaining = capacity;
+    const batches = saved.batches.flatMap((raw) => {
+      const parsed = batchSchema.safeParse(raw);
+      if (
+        !parsed.success ||
+        (parsed.data.channel === 'session' && !saved.full) ||
+        disabled(this.env) ||
+        isExpired(parsed.data, now) ||
+        parsed.data.events.length > remaining
+      )
+        return [];
+      remaining -= parsed.data.events.length;
+      return [parsed.data];
+    });
+    this.state = { ...saved, batches };
+    if (batches.length !== saved.batches.length) this.commit(this.state);
   }
 
   status(): Status {
@@ -110,6 +134,8 @@ export class UploadQueue {
   reset() {
     if (!this.state.install) return;
     this.active?.controller.abort();
+    this.cooldownUntil = 0;
+    this.powDifficulty = undefined;
     this.commit({ ...this.state, install: randomUUID(), batches: [] });
     this.schedule();
   }
@@ -140,11 +166,22 @@ export class UploadQueue {
       batches.reduce((sum, b) => sum + b.events.length, 0) >= capacity
     )
       return;
+    const now = Date.now();
     const pending = batches.find(
       (b) => b.channel === channel && !b.sealed && b.events.length < batchSize,
     );
     const next = pending
-      ? batches.map((b) => (b === pending ? { ...b, events: [...b.events, event] } : b))
+      ? batches.map((b) => {
+          if (b !== pending) return b;
+          const events = [...b.events, event];
+          const sealed = events.length >= batchSize;
+          return {
+            ...b,
+            events,
+            sealed,
+            due: sealed ? Math.min(b.due, now) : b.due,
+          };
+        })
       : [
           ...batches,
           {
@@ -153,7 +190,8 @@ export class UploadQueue {
             events: [event],
             sealed: false,
             failures: 0,
-            due: Date.now() + 1000,
+            due: now + 1000,
+            createdAt: now,
           },
         ];
     this.commit({
@@ -173,11 +211,12 @@ export class UploadQueue {
       undefined,
     );
     if (!batch) return;
+    const target = Math.max(batch.due, this.cooldownUntil);
     this.timer = setTimeout(
       () => {
         void this.deliver(batch).catch(() => this.close());
       },
-      Math.max(0, batch.due - Date.now()),
+      Math.max(0, target - Date.now()),
     );
     this.timer.unref();
   }
@@ -190,6 +229,14 @@ export class UploadQueue {
       (batch.channel === 'session' && !this.state.full)
     )
       return;
+    if (isExpired(batch, Date.now())) {
+      this.commit({
+        ...this.state,
+        batches: this.state.batches.filter((b) => b.id !== batch.id),
+      });
+      this.schedule();
+      return;
+    }
     const controller = new AbortController();
     this.active = { batch, controller };
     if (!batch.sealed)
@@ -202,19 +249,37 @@ export class UploadQueue {
       batch_id: batch.id,
       events: batch.events,
     });
-    const sent = await upload(this.url, body, controller, this.send).catch(() => false);
-    this.active = undefined;
+    let outcome: UploadOutcome;
+    try {
+      outcome = await upload(this.url, body, controller, this.send, this.powDifficulty);
+    } catch (error) {
+      void error;
+      outcome = { kind: 'retry' };
+    }
+    if (this.active?.controller === controller) this.active = undefined;
     if (this.stopped) return;
+    if (outcome.kind !== 'drop' && outcome.difficulty !== undefined) {
+      this.powDifficulty = outcome.difficulty;
+    }
     if (!controller.signal.aborted) {
       const batches = this.state.batches.filter((b) => b.id !== batch.id);
-      const failures = batch.failures + 1;
-      if (!sent && failures < maxFailures)
-        batches.push({
-          ...batch,
-          sealed: true,
-          failures,
-          due: Date.now() + 1000 * 2 ** (failures - 1),
-        });
+      if (outcome.kind === 'retry') {
+        const now = Date.now();
+        if (outcome.cooldownMs !== undefined) {
+          this.cooldownUntil = Math.max(this.cooldownUntil, now + outcome.cooldownMs);
+        }
+        const failures = batch.failures + 1;
+        if (failures < maxFailures) {
+          const backoffDue = now + 1000 * 2 ** (failures - 1);
+          const retryDue = outcome.retryAfterMs !== undefined ? now + outcome.retryAfterMs : 0;
+          batches.push({
+            ...batch,
+            sealed: true,
+            failures,
+            due: Math.max(backoffDue, retryDue),
+          });
+        }
+      }
       this.commit({ ...this.state, batches });
     }
     this.schedule();

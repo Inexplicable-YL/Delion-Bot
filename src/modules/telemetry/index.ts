@@ -8,6 +8,8 @@ import { t } from '../../core/protocol/i18n';
 import { telemetryContract, type Change, type Status } from './contract';
 import { capacity, destination, disabled, type UsageEvent } from './main/events';
 
+const requestTimeoutMs = 5000;
+
 let worker: Worker | undefined;
 let recordSession: ((event: UsageEvent) => void) | undefined;
 
@@ -18,19 +20,40 @@ export function recordTurnResult(value: 'completed' | 'failed') {
 let serial = 0;
 const requests = new Map<
   number,
-  { resolve: (status: Status) => void; reject: (error: Error) => void }
+  {
+    resolve: (status: Status) => void;
+    reject: (error: Error) => void;
+    timer: NodeJS.Timeout;
+  }
 >();
 
 function unavailable() {
   return new Error(t('telemetry.unavailable'));
 }
 
+function settleReject(id: number) {
+  const entry = requests.get(id);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  requests.delete(id);
+  entry.reject(unavailable());
+}
+
 function request(change?: Change): Promise<Status> {
   return new Promise((resolve, reject) => {
     if (!worker) throw unavailable();
     const id = ++serial;
-    worker.postMessage({ id, change });
-    requests.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      settleReject(id);
+    }, requestTimeoutMs);
+    timer.unref();
+    requests.set(id, { resolve, reject, timer });
+    try {
+      worker.postMessage({ id, change });
+    } catch (error) {
+      void error;
+      settleReject(id);
+    }
   });
 }
 
@@ -69,23 +92,36 @@ function start() {
     if (worker !== current) return;
     worker = undefined;
     recordSession = undefined;
-    for (const pending of requests.values()) pending.reject(unavailable());
+    for (const entry of requests.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(unavailable());
+    }
     requests.clear();
     pending = 0;
     resumeQuit();
   }
   current.on('error', disconnect);
   current.on('exit', disconnect);
-  current.on('message', (reply: 'recorded' | { id: number; status: Status }) => {
-    if (worker !== current) return;
-    if (reply === 'recorded') pending--;
-    else {
-      recordSession = reply.status.full && !reply.status.blocked ? record : undefined;
-      requests.get(reply.id)?.resolve(reply.status);
-      requests.delete(reply.id);
-    }
-    if (!pending && !requests.size) resumeQuit();
-  });
+  current.on(
+    'message',
+    (reply: 'recorded' | { id: number; status: Status } | { id: number; error: true }) => {
+      if (worker !== current) return;
+      if (reply === 'recorded') {
+        if (pending > 0) pending--;
+      } else if ('error' in reply) {
+        settleReject(reply.id);
+      } else {
+        recordSession = reply.status.full && !reply.status.blocked ? record : undefined;
+        const entry = requests.get(reply.id);
+        if (entry) {
+          clearTimeout(entry.timer);
+          requests.delete(reply.id);
+          entry.resolve(reply.status);
+        }
+      }
+      if (!pending && !requests.size) resumeQuit();
+    },
+  );
   current.unref();
   const record = (event: UsageEvent) => {
     if (!worker || !url || disabled(process.env) || pending >= capacity) return;

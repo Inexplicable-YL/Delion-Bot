@@ -89,3 +89,16 @@ it('只把已开启的会话结果枚举交给工作线程', () => {
     [{ event: { name: 'app_open', value: 'activate' } }],
   ]);
 });
+
+it('设置查询超时或工作线程返回错误时及时拒绝', async () => {
+  stop = telemetryModule.start?.();
+  const statusPromise = telemetryModule.ipc?.call('status', undefined);
+  expect(statusPromise).toBeDefined();
+  vi.advanceTimersByTime(5000);
+  await expect(statusPromise!).rejects.toThrow();
+
+  const changePromise = telemetryModule.ipc?.call('change', { full: false });
+  const callArgs = fake.send.mock.calls.at(-1)?.[0] as { id: number };
+  fake.worker!.emit('message', { id: callArgs.id, error: true });
+  await expect(changePromise!).rejects.toThrow();
+});

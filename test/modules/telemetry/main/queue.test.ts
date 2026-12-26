@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { telemetryContract } from '../../../../src/modules/telemetry/contract';
 import { eventSchema, destination } from '../../../../src/modules/telemetry/main/events';
-import { UploadQueue } from '../../../../src/modules/telemetry/main/queue';
+import { maxBatchAgeMs, UploadQueue } from '../../../../src/modules/telemetry/main/queue';
 
 const url = 'https://test.invalid/v1/usage';
 const event = { name: 'app_open', value: 'launch' } as const;
@@ -220,4 +220,65 @@ it('限量和分批边界在重启后保持，磁盘内容再次校验', async (
   await vi.advanceTimersByTimeAsync(3000);
   expect(send).toHaveBeenCalledTimes(8);
   expect(queue.status().full).toBe(true);
+});
+
+it('永久 4xx 直接丢弃不再重试，429 Retry-After 冷却整个队列', async () => {
+  send.mockResolvedValueOnce(new Response(null, { status: 400 }));
+  queue.track(event);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(send).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(send).toHaveBeenCalledTimes(1);
+
+  send.mockReset();
+  send
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '10' } }))
+    .mockResolvedValue(new Response(null, { status: 202 }));
+  queue.track(event);
+  queue.track(session);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(send).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(send).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(send).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+it('损坏的本地状态自动恢复为空队列，过期批次会被清理', async () => {
+  queue.close();
+  const db = new DatabaseSync(path);
+  db.exec(`UPDATE telemetry SET state='{not-valid-json'`);
+  db.close();
+  queue = new UploadQueue(path, env, send);
+  expect(queue.status()).toMatchObject({ full: true, initialized: false });
+
+  queue.track(event);
+  queue.close();
+  const oldCreatedAt = Date.now() - maxBatchAgeMs - 1000;
+  const db2 = new DatabaseSync(path);
+  db2.exec(`UPDATE telemetry SET state=json_set(state,'$.batches[0].createdAt',${oldCreatedAt})`);
+  db2.close();
+  queue = new UploadQueue(path, env, send);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('凑满 32 条立即封批发送并缓存服务端 PoW 难度', async () => {
+  send
+    .mockResolvedValueOnce(
+      new Response(null, { status: 428, headers: { 'X-Usage-Difficulty': '4' } }),
+    )
+    .mockResolvedValue(new Response(null, { status: 202 }));
+  for (let i = 0; i < 32; i++) queue.track(event);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(body(0).events).toHaveLength(32);
+
+  queue.track(session);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(send).toHaveBeenCalledTimes(3);
+  const thirdHeaders = send.mock.calls[2]![1]!.headers as Record<string, string>;
+  expect(thirdHeaders['X-Usage-Work']).toMatch(/^\d+$/);
 });

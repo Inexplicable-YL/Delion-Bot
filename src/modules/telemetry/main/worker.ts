@@ -13,11 +13,22 @@ port.on('message', (input: Command) => {
   if (input === 'close') {
     queue.close();
     port.close();
-  } else if ('event' in input) {
-    queue.track(input.event);
+    return;
+  }
+  if ('event' in input) {
+    try {
+      queue.track(input.event);
+    } catch (error) {
+      void error;
+    }
     port.postMessage('recorded');
-  } else {
+    return;
+  }
+  try {
     const status = input.change ? queue.change(input.change) : queue.status();
     port.postMessage({ id: input.id, status });
+  } catch (error) {
+    void error;
+    port.postMessage({ id: input.id, error: true });
   }
 });

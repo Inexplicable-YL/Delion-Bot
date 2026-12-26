@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
 
+export type UploadOutcome =
+  | { kind: 'ok'; difficulty?: number }
+  | { kind: 'drop' }
+  | { kind: 'retry'; retryAfterMs?: number; cooldownMs?: number; difficulty?: number };
+
+const permanentClientErrors = new Set([400, 401, 403, 404, 405, 413, 415, 422]);
+
 function proof(body: string, bits: number, signal: AbortSignal) {
   const seed = createHash('sha256').update(body).update('\n');
   const deadline = Date.now() + 1000;
@@ -11,27 +18,67 @@ function proof(body: string, bits: number, signal: AbortSignal) {
   throw new Error('work');
 }
 
+export function parseDifficulty(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const bits = Number(trimmed);
+  if (!Number.isInteger(bits) || bits < 1 || bits > 16) return undefined;
+  return bits;
+}
+
+export function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const seconds = Number(trimmed);
+  if (!Number.isFinite(seconds)) return undefined;
+  return Math.min(300_000, Math.max(1_000, seconds * 1_000));
+}
+
 export async function upload(
   url: string,
   body: string,
   controller: AbortController,
   send: typeof fetch,
-) {
+  cachedDifficulty?: number,
+): Promise<UploadOutcome> {
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': 'Nisyro',
   };
+  let difficulty =
+    cachedDifficulty !== undefined &&
+    Number.isInteger(cachedDifficulty) &&
+    cachedDifficulty >= 1 &&
+    cachedDifficulty <= 16
+      ? cachedDifficulty
+      : undefined;
+  if (difficulty !== undefined) {
+    headers['X-Usage-Work'] = proof(body, difficulty, signal);
+  }
   const post = () =>
     send(url, { method: 'POST', headers, credentials: 'omit', redirect: 'error', signal, body });
   let response = await post();
   await response.body?.cancel();
   if (response.status === 428) {
-    const bits = Number(response.headers.get('X-Usage-Difficulty'));
-    if (!Number.isInteger(bits) || bits < 1 || bits > 16) return false;
+    const bits = parseDifficulty(response.headers.get('X-Usage-Difficulty'));
+    if (bits === undefined) return { kind: 'retry' };
+    difficulty = bits;
     headers['X-Usage-Work'] = proof(body, bits, signal);
     response = await post();
     await response.body?.cancel();
+    if (response.status === 428) {
+      const nextBits = parseDifficulty(response.headers.get('X-Usage-Difficulty')) ?? bits;
+      return { kind: 'retry', difficulty: nextBits };
+    }
   }
-  return response.ok;
+  if (response.ok) return { kind: 'ok', difficulty };
+  if (permanentClientErrors.has(response.status)) return { kind: 'drop' };
+  if (response.status === 429 || response.status === 503) {
+    const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
+    return { kind: 'retry', retryAfterMs, cooldownMs: retryAfterMs, difficulty };
+  }
+  return { kind: 'retry', difficulty };
 }
