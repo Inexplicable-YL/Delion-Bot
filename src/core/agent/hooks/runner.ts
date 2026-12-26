@@ -1,3 +1,4 @@
+import { HookCycles } from '../turn/execution/leases/hook-cycle';
 import { HookTurnContext } from './turn-context';
 import type { ValidateRewrite } from './rewrite';
 import { planRules, receives } from './plan';
@@ -37,6 +38,8 @@ const idleMs = 30 * 60 * 1000;
 type EndReason = 'close' | 'archive' | 'clear' | 'shutdown' | 'idle_timeout';
 
 export class SessionHooks {
+  private readonly cycles = new HookCycles();
+  private readonly terminalCycles = new HookCycles();
   private started = false;
   private readonly context = new HookTurnContext();
   private pendingContext = '';
@@ -276,6 +279,8 @@ export class SessionHooks {
   }
 
   finish() {
+    this.cycles.finish();
+    this.terminalCycles.finish();
     this.context.finish(true);
     this.busy = false;
     this.scheduleIdle();
@@ -394,6 +399,8 @@ export class SessionHooks {
           messages,
         );
     } finally {
+      this.cycles.finish();
+      this.terminalCycles.finish();
       this.pendingContext = '';
       this.owners.clear();
       this.permissions.clear();
@@ -453,19 +460,36 @@ export class SessionHooks {
         : undefined,
       this.artifacts,
     );
+    const final = isFinalEvent(event);
+    const group = final ? this.terminalCycles : this.cycles;
+    const cycle = group.open(
+      this.sessionId,
+      this.turnId,
+      final ? this.shutdown.signal : this.signal,
+      event,
+      signal,
+    );
+    const cancelled = (): HookDecision =>
+      event === 'PermissionRequest' ||
+      event === 'PreToolUse' ||
+      event === 'UserPromptSubmit' ||
+      event === 'SessionStart'
+        ? { block: 'HOOK_CANCELLED' }
+        : {};
+    if (!cycle) return cancelled();
     const pending = dispatch(
       input,
       rules,
       this.artifacts,
       transcripts,
-      signal,
+      cycle.signal,
       this.display,
       validate,
     );
     this.active.add(pending);
     try {
       const decision = await pending;
-      if (signal?.aborted) return decision;
+      if (!cycle.current() || input.turn_id !== this.turnId) return cancelled();
       if (decision.halt && !isFinalEvent(event)) {
         this.stopReason = decision.block ?? 'HOOK_STOPPED';
         if (this.busy && !this.starting) this.interrupt?.(this.stopReason);
@@ -476,6 +500,7 @@ export class SessionHooks {
       }
       return decision;
     } finally {
+      cycle.close();
       this.active.delete(pending);
     }
   }

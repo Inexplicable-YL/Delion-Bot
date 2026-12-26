@@ -1,6 +1,10 @@
+import { readManagedSkill } from '../turn/assembly/skills/reader';
+import { validateSkillRequest } from '../turn/assembly/skills/authority';
+import { ManagedSkills } from '../turn/assembly/managed-skills';
+import { readSkillFile, skillSizeLimit as maxSkillBytes } from '../turn/assembly/skill-read';
 import { skillPage, type SkillRequest } from './skill-pages';
-import { constants, realpathSync, statSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { realpathSync, statSync } from 'node:fs';
+
 import { isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import type { Skill, SkillFrontmatter, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { discoverProjectSkills } from '../../capabilities/discovery';
@@ -10,8 +14,6 @@ import { loadPi } from '../pi';
 import type { ScopedDirectory } from './mode';
 import { listSkillCatalog } from './skill-catalog';
 import { inspectCommandPath } from './scoped-files';
-
-const maxSkillBytes = 200_000;
 
 async function localProjectSkills(project: ScopedDirectory, cancellation?: AbortSignal) {
   const skills = new Map<string, Skill>();
@@ -135,9 +137,14 @@ export function scopedSkillTool(
     } as ToolDefinition['parameters'],
     async execute(_id, request: SkillRequest, signal, _update, context) {
       const { name, query = '', offset = 0, limit = 50 } = request;
-      const instructions = (body: string) => {
+      const instructions = (body: string, authority: string) => {
         try {
-          const { text, details } = skillPage(body, request, context.model?.contextWindow ?? 65536);
+          const { text, details } = skillPage(
+            body,
+            request,
+            context.model?.contextWindow ?? 65536,
+            authority,
+          );
           return { content: [{ type: 'text' as const, text }], details };
         } catch (error) {
           return text(error instanceof Error ? error.message : 'Invalid skill page.', true);
@@ -150,39 +157,27 @@ export function scopedSkillTool(
       });
       try {
         signal?.throwIfAborted();
+        const error = validateSkillRequest(request);
+        if (error) return text(error, true);
         const catalog =
           projectSkills ?? (project ? await scopedProjectSkills(project, signal) : undefined);
-        const selected = name ? selectedSkills.get(name) : undefined;
-        const projectSkill =
-          name && (!selected || selected === 'project') ? catalog?.get(name) : undefined;
-        if (project && projectSkill) {
-          if (
-            (projectSkill.disableModelInvocation && selected !== 'project') ||
-            (!project.remote && readDisabledSkillPaths().has(resolve(projectSkill.filePath)))
-          )
-            return text('The skill does not exist or is disabled.', true);
-          const result = await inspectCommandPath(
-            [project],
-            projectSkill.filePath,
-            { action: 'read', limit: maxSkillBytes },
-            signal ?? AbortSignal.timeout(10_000),
-          );
-          if (result.error) return text(result.error, true);
-          return instructions(Buffer.from(result.data ?? '', 'base64').toString('utf8'));
-        }
-        const skills = listGlobalSkills().filter((skill) => skill.enabled);
+        signal?.throwIfAborted();
+        const snapshot = () => {
+          const disabled = project && !project.remote ? readDisabledSkillPaths() : undefined;
+          return new ManagedSkills({
+            project: catalog?.values() ?? [],
+            mirror: mirroredSkills.values(),
+            global: listGlobalSkills(),
+            blocked: (skill) => !!disabled?.has(resolve(skill.filePath)),
+          });
+        };
+        const directory = snapshot();
         if (!name) {
           if (request.view || request.section !== undefined || request.outline || request.revision)
             return text('Provide a skill name.', true);
-          const disabled = project && !project.remote ? readDisabledSkillPaths() : undefined;
-          const local = [...(catalog?.values() ?? [])].map((skill) =>
-            disabled?.has(resolve(skill.filePath))
-              ? { ...skill, disableModelInvocation: true }
-              : skill,
-          );
           return text(
             listSkillCatalog(
-              [local, mirroredSkills.values(), skills],
+              [directory.descriptions()],
               query,
               offset,
               limit,
@@ -190,29 +185,32 @@ export function scopedSkillTool(
             ),
           );
         }
-        const mirrored = selected ? undefined : mirroredSkills.get(name);
-        if (mirrored?.disableModelInvocation)
-          return text('The skill does not exist or is disabled.', true);
-        const global = skills.find(
-          (skill) =>
-            skill.name === name &&
-            (selected ? selected === skill.origin : !skill.disableModelInvocation),
-        );
-        const path = mirrored?.filePath ?? global?.path;
-        if (!path) return text('The skill does not exist or is disabled.', true);
-        const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-        try {
-          const stats = await file.stat();
-          if (!stats.isFile() || stats.size > maxSkillBytes)
-            return text('Unable to read the skill instructions.', true);
-          const bytes = Buffer.alloc(stats.size + 1);
-          const { bytesRead } = await file.read(bytes);
-          if (bytesRead > stats.size) return text('The skill instructions changed.', true);
-          return instructions(bytes.subarray(0, bytesRead).toString('utf8'));
-        } finally {
-          await file.close();
-        }
+        const result = await readManagedSkill({
+          name,
+          selected: selectedSkills,
+          signal,
+          resolve: (name, origin) => snapshot().resolve(name, origin),
+          parse: async (body) =>
+            (await loadPi()).parseFrontmatter<SkillFrontmatter>(body).frontmatter,
+          read: async (entry, cancellation) => {
+            if (entry.source !== 'project') return readSkillFile(entry.path, cancellation);
+            if (!project) return;
+            const result = await inspectCommandPath(
+              [project],
+              entry.path,
+              { action: 'read', limit: maxSkillBytes + 1 },
+              cancellation,
+            );
+            if (result.error || result.limited || result.nextByteOffset) return;
+            const bytes = Buffer.from(result.data ?? '', 'base64');
+            if (bytes.length <= maxSkillBytes)
+              return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+          },
+        });
+        if ('error' in result) return text(result.error, true);
+        return instructions(result.body, result.revision);
       } catch {
+        signal?.throwIfAborted();
         return text('Unable to read the skill instructions.', true);
       }
     },

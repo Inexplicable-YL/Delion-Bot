@@ -193,7 +193,7 @@ interface Value {
   dynamic: boolean;
 }
 
-function stringValue(source: string, start: number): Value | undefined {
+export function stringValue(source: string, start: number): Value | undefined {
   const quote = source[start];
   if (quote !== "'" && quote !== '"' && quote !== '`') return;
   let text = '';
@@ -214,12 +214,12 @@ function stringValue(source: string, start: number): Value | undefined {
   }
 }
 
-function whitespace(source: string, start: number) {
+export function whitespace(source: string, start: number) {
   while (start < source.length && /\s/.test(source[start]!)) start++;
   return start;
 }
 
-function literal(
+export function literal(
   source: string,
   start: number,
   bindings: ReadonlyMap<string, string>,
@@ -253,7 +253,11 @@ function literal(
   }
 }
 
-function firstArguments(source: string, offset: number, bindings: ReadonlyMap<string, string>) {
+export function firstArguments(
+  source: string,
+  offset: number,
+  bindings: ReadonlyMap<string, string>,
+) {
   const values: string[] = [];
   for (let i = 0; i < 2; i++) {
     const value = literal(source, offset, bindings);

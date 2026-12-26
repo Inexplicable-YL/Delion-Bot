@@ -1,3 +1,4 @@
+import { waitFor } from '../turn/provider/source';
 import { createHash } from 'node:crypto';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Usage } from '@earendil-works/pi-ai';
@@ -87,8 +88,12 @@ export class SegmentPreview {
     if (this.failure?.key === key && Date.now() < this.failure.retry) return;
     this.clear();
     const controller = new AbortController();
+    const snapshot = structuredClone(messages);
     const result = Promise.resolve()
-      .then(() => generate(messages, controller.signal))
+      .then(() => {
+        controller.signal.throwIfAborted();
+        return generate(snapshot, controller.signal);
+      })
       .catch(() => {
         if (!controller.signal.aborted) {
           this.failure = { key, retry: Date.now() + 60000 };
@@ -114,9 +119,15 @@ export class SegmentPreview {
     signal.throwIfAborted();
     signal.addEventListener('abort', abort, { once: true });
     try {
-      const value = await current.result;
+      const value = await waitFor(current.result, signal);
       signal.throwIfAborted();
-      if (value && !current.controller.signal.aborted) return { length: current.length, value };
+      if (
+        value &&
+        this.current === current &&
+        !current.controller.signal.aborted &&
+        digest(route, messages.slice(0, current.length)) === current.key
+      )
+        return { length: current.length, value };
     } finally {
       signal.removeEventListener('abort', abort);
       if (this.current === current) this.current = undefined;

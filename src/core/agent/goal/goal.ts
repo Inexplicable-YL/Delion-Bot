@@ -1,3 +1,4 @@
+import { cancelQuestion } from '../turn/runner/question-timeout';
 import { t as i18nT } from '../../protocol/i18n';
 import type { SessionManager, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { sessionGoalSchema } from '../../protocol/agent';
@@ -62,7 +63,7 @@ export function saveGoal(entry: Live, goal: Goal | undefined) {
     (entry.goalBlocker && goal.rounds > entry.goalBlocker.round + 1)
   )
     delete entry.goalBlocker;
-  if (goal?.status !== 'active' || objectiveChanged) clearTimeout(entry.questionTimer);
+  if (goal?.status !== 'active' || objectiveChanged) cancelQuestion(entry);
   entry.goal = goal;
   if (goal?.status === 'active') beginGoalTime(entry);
 }

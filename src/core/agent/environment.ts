@@ -1,3 +1,6 @@
+import { ownConnector } from './turn/assembly/capabilities/ownership';
+import { prepareDisclosure } from './turn/assembly/disclosure';
+import { ManagedSkills } from './turn/assembly/managed-skills';
 import { t as i18nT } from '../protocol/i18n';
 import { dirname } from 'node:path';
 import { remotePath } from '../remote/operations';
@@ -21,14 +24,13 @@ import { CONTEXT_FILE_NAMES, globalContextFiles } from '../capabilities/context-
 import { getAgentInstruction, getProjectChatContext, personalContext } from './prompt/instruction';
 import { effectiveDisabledSkills, listGlobalSkills } from '../capabilities/skills';
 import { loadPi, type OpenSessionInput } from './pi';
-import { mcpToolDefinitions } from '../capabilities/mcp';
+import { mcpToolDefinitions, mcpCatalogRevision, mcpCatalogSignal } from '../capabilities/mcp';
 import { readDisabledTools } from '../capabilities/tools';
 import { runCodeScripts } from '../capabilities/run-code-scripts';
 import { createRunCodeTool } from '../capabilities/run-code';
 import { createProgramOutput } from '../capabilities/run-code-output';
 import {
   createToolDisclosure,
-  discloseConnectorTools,
   MCP_INVOKE_TOOL,
   toolDisclosurePrompt,
   TOOL_SEARCH_TOOL,
@@ -160,7 +162,12 @@ export function agentEnvironment() {
       let remoteContext: RemoteContext | undefined;
       const mirroredSkills = new Map<string, Skill>();
       const selectedSkills = new Map<string, SkillOrigin>();
-      let advertisedSkills: Skill[] = [];
+      const directory = (current: ExecutionMode) =>
+        new ManagedSkills({
+          project: skills.values(),
+          mirror: current === 'full' && remote ? mirroredSkills.values() : [],
+          global: listGlobalSkills(),
+        });
       const skillReferences = (
         items: {
           name: string;
@@ -184,11 +191,17 @@ export function agentEnvironment() {
         ? undefined
         : runCodeScripts(owner.id, project, instructions?.check);
       const requestView: NonNullable<OpenSessionInput['requestView']> = {};
-      let program: ReturnType<typeof createRunCodeTool>;
+      const programs = new WeakMap<
+        ToolDefinition['execute'],
+        ReturnType<typeof createRunCodeTool>
+      >();
+      let activeProgram: ReturnType<typeof createRunCodeTool> | undefined;
       const builtinTools = (current: ExecutionMode) => {
         const { tools: fileTools } = scopedFileTools(meta, pi, current, instructions?.check);
         const command = sandboxCommandTool(meta, current, taskParent);
-        program = createRunCodeTool(owner.id, disclosure, scripts?.load);
+        const program = createRunCodeTool(owner.id, disclosure, scripts?.load);
+        programs.set(program.execute, program);
+
         return [
           ...fileTools,
           ...(command ? [command] : []),
@@ -203,7 +216,7 @@ export function agentEnvironment() {
           ...sessionCapabilities(meta, owner.id, current, requestView, instructions?.check),
         ];
       };
-      let connectorTools = new Set<ToolDefinition>();
+      const connectorTools = new WeakSet<ToolDefinition['execute']>();
       let connectorWindow = Infinity;
       let connectorModel: string | undefined;
       const loadTools = async (current: ExecutionMode) => {
@@ -223,7 +236,7 @@ export function agentEnvironment() {
                 mirroredSkills.set(skill.name, skill);
         }
         const connectors = readOnly ? [] : await mcpTools(owner.id, current);
-        connectorTools = new Set(connectors);
+        for (const connector of connectors) connectorTools.add(connector.execute);
         return [...builtinTools(current), ...connectors];
       };
       const customTools = await loadTools(mode);
@@ -257,7 +270,7 @@ ${
           ptc: {
             enabled: sessionUsesPtc(sessionId),
             scriptCatalog: scripts?.catalog,
-            hasStoredValues: () => program.hasStoredValues(),
+            hasStoredValues: () => activeProgram?.hasStoredValues() ?? false,
             refresh: () => setSessionPtc(sessionId),
           },
         }),
@@ -268,20 +281,28 @@ ${
           getMode: () => readPermissionMode(owner.id),
           disclosure,
           stableTools: builtinTools('full'),
-          prepareTools(tools, contextWindow, modelId) {
-            connectorModel = modelId;
-            connectorWindow = contextWindow;
-            const connectors = tools.filter((tool) => connectorTools.has(tool));
-            return [
-              ...tools.filter((tool) => !connectorTools.has(tool)),
-              ...discloseConnectorTools(
-                disclosure,
-                connectors,
-                !disabled.has(TOOL_SEARCH_TOOL),
-                contextWindow,
-                modelId,
-              ),
-            ];
+          revision: mcpCatalogRevision,
+          revisionSignal: mcpCatalogSignal,
+          stageTools(tools, window, model) {
+            const definition = tools.find((tool) => tool.name === 'run_code');
+            const program = definition && programs.get(definition.execute);
+            const connectors = new Set(
+              tools.filter((tool) => connectorTools.has(tool.execute)).map((tool) => tool.name),
+            );
+            return prepareDisclosure({
+              disclosure,
+              tools,
+              connectors,
+              disabled,
+              window,
+              model,
+              enabled: !disabled.has(TOOL_SEARCH_TOOL),
+              publish: (id, size) => {
+                activeProgram = program;
+                connectorModel = id;
+                connectorWindow = size;
+              },
+            });
           },
           loadTools,
           prompt(current, available) {
@@ -322,10 +343,12 @@ ${content}
               current === 'full' && skillToolEnabled && mirroredSkills.size
                 ? skillCatalogPrompt(
                     skillReferences(
-                      [...mirroredSkills.values()].map((skill) => ({
-                        ...skill,
-                        path: remotePath(skill.filePath),
-                      })),
+                      directory(current)
+                        .split()
+                        .mirror.map((skill) => ({
+                          ...skill,
+                          path: remotePath(skill.filePath),
+                        })),
                     ),
                     pi.formatSkillsForPrompt,
                     connectorWindow,
@@ -347,10 +370,14 @@ ${content}
         restricted: true,
         scopedResources: {
           selectedSkills,
-          skillCatalog: () => [
-            ...advertisedSkills,
-            ...(remote && readPermissionMode(owner.id) === 'full' ? mirroredSkills.values() : []),
-          ],
+          skillCatalog: () =>
+            skillToolEnabled
+              ? Array.from(directory(readPermissionMode(owner.id)).visible(), (entry) =>
+                  entry.source === 'global'
+                    ? { ...entry.skill, filePath: entry.path }
+                    : entry.skill,
+                )
+              : [],
           agentsFiles: [...globalContextFiles(), ...agentsFiles].map(({ path, content }) => ({
             path: path,
             content: content,
@@ -362,11 +389,8 @@ ${content}
               skills.clear();
               for (const [name, skill] of current) skills.set(name, skill);
             }
-            const global = listGlobalSkills().filter(
-              ({ enabled, name, disableModelInvocation }) =>
-                enabled && !disableModelInvocation && !skills.has(name),
-            );
-            advertisedSkills = [...skills.values(), ...skillReferences(global)];
+            const { project: local, global } = directory(readPermissionMode(owner.id)).split();
+            const advertisedSkills = [...local, ...skillReferences(global)];
             const skillPrompt = skillCatalogPrompt(
               advertisedSkills,
               pi.formatSkillsForPrompt,
@@ -699,11 +723,25 @@ async function mcpTools(session: string, mode: ExecutionMode): Promise<ToolDefin
       },
     };
     if (decision === 'deny') return [];
-    if (mode === 'full') return [tool];
+    const binding =
+      mode === 'full'
+        ? tool
+        : confirmTool(tool, session, (args) =>
+            connectorConfirmation(
+              source,
+              definition.name,
+              approvalKey,
+              args,
+              verifiedRead,
+              decision,
+            ),
+          );
     return [
-      confirmTool(tool, session, (args) =>
-        connectorConfirmation(source, definition.name, approvalKey, args, verifiedRead, decision),
-      ),
+      ownConnector(binding, {
+        server: tool.namespace?.name ?? source.name,
+        approvalKey,
+        readOnly: verifiedRead,
+      }),
     ];
   });
 }

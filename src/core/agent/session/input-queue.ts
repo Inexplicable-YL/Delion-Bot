@@ -1,3 +1,4 @@
+import { submitSteering, withdrawSteering } from '../turn/runner/input/ownership';
 import { t as i18nT } from '../../protocol/i18n';
 import { randomUUID } from 'node:crypto';
 import type { ChatAskInput, ChatQueuedDraft } from '../../protocol/agent';
@@ -6,7 +7,7 @@ import { chatAttachmentView } from '../files/media';
 import { addPendingInput, pendingInputIds, removePendingInput, takePendingInputs } from './inputs';
 import { live, sessionBranch, type Live, type Run } from './live';
 import { splitMeta, textOf, snapshot } from './projection';
-import { composePrompt } from './prompt';
+import { preparePrompt } from './prompt';
 import { row } from './store';
 
 export async function steerRun(
@@ -16,18 +17,35 @@ export async function steerRun(
   input: ChatAskInput,
   inputId: string = randomUUID(),
 ) {
-  addPendingInput(id, { id: inputId, input });
-  try {
-    const { prompt, images, userText } = composePrompt(input, row(id), run.id, inputId);
-    const context = await entry.hooks?.submit(userText, 'steer', inputId);
-    if (entry.run !== run || run.cancelled || run.finishing)
-      throw new Error(i18nT('core.please_wait_for_the'));
-    await entry.session.steer(prompt + (context ?? ''), images.length ? images : undefined);
-    run.steers.push({ prompt, input, inputId });
-  } catch (error) {
-    removePendingInput(id, inputId);
-    throw error;
-  }
+  await submitSteering({
+    sessionId: id,
+    run,
+    inputId,
+    input,
+    current: () => entry.run === run && !run.cancelled && !run.finishing && !row(id).archived,
+    inactive: () => new Error(i18nT('core.please_wait_for_the')),
+    admit: () => addPendingInput(id, { id: inputId, input }),
+    reject: () => removePendingInput(id, inputId),
+    review: async (signal) => {
+      const pending = preparePrompt(input, row(id), run.id, inputId);
+      const context = await entry.hooks?.submit(pending.userText, 'steer', inputId, signal);
+      signal.throwIfAborted();
+      entry.hooks?.signal.throwIfAborted();
+      return { pending, context };
+    },
+    publish: async ({ pending, context }) => {
+      const { prompt, images } = pending.publish(row(id));
+      const steer = { prompt, input, inputId };
+      run.steers.push(steer);
+      try {
+        await entry.session.steer(prompt + (context ?? ''), images.length ? images : undefined);
+      } catch (error) {
+        const index = run.steers.indexOf(steer);
+        if (index >= 0) run.steers.splice(index, 1);
+        throw error;
+      }
+    },
+  });
   return snapshot(id);
 }
 
@@ -42,7 +60,7 @@ export function takeSteers(entry: Live, run: Run) {
 export function withdrawQueued(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
   if (!entry?.run) return null;
-  const taken = takeSteers(entry, entry.run);
+  const taken = [...takeSteers(entry, entry.run), ...withdrawSteering(entry.run)];
   for (const { inputId } of taken) removePendingInput(id, inputId);
   return queuedDraft(taken.map(({ input }) => input));
 }

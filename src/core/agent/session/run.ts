@@ -1,3 +1,12 @@
+import { enqueueNotice } from '../turn/runner/input/notices';
+import { finishSteering, steeringPending } from '../turn/runner/input/ownership';
+import { TurnCapture } from '../turn/runner/capture';
+import { TurnSettlement } from '../turn/runner/settlement';
+import { sessionCompaction } from '../turn/runner/compaction/session';
+import { waitingQuestion } from '../turn/execution/question-result';
+import { cancelQuestion, scheduleQuestion } from '../turn/runner/question-timeout';
+import { observeTurn } from '../turn/runner/report';
+import { settleResponse, type TurnStatus } from '../turn/execution/settlement';
 import { t as i18nT } from '../../protocol/i18n';
 import { storeNotice } from '../hooks/display';
 import { SessionHooks } from '../hooks/runner';
@@ -26,7 +35,7 @@ import { foreignChatPath } from '../files/chat-paths';
 import { agentEnvironment } from '../environment';
 import { releaseChatAttachments } from '../files/media';
 import { openPiSession, summarizePreferences } from '../pi';
-import { RUNAWAY_STOP_AFTER } from '../tools/runaway-guard';
+
 import { personalization, savePersonalization } from '../prompt/instruction';
 import { usableLlmProviders } from '../model/providers';
 import { taskTool, type RunSubagent, type SubagentResult } from '../tasks/subagent';
@@ -64,10 +73,9 @@ import {
   textOf,
   turnFailures,
 } from './projection';
-import { messageTokens, projectedUsage } from '../context/context-usage';
-import { hasCompactionProgress, isSummaryFailure } from '../context/compaction';
+
 import { resolveCompactionProfile } from '../context/provider-budget';
-import { composePrompt } from './prompt';
+import { preparePrompt } from './prompt';
 import { fullAccess, resolvePolicy, type ExecutionMode } from '../sandbox/mode';
 import { resolveCommandShell } from '../sandbox/command-shell';
 import { permissionGates } from '../permissions/policy';
@@ -82,7 +90,6 @@ import {
   readySelection,
   sessionPreferences,
   row,
-  requirePiSync,
   compactionModel,
   modelAutoCompaction,
   storeModel,
@@ -93,7 +100,12 @@ import {
 import { generateSessionTitles } from './title';
 import { removePendingInput } from './inputs';
 import { reconcilePendingInputs, steerRun, takeSteers, withdrawQueued } from './input-queue';
-import { noticeMessage, undeliveredNotices, unrecordedTaskNotices } from './task-notices';
+import {
+  noticeDelivery,
+  noticeMessage,
+  undeliveredNotices,
+  unrecordedTaskNotices,
+} from './task-notices';
 import { repairDanglingToolResults } from './repair';
 import { prepareResume } from './resume';
 import { checkpointSession, forgetSession, recordInterruptedCalls } from './integrity/check';
@@ -122,14 +134,7 @@ import {
 } from '../goal/goal';
 import { repeatedGoalReplies, REPEATED_REPLY_LIMIT } from '../goal/goal-stall';
 import { goalHandoff, goalRecovery, goalRequestContext } from '../goal/goal-continuation';
-import {
-  decideOutputLimitRecovery,
-  EMPTY_REPLY_REMINDER,
-  emptyReply,
-  emptyReplyDisposition,
-  outputLimitMode,
-  OUTPUT_BUDGET_RETRIES,
-} from '../context/output-limit';
+import { emptyReply, emptyReplyDisposition, OUTPUT_BUDGET_RETRIES } from '../context/output-limit';
 export { emptyReply, OUTPUT_BUDGET_RETRIES };
 import { onSessionEvent, touch, runEvent } from './events';
 
@@ -479,7 +484,7 @@ async function openLive(id: string, signal: AbortSignal): Promise<Live> {
 }
 
 export function disposeLive(id: string, entry: Live): void {
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   void disposeSessionTasks(id).catch((error: unknown) =>
     console.error(i18nT('core.failed_to_recycle_session'), error),
   );
@@ -515,7 +520,7 @@ async function drainSessions(timeoutMs: number) {
   for (const { cancel } of openings) cancel.abort();
   const entries = [...live];
   for (const [, entry] of entries) {
-    clearTimeout(entry.questionTimer);
+    cancelQuestion(entry);
     if (entry.hooks?.admitting) entry.hooks.cancel();
     if (!entry.run && !entry.session.isCompacting) continue;
     if (entry.run) {
@@ -676,7 +681,7 @@ export async function runSubagent(
 
 export function cancelRun(id: string, source: 'user' | 'hook' = 'user'): ChatQueuedDraft | null {
   const entry = live.get(id);
-  clearTimeout(entry?.questionTimer);
+  cancelQuestion(entry);
   const draft = withdrawQueued(id);
   entry?.hooks?.cancel();
   if (entry?.run) {
@@ -720,7 +725,7 @@ export async function resumeRun(id: string, resumeId: string): Promise<Workspace
 export function stopArchivedRun(id: string): void {
   const entry = live.get(id);
   if (!entry) return;
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   if (entry.run) {
     entry.run.cancelled = true;
     entry.hooks?.cancel();
@@ -739,8 +744,7 @@ const goalRoundMessage = (turnId: string, content: string) => ({
 
 export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat> {
   const last = entry.session.messages.findLast((message) => message.role === 'assistant');
-  const action = last?.content.at(-1);
-  if (action?.type === 'toolCall' && action.name === 'ask_user') return snapshot(id);
+  if (waitingQuestion(last, entry.session.messages)) return snapshot(id);
   const turnId = unfinishedTurn(entry) ?? randomUUID();
   const prompt = goalRecovery(
     entry.session.sessionManager.getBranch(),
@@ -753,9 +757,6 @@ export async function resumeGoal(id: string, entry: Live): Promise<WorkspaceChat
   );
   return snapshot(id);
 }
-
-const OUTPUT_BUDGET_RETRY = 'nisyro-output-budget-retry';
-const EMPTY_REPLY_RETRY = 'nisyro-empty-reply-retry';
 
 function unfinishedTurn(entry: Live): string | undefined {
   const last = projectMessages(entry.session.messages).findLast(
@@ -771,41 +772,46 @@ function unfinishedTurn(entry: Live): string | undefined {
   return last.turnId;
 }
 
-async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
-  if (closingSessions || notice.collected) return;
-  if (row(id).archived) return;
-  const entry = await ensureLive(id);
-  if (closingSessions || notice.collected || row(id).archived) return;
-  if (
-    !wake ||
-    (entry.goal?.status === 'blocked' &&
-      exhausted(entry.goal.budget) &&
-      entry.goalTasks?.has(notice.details.taskId))
-  ) {
-    await entry.session.sendCustomMessage(noticeMessage(notice), { triggerTurn: false });
-    return;
-  }
-  const run = entry.run;
-  if (run && !run.finishing && !run.cancelled && entry.session.isStreaming) {
-    run.notices.push(notice);
-    return;
-  }
-  if (run || entry.session.isCompacting) {
-    await (run ? run.done : entry.session.waitForIdle());
-    return deliverTaskNotice(id, notice, wake);
-  }
-  const turnId = unfinishedTurn(entry) ?? randomUUID();
-  const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
-  await runTurn(
-    id,
-    entry,
-    turnId,
-    [],
-    () => entry.session.sendCustomMessage(message, { triggerTurn: true }),
-    'background',
-  );
+function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean): Promise<void> {
+  return noticeDelivery.deliver(id, notice, wake, async (item, dispatch) => {
+    while (dispatch.current() && !closingSessions) {
+      if (row(id).archived) return;
+      const entry = await ensureLive(id);
+      if (closingSessions || !dispatch.current() || row(id).archived) return;
+      const run = entry.run;
+      const shouldWake =
+        dispatch.shouldWake() &&
+        !(
+          entry.goal?.status === 'blocked' &&
+          exhausted(entry.goal.budget) &&
+          entry.goalTasks?.has(item.details.taskId)
+        );
+      if (!shouldWake) {
+        await entry.session.sendCustomMessage(noticeMessage(item), { triggerTurn: false });
+        return;
+      }
+      if (run && !run.finishing && !run.cancelled && entry.session.isStreaming) {
+        enqueueNotice(run.notices, item);
+        return;
+      }
+      if (run || entry.session.isCompacting) {
+        await (run ? run.done : entry.session.waitForIdle());
+        continue;
+      }
+      const turnId = unfinishedTurn(entry) ?? randomUUID();
+      const message = noticeMessage({ ...item, details: { ...item.details, turnId } });
+      await runTurn(
+        id,
+        entry,
+        turnId,
+        [],
+        () => entry.session.sendCustomMessage(message, { triggerTurn: true }),
+        'background',
+      );
+      return;
+    }
+  });
 }
-
 async function deliverPendingTaskNotices(id: string, entry: Live) {
   for (const notice of unrecordedTaskNotices(id, entry)) {
     try {
@@ -846,13 +852,14 @@ export async function askSession(
   if (entry.session.isCompacting) throw new Error(i18nT('core.compressing_context_please_wait'));
   const meta = row(id);
   if (meta.archived) throw new Error(i18nT('core.please_restore_the_archived'));
-  clearTimeout(entry.questionTimer);
-  const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
+  const pending = preparePrompt(
     input,
     meta,
     input.replaceLastUser ? undefined : unfinishedTurn(entry),
     inputId,
+    delivery?.mode,
   );
+  const { userText, turnId } = pending;
   const admission = entry.hooks?.reserveTurn();
   try {
     let context = '';
@@ -873,6 +880,10 @@ export async function askSession(
       delivery?.signal.throwIfAborted();
       if (entry.run || live.get(id) !== entry) throw new Error(i18nT('core.please_wait_for_the'));
     }
+    delivery?.signal.throwIfAborted();
+    entry.hooks?.signal.throwIfAborted();
+    const { prompt, images, attachments, comments } = pending.publish(row(id));
+    cancelQuestion(entry);
     if (input.replaceLastUser) {
       const branch = entry.session.sessionManager.getBranch();
       const lastUser = [...branch]
@@ -972,7 +983,7 @@ export async function askSession(
         : 'direct',
     ).finally(() => {
       if (input.readOnly) entry.readOnly = previousReadOnly;
-      if (delivery) clearTimeout(entry.questionTimer);
+      if (delivery) cancelQuestion(entry);
       if (restoreMode) writePermissionMode(id, restoreMode);
     });
     if (
@@ -1023,41 +1034,6 @@ async function updateMemory(messages: readonly string[]) {
     savePersonalization({ summary });
 }
 
-type TurnStatus = 'completed' | 'failed' | 'stopped';
-
-async function compactAboveSessionThreshold(entry: Live, threshold: number) {
-  const { session } = entry;
-  const usage = projectedUsage(session, session.getContextUsage(), entry.requestView);
-  if (usage?.tokens == null || usage.tokens < Math.min(threshold, usage.contextWindow)) return;
-  if (
-    !hasCompactionProgress(session.sessionManager.getBranch(), threshold, (message) =>
-      messageTokens(
-        message,
-        requirePiSync().estimateTokens,
-        session.model?.id,
-        session.model?.inputLimits?.images?.resize,
-        session.model,
-      ),
-    )
-  )
-    return;
-  entry.extraCompacting = true;
-  try {
-    try {
-      await session.compact(entry.run?.summaryFailed ? '--trim' : undefined);
-    } catch (error) {
-      if (entry.run?.cancelled || !(error instanceof Error) || !isSummaryFailure(error.message))
-        throw error;
-      await session.compact('--trim');
-    }
-  } catch (error) {
-    if (!/Nothing to compact|Already compacted|Compaction cancelled/i.test(String(error)))
-      console.error(i18nT('core.session_automatic_compression_failed'), error);
-  } finally {
-    entry.extraCompacting = false;
-  }
-}
-
 async function runTurn(
   id: string,
   entry: Live,
@@ -1100,7 +1076,7 @@ async function runTurn(
       finishRun = resolve;
     }),
   };
-  clearTimeout(entry.questionTimer);
+  cancelQuestion(entry);
   entry.run = run;
   entry.hooks?.releaseTurn();
   beginGoalTime(entry);
@@ -1114,323 +1090,261 @@ async function runTurn(
   let failure: string | undefined;
   let stopNotice: string | undefined;
   const startedAt = new Date().toISOString();
-  let before: changes.DirectorySnapshot | null = null;
-  let captureError: string | undefined;
+
   const scoped = !fullAccess(meta);
   const chat = meta.project_id === null;
+  const compaction = sessionCompaction(entry, {
+    enabled: autoCompact,
+    threshold: window,
+    customTrigger: autoCompaction !== undefined,
+    pending: () => awaitingAnswer || run.steers.length > 0 || steeringPending(run),
+    error: (error) => console.error(i18nT('core.session_automatic_compression_failed'), error),
+  });
+  const report = observeTurn(entry.session, {
+    sessionId: id,
+    turnId,
+    source: child ? 'subagent' : typeof source === 'object' ? 'scheduled' : source,
+    readOnly: run.readOnly === true,
+  });
+  const remote = isRemoteSession(meta);
+  const capture = new TurnCapture<changes.DirectorySnapshot>({
+    sessionId: id,
+    turnId,
+    mode: remote ? 'remote' : child ? 'child' : chat ? 'chat' : 'project',
+    remoteReason: i18nT('core.remote_sessions_do_not'),
+    startChat: () => chatFiles.startChatTurn(id, turnId),
+    baseline: () => changes.captureTurnDirectory(id, turnId, entry.cwd, scoped),
+    save: (before) => changes.saveTurnBaseline(id, turnId, before),
+    onSaveError: (error) => console.error(i18nT('core.failed_to_record_pre_2'), error),
+  });
+  let primaryFailure = false;
   try {
-    if (isRemoteSession(meta)) captureError = i18nT('core.remote_sessions_do_not');
-    else if (!child && chat)
-      run.captured = chatFiles.startChatTurn(id, turnId).then(
-        () => {},
-        (error: unknown) => {
-          captureError = error instanceof Error ? error.message : String(error);
-        },
-      );
-    else if (!child)
-      run.captured = changes.captureTurnDirectory(id, turnId, entry.cwd, scoped).then(
-        async (snapshot) => {
-          before = snapshot;
-          await changes.saveTurnBaseline(id, turnId, snapshot).catch((error: unknown) => {
-            console.error(i18nT('core.failed_to_record_pre_2'), error);
-          });
-        },
-        (error: unknown) => {
-          captureError = error instanceof Error ? error.message : String(error);
-        },
-      );
+    run.captured = capture.start();
     await entry.hooks?.begin(
       turnId,
       entry.session.messages.some((message) => message.role === 'user'),
     );
-    if (autoCompact && model && !run.cancelled) await compactAboveSessionThreshold(entry, window);
+    await compaction.evaluate('admission');
     if (entry.hooks?.halted) run.cancelled = true;
     if (run.cancelled) status = 'stopped';
     else await start();
-    const latest = () => run.lastAssistant;
-    for (
-      let retry = 0;
-      retry < OUTPUT_BUDGET_RETRIES && !run.cancelled && !run.runaway && !run.goalLimited;
-      retry += 1
-    ) {
-      const decision = decideOutputLimitRecovery(latest(), retry);
-      if (decision.kind !== 'retry') break;
-      await entry.session.sendCustomMessage(
-        {
-          customType: OUTPUT_BUDGET_RETRY,
-          display: false,
-          content: decision.prompt,
-          details: { turnId },
-        },
-        { triggerTurn: true },
-      );
-    }
-    if (!run.cancelled && !run.runaway && !run.goalLimited && emptyReply(latest()))
-      await entry.session.sendCustomMessage(
-        {
-          customType: EMPTY_REPLY_RETRY,
-          display: false,
-          content: EMPTY_REPLY_REMINDER,
-          details: { turnId },
-        },
-        { triggerTurn: true },
-      );
-    for (
-      let round = 0;
-      entry.hooks && !run.cancelled && !run.runaway && !run.goalLimited;
-      round++
-    ) {
-      const reply = latest();
-      if (
-        reply?.role !== 'assistant' ||
-        reply.stopReason !== 'stop' ||
-        emptyReply(reply) ||
-        reply.content.some((block) => block.type === 'toolCall')
-      )
-        break;
-      const verdict = await entry.hooks.emit(
-        child ? 'SubagentStop' : 'Stop',
-        {
-          last_assistant_message: textOf(reply.content.filter((block) => block.type === 'text')),
-          stop_hook_active: round > 0,
-        },
-        entry.hooks.signal,
-      );
-      if (!verdict.followUp || round >= 2 || run.cancelled || entry.hooks.halted) break;
-      await entry.session.sendCustomMessage(
-        {
-          customType: 'nisyro-hook-follow-up',
-          display: false,
-          content: verdict.followUp,
-          details: { turnId },
-        },
-        { triggerTurn: true },
-      );
-    }
-    const last = latest();
-    const lastLimitMode = outputLimitMode(last);
-    if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
-      status = 'stopped';
-    else if (run.goalLimited) status = 'completed';
-    else if (run.runaway) {
-      status = 'failed';
-      failure = i18nT('core.obtained_the_same_result', {
-        value0: run.runaway,
-        value1: RUNAWAY_STOP_AFTER,
-      });
-      stopNotice = failure;
-    } else if (lastLimitMode) {
-      status = 'failed';
-      failure =
-        lastLimitMode === 'tool_call'
-          ? i18nT('core.output_limit_tool_call_exhausted', {
-              value0: OUTPUT_BUDGET_RETRIES,
-            })
-          : i18nT('core.after_writing_times_the', { value0: OUTPUT_BUDGET_RETRIES });
-      stopNotice = failure;
-    } else if (emptyReply(last)) {
-      status = 'failed';
-      failure = i18nT('core.the_model_returned_empty');
-      stopNotice = failure;
-    } else if (last?.role === 'assistant' && last.stopReason === 'error') {
-      status = 'failed';
-      failure = modelError(last);
-    } else if (last?.role === 'assistant') {
-      const final = last.content.at(-1);
-      if (final?.type === 'toolCall' && final.name === 'ask_user') {
-        const result = entry.session.messages.findLast(
-          (message) => message.role === 'toolResult' && message.toolCallId === final.id,
-        );
-        if (result?.role === 'toolResult' && !result.isError) {
-          const details = result.details as { async?: boolean; autoAnswer?: string } | undefined;
-          awaitingAnswer = !details?.async;
-          autoAnswer = details?.autoAnswer;
-        }
-      }
-    }
+    ({ status, failure, stopNotice, awaitingAnswer, autoAnswer } = await settleResponse(
+      entry,
+      run,
+      child,
+    ));
   } catch (error) {
+    primaryFailure = true;
     status = run.cancelled ? 'stopped' : 'failed';
     failure = error instanceof Error ? error.message : String(error);
     throw error;
   } finally {
-    if (status !== 'completed' && entry.hooks) {
-      run.finishing = true;
-      await entry.hooks
-        .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
-          status,
-          error: entry.hooks.halted ?? failure,
-        })
-        .catch((error: unknown) => console.error(error));
-    }
-    reconcilePendingInputs(id);
-    settleTurn(
-      id,
+    report.finalizing();
+    const hookHalted = Boolean(entry.hooks?.halted);
+    const settlement = new TurnSettlement({
+      sessionId: id,
       turnId,
-      status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
-      failure,
-    );
-    run.finishing = true;
-    stopGoalClock(entry);
-    limitGoal(entry);
-    const activeGoal = entry.goal?.status === 'active' ? entry.goal : undefined;
-    if (activeGoal && (!awaitingAnswer || run.cancelled))
-      saveGoal(entry, { ...activeGoal, status: 'paused' });
-    let changesError: string | undefined;
+      current: () => entry.run === run,
+      release() {
+        entry.run = undefined;
+        liveSteps.delete(id);
+        liveProjection.delete(id);
+        liveThinking.delete(id);
+      },
+      finish: finishRun,
+      report: () =>
+        report({
+          status: status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+          cancelled: run.cancelled,
+          goalLimited: run.goalLimited,
+          runaway: run.runaway,
+          hookHalted,
+          compaction: compaction.snapshot(),
+        }),
+    });
     try {
-      await run.captured;
-      if (chat) {
-        await chatFiles.endChatTools(id);
-        await chatFiles.freezeChatTurn(
-          meta.parent_id ?? id,
+      run.finishing = true;
+      await settlement.perform('steering', () => finishSteering(run));
+      if (status !== 'completed' && entry.hooks) {
+        await entry.hooks
+          .emit(status === 'stopped' ? 'TurnCancelled' : 'TurnFailed', {
+            status,
+            error: entry.hooks.halted ?? failure,
+          })
+          .catch((error: unknown) => console.error(error));
+      }
+      settlement.record('inputs', () => reconcilePendingInputs(id));
+      settlement.record('turn', () =>
+        settleTurn(
           id,
           turnId,
-          startedAt,
-          status,
-          captureError,
-        );
-      } else {
-        if (!isRemoteSession(meta)) await projectHistory.endProjectTools(id);
-        if (!child)
-          await changes.freezeTurnChanges(
+          status === 'completed' && awaitingAnswer ? 'waiting_input' : status,
+          failure,
+        ),
+      );
+      settlement.record('clock', () => {
+        stopGoalClock(entry);
+        limitGoal(entry);
+      });
+      const activeGoal = entry.goal?.status === 'active' ? entry.goal : undefined;
+      if (activeGoal && (!awaitingAnswer || run.cancelled))
+        settlement.record('goal', () => saveGoal(entry, { ...activeGoal, status: 'paused' }));
+      const changesError = await capture.settle({
+        chat,
+        remote,
+        child: Boolean(child),
+        endChat: () => chatFiles.endChatTools(id),
+        endProject: () => projectHistory.endProjectTools(id),
+        freezeChat: (problem) =>
+          chatFiles.freezeChatTurn(meta.parent_id ?? id, id, turnId, startedAt, status, problem),
+        freezeProject: (before, problem) =>
+          changes.freezeTurnChanges(
             id,
             turnId,
             entry.cwd,
             startedAt,
             status,
             before,
-            captureError,
+            problem,
             scoped,
+          ),
+      });
+      const orphaned = takeSteers(entry, run);
+      const archived = Boolean(row(id).archived);
+      if (archived) for (const { inputId } of orphaned) removePendingInput(id, inputId);
+      const lostNotices = undeliveredNotices(run);
+      try {
+        settlement.record('attachments', () =>
+          releaseChatAttachments([
+            ...attachments,
+            ...run.steers.flatMap((steer) => steer.input.attachments),
+            ...(archived ? orphaned.flatMap((steer) => steer.input.attachments) : []),
+          ]),
+        );
+        const finishedThinking = [...(liveThinking.get(id) ?? [])].filter(
+          ([, time]) => time.finishedAt !== undefined,
+        );
+        if (finishedThinking.length)
+          settlement.record('thinking', () =>
+            entry.session.sessionManager.appendCustomEntry(
+              THINKING_TIME,
+              Object.fromEntries(finishedThinking),
+            ),
+          );
+        if (status === 'stopped' && run.cancelled === 'user' && !child && source === 'direct')
+          settlement.record('stopped', () =>
+            recordStoppedRun(entry.session.sessionManager, turnId, {
+              readOnly: run.readOnly,
+              goal: Boolean(activeGoal),
+            }),
+          );
+        if (stopNotice)
+          settlement.record('notice', () =>
+            entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
+              turnId,
+              reason: stopNotice,
+              ...(run.lastAssistant?.role === 'assistant' && {
+                at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
+              }),
+            }),
+          );
+        if (status === 'completed' && !archived)
+          await settlement.perform('compaction', () => compaction.evaluate('settlement'));
+        settlement.record('hooks', () => entry.hooks?.finish());
+        if (archived) await settlement.perform('close', () => entry.hooks?.end('archive'));
+        settlement.release();
+        const sessionFile = entry.session.sessionFile;
+        if (sessionFile) settlement.record('session_file', () => storeSessionFile(id, sessionFile));
+        settlement.record('activity', () => touch(id, entry));
+        settlement.record('event', () =>
+          runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError),
+        );
+        settlement.record('publish', () => publish(id));
+        if (awaitingAnswer) {
+          settlement.record('notification', () => hostPorts().notifier.notifyAwaitingAnswer(id));
+          if (!archived && !run.cancelled && autoAnswer) {
+            const goal = entry.goal;
+            const content = autoAnswer;
+            settlement.record('question', () =>
+              scheduleQuestion(
+                entry,
+                { turnId, content },
+                {
+                  eligible: () =>
+                    live.get(id) === entry &&
+                    !entry.run &&
+                    !entry.stale &&
+                    !row(id).archived &&
+                    entry.goal?.objective === goal?.objective &&
+                    entry.goal?.status === 'active' &&
+                    sessionPreferences().goalQuestionPolicy === 'skip',
+                  busy: () => entry.session.isCompacting || !!entry.extraCompacting,
+                  deliver: ({ turnId, content }) =>
+                    runTurn(id, entry, turnId, [], () =>
+                      entry.session.sendCustomMessage(
+                        {
+                          customType: 'nisyro-question-timeout',
+                          display: false,
+                          content,
+                          details: { turnId },
+                        },
+                        { triggerTurn: true },
+                      ),
+                    ),
+                  failed: (error) => console.error(i18nT('core.continue_to_fail_after'), error),
+                },
+              ),
+            );
+          }
+        } else if (status !== 'stopped' && !child) {
+          const terminal = status;
+          settlement.record('notification', () => {
+            const notifier = hostPorts().notifier;
+            if (typeof source === 'object') {
+              if (source.delivered())
+                notifier.notifyRunFinished(id, terminal, 'schedule', source.title);
+            } else if (status === 'completed' && run.completedGoal) {
+              notifier.notifyRunFinished(id, terminal, 'goal', run.completedGoal);
+            } else if (
+              status === 'completed' &&
+              (source === 'background' || run.receivedTask) &&
+              !runningTasks(id).length &&
+              !lostNotices.length
+            ) {
+              notifier.notifyRunFinished(id, terminal, 'background');
+            } else if (
+              status === 'failed' ||
+              source === 'direct' ||
+              sessionPreferences().notifyProgress
+            ) {
+              notifier.notifyRunFinished(id, terminal);
+            }
+          });
+        }
+        settlement.record('checkpoint', () =>
+          checkpointSession(id, entry.session.sessionFile ?? ''),
+        );
+        if (entry.stale) settlement.record('dispose', () => disposeLive(id, entry));
+      } finally {
+        if (!settlement.did('hooks')) settlement.record('hooks', () => entry.hooks?.finish());
+        settlement.release();
+      }
+      if (!archived) {
+        if (!run.cancelled || run.cancelled === 'goal')
+          for (const steer of orphaned)
+            void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
+              console.error(i18nT('core.failed_to_send_queue'), error),
+            );
+        for (const notice of lostNotices)
+          void deliverTaskNotice(id, notice, !run.cancelled).catch((error: unknown) =>
+            console.error(i18nT('core.background_task_notification_delivery'), error),
           );
       }
     } catch (error) {
-      changesError = error instanceof Error ? error.message : String(error);
-    }
-    const orphaned = takeSteers(entry, run);
-    const archived = Boolean(row(id).archived);
-    if (archived) for (const { inputId } of orphaned) removePendingInput(id, inputId);
-    const lostNotices = undeliveredNotices(run);
-    try {
-      releaseChatAttachments([
-        ...attachments,
-        ...run.steers.flatMap((steer) => steer.input.attachments),
-        ...(archived ? orphaned.flatMap((steer) => steer.input.attachments) : []),
-      ]);
-      const finishedThinking = [...(liveThinking.get(id) ?? [])].filter(
-        ([, time]) => time.finishedAt !== undefined,
-      );
-      if (finishedThinking.length)
-        entry.session.sessionManager.appendCustomEntry(
-          THINKING_TIME,
-          Object.fromEntries(finishedThinking),
-        );
-      if (status === 'stopped' && run.cancelled === 'user' && !child && source === 'direct')
-        recordStoppedRun(entry.session.sessionManager, turnId, {
-          readOnly: run.readOnly,
-          goal: Boolean(activeGoal),
-        });
-      if (stopNotice)
-        entry.session.sessionManager.appendCustomEntry(TURN_FAILURE, {
-          turnId,
-          reason: stopNotice,
-          ...(run.lastAssistant?.role === 'assistant' && {
-            at: run.lastAssistant.timestamp + (run.lastAssistant.durationMs ?? 0),
-          }),
-        });
-      if (autoCompact && model && status === 'completed' && !run.cancelled && !run.goalLimited) {
-        const usage = projectedUsage(
-          entry.session,
-          entry.session.getContextUsage(),
-          entry.requestView,
-        );
-        if (autoCompaction !== undefined && usage?.tokens != null && usage.tokens >= window)
-          await compactAboveSessionThreshold(entry, window);
-        else if (
-          !run.summaryFailed &&
-          usage?.tokens != null &&
-          usage.tokens >= window * 0.8 &&
-          hasCompactionProgress(entry.session.sessionManager.getBranch(), window, (message) =>
-            messageTokens(
-              message,
-              requirePiSync().estimateTokens,
-              model.id,
-              model.inputLimits?.images?.resize,
-              model,
-            ),
-          )
-        )
-          entry.requestView?.precompute?.();
-      }
-      entry.hooks?.finish();
-      if (archived) await entry.hooks?.end('archive');
-      entry.run = undefined;
-      liveSteps.delete(id);
-      liveProjection.delete(id);
-      liveThinking.delete(id);
-      if (entry.session.sessionFile) storeSessionFile(id, entry.session.sessionFile);
-      touch(id, entry);
-      runEvent(id, awaitingAnswer ? 'waiting_input' : status, undefined, turnId, changesError);
-      publish(id);
-      if (awaitingAnswer) {
-        hostPorts().notifier.notifyAwaitingAnswer(id);
-        if (!archived && !run.cancelled && autoAnswer) {
-          const content = autoAnswer;
-          entry.questionTimer = setTimeout(() => {
-            if (
-              entry.run ||
-              entry.session.isCompacting ||
-              entry.goal?.status !== 'active' ||
-              sessionPreferences().goalQuestionPolicy !== 'skip'
-            )
-              return;
-            void runTurn(id, entry, turnId, [], () =>
-              entry.session.sendCustomMessage(
-                {
-                  customType: 'nisyro-question-timeout',
-                  display: false,
-                  content,
-                  details: { turnId },
-                },
-                { triggerTurn: true },
-              ),
-            ).catch((error: unknown) => console.error(i18nT('core.continue_to_fail_after'), error));
-          }, 60000);
-        }
-      } else if (status !== 'stopped' && !child) {
-        const notifier = hostPorts().notifier;
-        if (typeof source === 'object') {
-          if (source.delivered()) notifier.notifyRunFinished(id, status, 'schedule', source.title);
-        } else if (status === 'completed' && run.completedGoal) {
-          notifier.notifyRunFinished(id, status, 'goal', run.completedGoal);
-        } else if (
-          status === 'completed' &&
-          (source === 'background' || run.receivedTask) &&
-          !runningTasks(id).length &&
-          !lostNotices.length
-        ) {
-          notifier.notifyRunFinished(id, status, 'background');
-        } else if (
-          status === 'failed' ||
-          source === 'direct' ||
-          sessionPreferences().notifyProgress
-        ) {
-          notifier.notifyRunFinished(id, status);
-        }
-      }
-      checkpointSession(id, entry.session.sessionFile ?? '');
-      if (entry.stale) disposeLive(id, entry);
+      settlement.interrupt(error);
     } finally {
-      finishRun();
-    }
-    if (!archived) {
-      if (!run.cancelled || run.cancelled === 'goal')
-        for (const steer of orphaned)
-          void askSession(id, steer.input, steer.inputId).catch((error: unknown) =>
-            console.error(i18nT('core.failed_to_send_queue'), error),
-          );
-      for (const notice of lostNotices)
-        void deliverTaskNotice(id, notice, !run.cancelled).catch((error: unknown) =>
-          console.error(i18nT('core.background_task_notification_delivery'), error),
-        );
+      if (!settlement.did('hooks')) settlement.record('hooks', () => entry.hooks?.finish());
+      settlement.finish(primaryFailure);
     }
   }
   return status;

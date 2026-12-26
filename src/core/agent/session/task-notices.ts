@@ -1,3 +1,4 @@
+import { distinctNotices, NoticeDelivery } from '../turn/runner/input/notices';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { TaskNoticeDetails } from '../../protocol/agent';
 import { markTaskNotified, type TaskNotice } from '../tasks/tasks';
@@ -5,6 +6,7 @@ import { markTaskNoticeDelivered, pendingTaskNotices } from '../tasks/task-histo
 import { TASK_NOTICE } from '../tools/execution-facts';
 import type { Live, Run } from './live';
 
+export const noticeDelivery = new NoticeDelivery();
 export const noticeMessage = (notice: TaskNotice) => ({
   customType: TASK_NOTICE,
   content: notice.text,
@@ -13,7 +15,7 @@ export const noticeMessage = (notice: TaskNotice) => ({
 });
 
 export function undeliveredNotices(run: Run): TaskNotice[] {
-  return run.notices.filter((notice) => !notice.collected);
+  return distinctNotices(run.notices);
 }
 
 function recordedNotice(record: SessionEntry | undefined | null) {
@@ -24,6 +26,7 @@ function recordedNotice(record: SessionEntry | undefined | null) {
 function acknowledgeNotice(id: string, details: TaskNoticeDetails) {
   markTaskNoticeDelivered(id, details);
   markTaskNotified(id, details);
+  noticeDelivery.acknowledge(id, details);
 }
 
 export function receiveTaskNotice(id: string, entry: Live, details: TaskNoticeDetails) {
@@ -37,8 +40,13 @@ export function receiveTaskNotice(id: string, entry: Live, details: TaskNoticeDe
   }
   const manager = entry.session.sessionManager;
   const confirm = () => {
-    const recorded = recordedNotice(manager.getLeafEntry());
-    if (recorded && recorded.taskId === details.taskId && recorded.noticeId === details.noticeId) {
+    const matches = (record: SessionEntry | undefined | null) => {
+      const recorded = recordedNotice(record);
+      return (
+        !!recorded && recorded.taskId === details.taskId && recorded.noticeId === details.noticeId
+      );
+    };
+    if (matches(manager.getLeafEntry()) || manager.getBranch().some(matches)) {
       acknowledgeNotice(id, details);
       return true;
     }

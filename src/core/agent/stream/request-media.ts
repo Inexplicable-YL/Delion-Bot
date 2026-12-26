@@ -1,3 +1,7 @@
+import {
+  isLLMImageLimitMessage,
+  isLLMMediaContentRejectionMessage,
+} from '../turn/provider/llm-error-classifier';
 import { RequestImageCache } from './request-image-cache';
 import { mediaOmissionBytes, planRequestMedia, type MediaRetry } from './request-media-plan';
 import type { Api, Model, Message } from '@earendil-works/pi-ai';
@@ -18,6 +22,8 @@ export function mediaRetry(message: string): MediaRetry | undefined {
     )
   )
     return 'reduce';
+  if (isLLMImageLimitMessage(message)) return 'reduce';
+  if (isLLMMediaContentRejectionMessage(message)) return 'omit';
 }
 
 export async function requestMedia(

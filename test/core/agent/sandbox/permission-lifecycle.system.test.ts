@@ -32,6 +32,8 @@ vi.mock('../../../../src/core/capabilities/skills', () => ({
   readDisabledSkillPaths: () => new Set<string>(),
 }));
 vi.mock('../../../../src/core/capabilities/mcp', () => ({
+  mcpCatalogRevision: () => 0,
+  mcpCatalogSignal: () => new AbortController().signal,
   mcpToolDefinitions: state.mcpToolDefinitions,
   executeMcpTool: vi.fn(),
 }));

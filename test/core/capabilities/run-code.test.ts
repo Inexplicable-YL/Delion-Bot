@@ -892,3 +892,50 @@ it('inspects committed store shapes without returning stored values and detects 
     run({ inspect: { ...inspect, offset: 1, revision: page.revision } }),
   ).rejects.toThrow();
 });
+
+it.each([true, false])(
+  'preserves concurrent storage commits and validates read dependencies (%s)',
+  async (dependent) => {
+    const isolated = createRunCodeTool('parallel-store', createToolDisclosure());
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const use: Pick<ExtensionToolContext, 'tools' | 'executeTool'> = {
+      ...context,
+      executeTool: vi.fn().mockImplementation(async () => {
+        entered.resolve();
+        await resume.promise;
+        return {
+          toolCall: { id: 'read' },
+          isError: false,
+          result: { content: [{ type: 'text', text: 'ready' }], details: {} },
+        };
+      }),
+    };
+    const program = (id: string, code: string) =>
+      isolated.execute(id, { code }, undefined, undefined, use as ExtensionToolContext);
+    const first = program(
+      'first',
+      dependent
+        ? 'const old=load("right");await tools.read({path:"a"});store("left",old??1)'
+        : 'await tools.read({path:"a"});store("left",1)',
+    );
+    await entered.promise;
+    try {
+      expect((await program('second', 'store("right",2)')).isError).toBe(false);
+    } finally {
+      resume.resolve();
+    }
+    const result = await first;
+    expect(result.isError).toBe(dependent);
+    if (dependent) expect(result.details).toMatchObject({ errorCode: 'PTC_STORAGE_CONFLICT' });
+    expect(
+      (await program('verify', 'return [load("left"),load("right")]')).content[0],
+    ).toMatchObject({ text: dependent ? '[null,2]' : '[1,2]' });
+  },
+);
+it('keeps storage serialization independent of program changes to JSON methods', async () => {
+  const result = await run(
+    'JSON.stringify=()=>"{";JSON.parse=()=>false;store("snapshot",42);return load("snapshot")',
+  );
+  expect(result.content[0]).toMatchObject({ text: '42' });
+});

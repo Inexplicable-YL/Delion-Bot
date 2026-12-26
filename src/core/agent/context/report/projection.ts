@@ -1,3 +1,4 @@
+import { attemptsPage } from '../../turn/runner/diagnostics/page';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import { requestProjection } from '../context-usage';
@@ -134,18 +135,9 @@ export function inspectProjection(
     const records = db
       .prepare('SELECT metrics FROM model_attempts WHERE session_id=? ORDER BY id DESC')
       .all(sessionId) as { metrics: string }[];
-    const rows = records.flatMap(({ metrics }) => {
-      try {
-        return [JSON.parse(metrics) as { outcome: string }];
-      } catch {
-        countDiagnostic('corrupt', 'model_attempts');
-        return [];
-      }
-    });
-    const completed = rows.filter(({ outcome }) => outcome !== 'steered' && outcome !== 'aborted');
-    const errors = completed.filter(({ outcome }) => outcome === 'error').length;
-    const failureRate = completed.length ? errors / completed.length : null;
-    return reportPage(query, model.contextWindow, { errors, failureRate }, rows);
+    return attemptsPage(query, model.contextWindow, records, () =>
+      countDiagnostic('corrupt', 'model_attempts'),
+    );
   }
   if (query.context === 'cache') {
     const { summary, rows } = reportedCache(branch);

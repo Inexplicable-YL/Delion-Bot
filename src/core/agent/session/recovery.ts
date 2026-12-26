@@ -1,3 +1,4 @@
+import { workspaceReads } from '../turn/runner/compaction/recovery/reads';
 import { decodeWorkspacePreview, renderWorkspaceEvidence } from '../context/workspace-evidence';
 import { recoveryTargets } from '../context/recovery/targets';
 import { globalContextFiles } from '../../capabilities/context-files';
@@ -42,11 +43,13 @@ export async function recoverProjectContext(
     : AbortSignal.timeout(8_000);
   const candidates = recoveryTargets(project.host, !!project.remote, details, branch);
   const reads = vcsReadCommands('git status --short --branch', 'bash', project);
-  const [instructions, status, ...previews] = await Promise.all([
+  const [instructions, status, previews] = await Promise.all([
     scopedProjectInstructions(project),
     reads ? runVcsReads(reads, project, cancellation).catch(() => null) : Promise.resolve(null),
-    ...candidates.map(async ({ path, location, source }) => {
-      try {
+    workspaceReads(
+      candidates,
+      { signal: cancellation, parent: signal, concurrent: project.remote ? 2 : 4, perFileMs: 3500 },
+      async ({ path, location, source }, readSignal) => {
         const limit = Math.min(budget, 4096);
         const range =
           location && 'line' in location && location.line > 1
@@ -56,7 +59,7 @@ export async function recoverProjectContext(
           [project],
           path,
           { action: 'read', limit, ...range },
-          cancellation,
+          readSignal,
         );
         if (result.error) return;
         const preview = decodeWorkspacePreview(
@@ -75,17 +78,15 @@ export async function recoverProjectContext(
               ('line' in location ? location.line > 1 : location.byteOffset > 0),
           };
         return preview;
-      } catch {
-        return null;
-      }
-    }),
+      },
+    ),
   ] as const);
   signal?.throwIfAborted();
   return {
     project_context: missingInstructions([...globalContextFiles(), ...instructions], system),
     recovered_workspace: renderWorkspaceEvidence(
       status?.exitCode === 0 ? status.output : undefined,
-      previews.filter((file) => file != null),
+      previews,
       budget,
       candidates.map((item) => item.relative),
     ),

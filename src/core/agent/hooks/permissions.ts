@@ -14,6 +14,8 @@ import type { HookDecision, HookPayload } from './events';
 type OrdinaryRequest = Extract<ApprovalRequest, { kind: 'command' | 'file' | 'tool' }>;
 export interface ToolOperation {
   hooks: SessionHooks;
+  reviewSignal: AbortSignal;
+  turn?: string;
   id: string;
   parentId?: string;
   server?: string;
@@ -28,8 +30,15 @@ export interface ToolOperation {
 
 const operations = new AsyncLocalStorage<ToolOperation>();
 
-export function withToolOperation<T>(operation: ToolOperation, execute: () => T) {
-  return operations.run(operation, execute);
+export async function withToolOperation<T>(operation: ToolOperation, execute: () => Promise<T>) {
+  const attempt = new AbortController();
+  const reviewSignal = AbortSignal.any([operation.reviewSignal, attempt.signal]);
+  reviewSignal.throwIfAborted();
+  try {
+    return await operations.run({ ...operation, reviewSignal }, execute);
+  } finally {
+    attempt.abort();
+  }
 }
 
 export class HookRewrite extends Error {
@@ -105,20 +114,49 @@ function deny(message: string): Approval {
   return { approved: false, reason: 'rejected', note: message };
 }
 
+export function approvalWindow(request: OrdinaryRequest, fallback: SessionHooks | undefined) {
+  const call = operations.getStore();
+  const active =
+    call && (call.hooks.sessionId === request.session || call.hooks.parentId === request.session)
+      ? call
+      : undefined;
+  const hooks = active?.hooks ?? fallback;
+  const turn = hooks?.currentTurn;
+  const prompt = hooks?.currentPrompt;
+  const source = hooks?.signal;
+  const links = [request.signal];
+  if (source) links.push(source);
+  if (active) links.push(active.reviewSignal);
+  const signal = links.length === 1 ? request.signal : AbortSignal.any(links);
+  const original = active && structuredClone(active.input);
+  const current = () =>
+    !signal.aborted &&
+    (!hooks ||
+      (hooks.signal === source && hooks.currentTurn === turn && hooks.currentPrompt === prompt)) &&
+    (!active ||
+      (active.turn === turn &&
+        active.promptId === prompt &&
+        isDeepStrictEqual(active.input, original)));
+  const input = permissionInput(request, active);
+  const policy = () => hooks?.permissionPolicy(input);
+  const guard = (answer: Approval, manual = false): Approval => {
+    if (!current()) return { approved: false, reason: 'cancelled' };
+    if (!answer.approved) return answer;
+    const live = policy();
+    if (live === 'deny' || (!manual && live === 'ask')) return deny('HOOK_PERMISSION_DENIED');
+    return answer;
+  };
+  return { operation: active, hooks, signal, current, input, policy, guard };
+}
 export async function hookApproval(
   request: OrdinaryRequest,
   fallback: SessionHooks | undefined,
   canRewrite: boolean,
+  window = approvalWindow(request, fallback),
 ): Promise<Approval | undefined> {
-  const call = operations.getStore();
-  const owner = call?.hooks.parentId ?? call?.hooks.sessionId;
-  const operation =
-    owner === request.session || call?.hooks.sessionId === request.session ? call : undefined;
-  const hooks = operation?.hooks ?? fallback;
+  const { operation, hooks, signal, input, current: valid } = window;
+  if (!valid()) return { approved: false, reason: 'cancelled' };
   if (!hooks) return;
-  const signal = operation ? AbortSignal.any([request.signal, hooks.signal]) : request.signal;
-  if (signal.aborted) return { approved: false, reason: 'cancelled' };
-  const input = permissionInput(request, operation);
   const audit = new PermissionAudit({
     sessionId: hooks.sessionId,
     turnId: hooks.currentTurn,
@@ -133,7 +171,7 @@ export async function hookApproval(
   }
   const verdict = await hooks.emit('PermissionRequest', input, signal, operation?.validate);
   audit.observe(verdict);
-  if (signal.aborted) {
+  if (!valid()) {
     audit.finish('cancelled', 'host');
     return { approved: false, reason: 'cancelled' };
   }
@@ -160,13 +198,18 @@ export async function hookApproval(
     throw new HookRewrite(verdict.input);
   }
   if (verdict.ask || policy === 'ask' || current === 'ask') {
-    audit.finish('review', verdict.ask ? 'request' : 'policy');
-    return requestApproval({
+    const reply = await requestApproval({
       ...request,
       signal,
       reason: verdict.ask ?? request.reason,
       grant: undefined,
     });
+    const checked = window.guard(reply, true);
+    audit.finish(
+      !checked.approved && checked.reason === 'cancelled' ? 'cancelled' : 'review',
+      verdict.ask ? 'request' : 'policy',
+    );
+    return checked;
   }
   if (!reviewable(request) || !sameOperation(request, operation, canRewrite)) {
     audit.finish('protected', 'host');
@@ -185,6 +228,10 @@ export async function hookApproval(
       'host',
     );
     return;
+  }
+  if (!valid()) {
+    audit.finish('cancelled', 'host');
+    return { approved: false, reason: 'cancelled' };
   }
   if (source === 'request' && verdict.permissionChanges) {
     try {

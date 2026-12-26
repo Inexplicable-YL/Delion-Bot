@@ -280,7 +280,12 @@ function invokeTool(disclosure: ToolDisclosure): ToolDefinition {
         return failure(
           `No on-demand connector tool is named ${name}. Use ${TOOL_SEARCH_TOOL} to find one.`,
         );
-      if (!disclosure.loaded.has(name))
+      const selected = disclosure.deferred.find((tool) => tool.name === name);
+      if (
+        !selected ||
+        !disclosure.loaded.has(name) ||
+        disclosure.loadedSchemas.get(name) !== connectorDigest(selected)
+      )
         return failure(
           `${name} has not been loaded. Call ${TOOL_SEARCH_TOOL} with its name first, then call ${MCP_INVOKE_TOOL} again.`,
         );

@@ -1,3 +1,18 @@
+import { classifyLLMError, type LLMErrorReason } from '../turn/provider/llm-error-classifier';
+const fallback: Partial<Record<LLMErrorReason, Failure>> = {
+  auth: 'authentication',
+  timeout: 'provider_timeout',
+  rate_limited: 'rate_limit',
+  tpm_rate_limited: 'rate_limit',
+  usage_limit: 'quota',
+  credits_exhausted: 'quota',
+  bad_request: 'rejected',
+  content_filter: 'rejected',
+  server_error: 'provider_unavailable',
+  overloaded: 'provider_unavailable',
+  network: 'network',
+  reply_loop: 'reply_loop',
+};
 import { t as i18nT } from '../../protocol/i18n';
 import type { AssistantMessage, ProviderResponse } from '@earendil-works/pi-ai';
 import { mediaRetry } from './request-media';
@@ -57,7 +72,7 @@ function failureKind(message: string, status?: number): Failure {
   )
     return 'provider_unavailable';
   if (status === 400 || status === 422) return 'rejected';
-  return 'unknown';
+  return fallback[classifyLLMError(message)] ?? 'unknown';
 }
 
 const advice = {

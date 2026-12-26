@@ -1,3 +1,5 @@
+import { SummaryCoverage } from '../turn/runner/compaction/coverage';
+import { modelStamp } from '../turn/runner/compaction/source';
 import type { AgentSession, SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { resolveModel, type SessionModel } from '../model/model-runtime';
@@ -37,9 +39,8 @@ export function incrementalCompaction(
     const thinking = target?.thinking ?? session.thinkingLevel;
     const window = compactionWindow(model);
     const route = JSON.stringify([
-      source.provider,
-      source.id,
-      source.baseUrl,
+      modelStamp(source),
+
       model.provider,
       model.api,
       model.id,
@@ -130,14 +131,21 @@ export function incrementalCompaction(
     if (segment) preview.start(route, segment, generate);
   }
   async function compact(plan: Plan, event: SessionBeforeCompactEvent) {
-    generation++;
+    const epoch = ++generation;
     const { preparation, signal, customInstructions } = event;
     const { firstKeptEntryId, tokensBefore, fileOps } = preparation;
     const { route, groups, generate } = writer(plan.target, customInstructions);
+    const coverage = new SummaryCoverage(plan.messages, plan.historyLength);
+    const assertCurrent = () => {
+      signal.throwIfAborted();
+      if (epoch !== generation) throw Error('Compaction cancelled by a session change');
+    };
     const cached = await preview.take(route, plan.messages.slice(0, plan.historyLength), signal);
+    assertCurrent();
     const records = [];
     const usage = [];
     if (cached) {
+      coverage.append(plan.messages.slice(0, cached.length), true);
       records.push(segmentRecord(plan.messages.slice(0, cached.length), cached.value.text));
       usage.push(cached.value.usage);
     }
@@ -145,8 +153,10 @@ export function incrementalCompaction(
       ...groups(plan.messages.slice(cached?.length ?? 0, plan.historyLength)),
       ...groups(plan.messages.slice(plan.historyLength)),
     ]) {
+      assertCurrent();
       const result = await generate(messages, signal);
-      signal.throwIfAborted();
+      assertCurrent();
+      coverage.append(messages, false);
       records.push(segmentRecord(messages, result.text));
       usage.push(result.usage);
     }
@@ -170,6 +180,7 @@ export function incrementalCompaction(
       usage: combinedUsage(usage),
       details: {
         segments,
+        coverage: coverage.finish(),
         modifiedFiles,
         readFiles,
       },
