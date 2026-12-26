@@ -94,8 +94,6 @@ export function FeedbackDialog({
   const [images, setImages] = useState<DraftImage[]>([]);
   const [validationError, setValidationError] = useState('');
   const [imageError, setImageError] = useState('');
-  const [submitError, setSubmitError] = useState('');
-  const [historyError, setHistoryError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const storeItems = useFeedbackStore((state) => state.items);
 
@@ -104,6 +102,15 @@ export function FeedbackDialog({
     queryFn: () => useFeedbackStore.getState().refresh(),
     enabled: open && Boolean(window.nisyro),
   });
+
+  const resetAndClose = () => {
+    setDescription('');
+    setContact('');
+    setImages([]);
+    setValidationError('');
+    setImageError('');
+    onOpenChange(false);
+  };
 
   const submit = useMutation({
     mutationFn: () =>
@@ -119,29 +126,39 @@ export function FeedbackDialog({
       }),
     onSuccess: (item) => {
       useFeedbackStore.getState().upsert(item);
-      setDescription('');
-      setContact('');
-      setImages([]);
-      setValidationError('');
-      setImageError('');
-      setSubmitError('');
-      onOpenChange(false);
+      resetAndClose();
       showToast({ variant: 'success', title: i18nT('chat.feedback_submitted') });
     },
     onError: () => {
-      setSubmitError(i18nT('chat.feedback_submit_failed'));
+      const nowIso = new Date().toISOString();
+      useFeedbackStore.getState().upsert({
+        id: crypto.randomUUID(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        sessionId,
+        sessionTitle: '',
+        description: description.trim(),
+        turnCount: 0,
+        imageCount: images.length,
+        rawSize: 0,
+        totalSize: 0,
+        totalChunks: 1,
+        ackedChunks: 0,
+        status: 'failed',
+        lastError: '',
+        receiptId: '',
+        acceptedAt: '',
+      });
+      resetAndClose();
     },
   });
 
   const retry = useMutation({
     mutationFn: (id: string) => chatClient.feedbackRetry(id),
     onSuccess: (item) => {
-      setHistoryError('');
       useFeedbackStore.getState().upsert(item);
     },
-    onError: () => {
-      setHistoryError(i18nT('chat.feedback_retry_failed'));
-    },
+    onError: () => {},
   });
 
   const remove = useMutation({
@@ -150,12 +167,9 @@ export function FeedbackDialog({
       return id;
     },
     onSuccess: (id) => {
-      setHistoryError('');
       useFeedbackStore.getState().remove(id);
     },
-    onError: () => {
-      setHistoryError(i18nT('chat.feedback_delete_failed'));
-    },
+    onError: () => {},
   });
 
   const appendFiles = async (files: readonly File[]) => {
@@ -218,7 +232,6 @@ export function FeedbackDialog({
       return;
     }
     setValidationError('');
-    setSubmitError('');
     submit.mutate();
   };
 
@@ -227,8 +240,6 @@ export function FeedbackDialog({
       setView('form');
       setValidationError('');
       setImageError('');
-      setSubmitError('');
-      setHistoryError('');
     }
     onOpenChange(nextOpen);
   };
@@ -261,7 +272,6 @@ export function FeedbackDialog({
                     onChange={(event) => {
                       setDescription(event.target.value);
                       if (validationError && event.target.value.trim()) setValidationError('');
-                      if (submitError) setSubmitError('');
                     }}
                   />
                   <span className="pointer-events-none absolute right-2.5 bottom-1.5 text-ui-caption tabular-nums text-ink-3">
@@ -355,21 +365,8 @@ export function FeedbackDialog({
                 <p className="text-ui-caption text-ink-2">{i18nT('chat.feedback_contact_hint')}</p>
               </div>
 
-              {submitError && (
-                <p className="text-ui-caption text-danger" role="alert">
-                  {submitError}
-                </p>
-              )}
-
               <DialogFooter className="mt-2 items-center justify-between">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setHistoryError('');
-                    setView('history');
-                  }}
-                >
+                <Button size="sm" variant="ghost" onClick={() => setView('history')}>
                   <QuestionMarkCircleIcon />
                   {i18nT('chat.feedback_my_feedback')}
                 </Button>
@@ -402,10 +399,7 @@ export function FeedbackDialog({
                   aria-label={i18nT('chat.feedback_back')}
                   size="sm"
                   title={i18nT('chat.feedback_back')}
-                  onClick={() => {
-                    setHistoryError('');
-                    setView('form');
-                  }}
+                  onClick={() => setView('form')}
                 >
                   <ArrowLeftIcon />
                 </IconButton>
@@ -413,11 +407,6 @@ export function FeedbackDialog({
               </div>
               <DialogClose />
             </DialogHeader>
-            {historyError && (
-              <p className="mt-2 text-ui-caption text-danger" role="alert">
-                {historyError}
-              </p>
-            )}
             <div className="mt-4 grid max-h-96 gap-2 overflow-y-auto">
               {storeItems.length === 0 ? (
                 <p className="py-10 text-center text-ui-callout text-ink-2">
@@ -433,7 +422,11 @@ export function FeedbackDialog({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p className="line-clamp-2 text-ui-body text-ink">{item.description}</p>
-                        <StatusPill size="sm" tone={pill.tone}>
+                        <StatusPill
+                          className="shrink-0 whitespace-nowrap"
+                          size="sm"
+                          tone={pill.tone}
+                        >
                           {pill.label}
                         </StatusPill>
                       </div>

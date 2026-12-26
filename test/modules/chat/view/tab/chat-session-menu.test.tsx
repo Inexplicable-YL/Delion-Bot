@@ -31,7 +31,15 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-async function openMenu(project?: WorkspaceEntry) {
+async function openMenu({
+  project,
+  messages = [],
+  canFeedback,
+}: {
+  project?: WorkspaceEntry;
+  messages?: readonly { role: 'user' | 'assistant'; content: string }[];
+  canFeedback?: boolean;
+} = {}) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -41,7 +49,8 @@ async function openMenu(project?: WorkspaceEntry) {
       <QueryClientProvider client={queryClient}>
         <ChatSessionMenu
           canDownload={false}
-          messages={[]}
+          canFeedback={canFeedback}
+          messages={messages}
           project={project}
           sessionId="00000000-0000-4000-8000-000000000001"
         />
@@ -55,8 +64,10 @@ async function openMenu(project?: WorkspaceEntry) {
   return document.querySelector('[role="menu"]')!;
 }
 
+const sampleMessages = [{ role: 'user' as const, content: 'Hello' }];
+
 it('shows Feedback in an independent second section for normal sessions', async () => {
-  const menu = await openMenu();
+  const menu = await openMenu({ messages: sampleMessages, canFeedback: true });
   const children = Array.from(menu.children);
   const sepIndex = children.findIndex((node) => node.getAttribute('role') === 'separator');
   expect(sepIndex).toBeGreaterThan(0);
@@ -77,7 +88,7 @@ it('shows Feedback together with Open in the second section for project sessions
     name: 'Demo',
     path: 'D:/demo',
   } as WorkspaceEntry;
-  const menu = await openMenu(project);
+  const menu = await openMenu({ project, messages: sampleMessages, canFeedback: true });
   const children = Array.from(menu.children);
   const sepIndex = children.findIndex((node) => node.getAttribute('role') === 'separator');
   expect(sepIndex).toBeGreaterThan(0);
@@ -85,4 +96,28 @@ it('shows Feedback together with Open in the second section for project sessions
   expect(afterSep).toHaveLength(2);
   expect(afterSep[0]?.textContent).toContain('打开');
   expect(afterSep[1]?.textContent).toContain('反馈');
+});
+
+it('hides Feedback and separator for new empty normal sessions', async () => {
+  const menu = await openMenu({ messages: [], canFeedback: false });
+  const children = Array.from(menu.children);
+  expect(children.some((node) => node.getAttribute('role') === 'separator')).toBe(false);
+  expect(menu.textContent).not.toContain('反馈');
+});
+
+it('hides Feedback for new empty project sessions while keeping Open', async () => {
+  const project = {
+    id: 'p1',
+    kind: 'project',
+    name: 'Demo',
+    path: 'D:/demo',
+  } as WorkspaceEntry;
+  const menu = await openMenu({ project, messages: [], canFeedback: false });
+  const children = Array.from(menu.children);
+  const sepIndex = children.findIndex((node) => node.getAttribute('role') === 'separator');
+  expect(sepIndex).toBeGreaterThan(0);
+  const afterSep = children.slice(sepIndex + 1);
+  expect(afterSep).toHaveLength(1);
+  expect(afterSep[0]?.textContent).toContain('打开');
+  expect(menu.textContent).not.toContain('反馈');
 });

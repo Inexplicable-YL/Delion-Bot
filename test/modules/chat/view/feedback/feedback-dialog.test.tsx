@@ -183,3 +183,46 @@ it('shows a single inline error for invalid images without popping toasts', asyn
   expect(alerts).toHaveLength(1);
   expect(alerts[0]?.textContent).toContain('PNG');
 });
+
+it('closes the form without inline error when submit rejects and records failed status in My Feedback', async () => {
+  invokeMock.mockImplementation(async (channel: unknown) => {
+    if (channel === 'chat:feedbackList') return [];
+    if (channel === 'chat:feedbackSubmit') throw new Error('ipc_failed');
+    return undefined;
+  });
+  const onOpenChange = vi.fn();
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const queryClient = new QueryClient();
+  await act(async () => {
+    root!.render(
+      <QueryClientProvider client={queryClient}>
+        <FeedbackDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          sessionId="00000000-0000-4000-8000-000000000001"
+        />
+      </QueryClientProvider>,
+    );
+  });
+
+  const textarea = document.querySelector('#feedback-description') as HTMLTextAreaElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setter.call(textarea, 'Offline feedback');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const form = document.querySelector('form')!;
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+
+  expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(toastMock).not.toHaveBeenCalled();
+  const recorded = useFeedbackStore.getState().items;
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0]?.description).toBe('Offline feedback');
+  expect(recorded[0]?.status).toBe('failed');
+});

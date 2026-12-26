@@ -37,15 +37,19 @@ export function ChatSessionMenu({
   history = [],
   messages,
   canDownload,
+  canFeedback = messages.length > 0 || history.length > 0,
   project,
 }: {
   sessionId: string;
   history?: Transcript;
   messages: Transcript;
   canDownload: boolean;
+  canFeedback?: boolean;
   project?: WorkspaceEntry;
 }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const showOpenProject = project?.kind === 'project';
+  const showSecondSection = showOpenProject || canFeedback;
   const fail = (title: string, error: unknown) =>
     showToast({ variant: 'error', title, description: errorMessage(error) });
   const download = useMutation({
@@ -106,8 +110,8 @@ export function ChatSessionMenu({
             <Square2StackIcon />
             {i18nT('chat.copy_session_id')}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {project?.kind === 'project' && (
+          {showSecondSection && <DropdownMenuSeparator />}
+          {showOpenProject && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <ArrowUpRightIcon />
@@ -139,13 +143,17 @@ export function ChatSessionMenu({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
-          <DropdownMenuItem onSelect={() => setFeedbackOpen(true)}>
-            <ChatBubbleBottomCenterTextIcon />
-            {i18nT('chat.feedback')}
-          </DropdownMenuItem>
+          {canFeedback && (
+            <DropdownMenuItem onSelect={() => setFeedbackOpen(true)}>
+              <ChatBubbleBottomCenterTextIcon />
+              {i18nT('chat.feedback')}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} sessionId={sessionId} />
+      {canFeedback && (
+        <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} sessionId={sessionId} />
+      )}
     </>
   );
 }

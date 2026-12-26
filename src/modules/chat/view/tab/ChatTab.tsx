@@ -641,6 +641,7 @@ function ChatSessionView({
             canDownload={Boolean(
               window.nisyro && chat?.messages.length && !busy && !chat.running && !chat.compacting,
             )}
+            canFeedback={Boolean(conversation)}
             project={project}
           />
           {conversation && !subagent && (
