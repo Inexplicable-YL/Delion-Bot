@@ -282,3 +282,121 @@ it('凑满 32 条立即封批发送并缓存服务端 PoW 难度', async () => {
   const thirdHeaders = send.mock.calls[2]![1]!.headers as Record<string, string>;
   expect(thirdHeaders['X-Usage-Work']).toMatch(/^\d+$/);
 });
+
+it('轮次报告发送到 /v1/turns，关闭开关时一并中断并清理', async () => {
+  const sampleTurn = {
+    source: 'direct' as const,
+    outcome: 'completed' as const,
+    eval_outcome: 'delivered' as const,
+    read_only: false,
+    provider: 'openai',
+    api: 'openai-responses',
+    model: 'gpt-5',
+    context_window: 128000,
+    duration_ms: 1000,
+    first_event_ms: 100,
+    first_reply_ms: 200,
+    first_action_ms: 300,
+    model_ms: 700,
+    tools_ms: 200,
+    retry_ms: 0,
+    compaction_ms: 0,
+    idle_ms: 100,
+    overlap_ms: 50,
+    steps: 2,
+    tokens: {
+      input: 100,
+      output: 50,
+      cache_read: 400,
+      cache_write: 0,
+      prompt: 500,
+      total: 550,
+      discarded: 0,
+      compaction_input: 0,
+      compaction_output: 0,
+      peak_context: 500,
+    },
+    requests: {
+      total: 1,
+      completed: 1,
+      failed: 0,
+      retried: 0,
+      truncated: 0,
+      request_bytes: 1200,
+      largest_request_bytes: 1200,
+      text_chars: 120,
+      thinking_chars: 0,
+      tool_arg_chars: 40,
+      compaction_runs: 0,
+      compaction_failed: 0,
+      compaction_released_tokens: 0,
+    },
+    tools: {
+      total: 1,
+      top_level: 1,
+      nested: 0,
+      completed: 1,
+      failed: 0,
+      denied: 0,
+      interrupted: 0,
+      max_concurrent: 1,
+      busy_ms: 200,
+      combined_ms: 200,
+      max_consecutive_failures: 0,
+      invalid_arguments: 0,
+      arg_bytes: 40,
+      result_bytes: 120,
+      by_tool: [
+        {
+          name: 'read',
+          category: 'read' as const,
+          calls: 1,
+          nested: 0,
+          failed: 0,
+          denied: 0,
+          duration_ms: 200,
+          input_bytes: 40,
+          output_bytes: 120,
+        },
+      ],
+      sequence: [{ tool: 'read', count: 1, parallel: false, ptc: false, ok: true }],
+    },
+    ptc: {
+      runs: 0,
+      completed: 0,
+      failed: 0,
+      batches: 0,
+      child_calls: 0,
+      parallel_children: 0,
+      serial_children: 0,
+      arg_bytes: 0,
+      reply_bytes: 0,
+      output_bytes: 0,
+      elapsed_ms: 0,
+    },
+    edits: {
+      edit_calls: 0,
+      edit_succeeded: 0,
+      write_calls: 0,
+      write_succeeded: 0,
+      input_bytes: 0,
+      output_bytes: 0,
+      added_lines: 0,
+      removed_lines: 0,
+      files_touched: 0,
+    },
+    errors: [],
+  };
+
+  queue.trackTurn(sampleTurn);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]![0]).toBe('https://test.invalid/v1/turns');
+  const sentBody = JSON.parse(String(send.mock.calls[0]![1]!.body)) as { turns: unknown[] };
+  expect(sentBody.turns).toHaveLength(1);
+
+  queue.trackTurn(sampleTurn);
+  queue.change({ full: false });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(send).toHaveBeenCalledTimes(1);
+});

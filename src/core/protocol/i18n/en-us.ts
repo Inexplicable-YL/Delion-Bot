@@ -1,7 +1,7 @@
 export const messages: Record<string, string> = {
   'telemetry.title': 'Upload logs',
   'telemetry.description':
-    'Include session success and failure counts to help troubleshoot problems.',
+    'Include session outcomes, turn efficiency skeletons (model, token counts, tool/PTC counts, edit volume), and redacted error excerpts.',
   'telemetry.blocked': 'An environment variable has disabled all telemetry.',
   'telemetry.unavailable': 'Log upload settings are temporarily unavailable.',
   'chat.a': 'web pages',

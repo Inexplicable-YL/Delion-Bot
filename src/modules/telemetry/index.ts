@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { join } from 'node:path';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { defineModule } from '../../app/module';
@@ -6,12 +7,22 @@ import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { t } from '../../core/protocol/i18n';
 import { telemetryContract, type Change, type Status } from './contract';
-import { capacity, destination, disabled, type UsageEvent } from './main/events';
+import {
+  capacity,
+  destination,
+  disabled,
+  type TurnTelemetry,
+  type UsageEvent,
+} from './main/events';
+import { TurnTelemetryCollector } from './main/turn-collector';
 
 const requestTimeoutMs = 5000;
+const programChannel = 'nisyro.agent.program.execution';
+const turnReportChannel = 'nisyro.agent.turn.report';
 
 let worker: Worker | undefined;
 let recordSession: ((event: UsageEvent) => void) | undefined;
+let recordTurn: ((turn: TurnTelemetry) => void) | undefined;
 
 export function recordTurnResult(value: 'completed' | 'failed') {
   recordSession?.({ name: 'turn_result', value });
@@ -69,6 +80,7 @@ function start() {
   }
   const current = worker;
   const url = destination(process.env.NISYRO_TELEMETRY_URL);
+  const collector = new TurnTelemetryCollector();
   let pending = 0;
   let waiting: NodeJS.Timeout | undefined;
   let resuming = false;
@@ -92,6 +104,7 @@ function start() {
     if (worker !== current) return;
     worker = undefined;
     recordSession = undefined;
+    recordTurn = undefined;
     for (const entry of requests.values()) {
       clearTimeout(entry.timer);
       entry.reject(unavailable());
@@ -100,6 +113,16 @@ function start() {
     pending = 0;
     resumeQuit();
   }
+  const record = (event: UsageEvent) => {
+    if (!worker || !url || disabled(process.env) || pending >= capacity) return;
+    worker.postMessage({ event });
+    pending++;
+  };
+  const sendTurn = (turn: TurnTelemetry) => {
+    if (!worker || !url || disabled(process.env) || pending >= capacity) return;
+    worker.postMessage({ turn });
+    pending++;
+  };
   current.on('error', disconnect);
   current.on('exit', disconnect);
   current.on(
@@ -111,7 +134,9 @@ function start() {
       } else if ('error' in reply) {
         settleReject(reply.id);
       } else {
-        recordSession = reply.status.full && !reply.status.blocked ? record : undefined;
+        const allowFull = reply.status.full && !reply.status.blocked;
+        recordSession = allowFull ? record : undefined;
+        recordTurn = allowFull ? sendTurn : undefined;
         const entry = requests.get(reply.id);
         if (entry) {
           clearTimeout(entry.timer);
@@ -123,10 +148,14 @@ function start() {
     },
   );
   current.unref();
-  const record = (event: UsageEvent) => {
-    if (!worker || !url || disabled(process.env) || pending >= capacity) return;
-    worker.postMessage({ event });
-    pending++;
+  const onProgram = (message: unknown) => {
+    if (!recordTurn) return;
+    collector.recordProgram(message);
+  };
+  const onTurnReport = (message: unknown) => {
+    if (!recordTurn) return;
+    const turn = collector.consumeTurnReport(message);
+    if (turn) recordTurn(turn);
   };
   const activate = () => record({ name: 'app_open', value: 'activate' });
   const gone = (
@@ -140,6 +169,8 @@ function start() {
         value: reason === 'crashed' || reason === 'oom' ? reason : 'other',
       });
   };
+  subscribe(programChannel, onProgram);
+  subscribe(turnReportChannel, onTurnReport);
   app.on('activate', activate);
   app.on('render-process-gone', gone);
   app.on('before-quit', beforeQuit);
@@ -150,9 +181,12 @@ function start() {
     value: elapsed < 2 ? 'under_2s' : elapsed <= 5 ? '2_to_5s' : 'over_5s',
   });
   return () => {
+    unsubscribe(programChannel, onProgram);
+    unsubscribe(turnReportChannel, onTurnReport);
     app.off('activate', activate);
     app.off('render-process-gone', gone);
     app.off('before-quit', beforeQuit);
+    collector.clear();
     clearTimeout(waiting);
     waiting = undefined;
     current.postMessage('close');

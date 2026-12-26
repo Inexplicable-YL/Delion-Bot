@@ -1105,6 +1105,14 @@ async function runTurn(
     turnId,
     source: child ? 'subagent' : typeof source === 'object' ? 'scheduled' : source,
     readOnly: run.readOnly === true,
+    ...(model && {
+      model: {
+        provider: entry.providerId || model.provider || 'unknown',
+        api: model.api || 'unknown',
+        id: model.id,
+        contextWindow: model.contextWindow ?? 0,
+      },
+    }),
   });
   const remote = isRemoteSession(meta);
   const capture = new TurnCapture<changes.DirectorySnapshot>({
@@ -1159,6 +1167,7 @@ async function runTurn(
           goalLimited: run.goalLimited,
           runaway: run.runaway,
           hookHalted,
+          failure,
           compaction: compaction.snapshot(),
         }),
     });

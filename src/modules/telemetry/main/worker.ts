@@ -1,9 +1,11 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { UploadQueue } from './queue';
 import type { Change } from '../contract';
-import type { UsageEvent } from './events';
+import type { TurnTelemetry, UsageEvent } from './events';
 
-type Command = { event: UsageEvent } | { id: number; change?: Change } | 'close';
+type Command =
+  { event: UsageEvent } | { turn: TurnTelemetry } | { id: number; change?: Change } | 'close';
+
 const { path, reset } = workerData as { path: string; reset: boolean };
 const queue = new UploadQueue(path, process.env);
 if (reset) queue.reset();
@@ -18,6 +20,15 @@ port.on('message', (input: Command) => {
   if ('event' in input) {
     try {
       queue.track(input.event);
+    } catch (error) {
+      void error;
+    }
+    port.postMessage('recorded');
+    return;
+  }
+  if ('turn' in input) {
+    try {
+      queue.trackTurn(input.turn);
     } catch (error) {
       void error;
     }

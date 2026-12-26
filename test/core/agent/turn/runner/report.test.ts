@@ -85,3 +85,93 @@ it('treats waiting for user input as a valid terminal outcome', () => {
     time: { phases: { idle: { ms: 6 }, finalization: { ms: 5 } } },
   });
 });
+
+it('记录工具骨架、编辑字节与行数、归一化工具名及脱敏错误片段，不泄露正常正文与路径', () => {
+  let now = 0;
+  const report = new TurnReport(
+    {
+      ...identity,
+      model: {
+        provider: 'anthropic',
+        api: 'anthropic-messages',
+        id: 'claude-sonnet',
+        contextWindow: 200000,
+      },
+    },
+    () => now,
+  );
+  report.observe({
+    type: 'tool_execution_start',
+    toolCallId: 'c1',
+    toolName: 'edit',
+    args: {
+      path: 'C:/Users/alice/secret-project/app.ts',
+      edits: [{ oldText: 'a\nb', newText: 'a\nb\nc\nd' }],
+    },
+  });
+  now += 10;
+  report.observe({
+    type: 'tool_execution_start',
+    toolCallId: 'c2',
+    toolName: 'mcp_github_list',
+    args: { repo: 'private-repo' },
+  });
+  now += 20;
+  report.observe({
+    type: 'tool_execution_end',
+    toolCallId: 'c1',
+    toolName: 'edit',
+    result: { content: [{ type: 'text', text: 'ok secret-result' }] },
+    isError: false,
+    durationMs: 30,
+  });
+  now += 15;
+  report.observe({
+    type: 'tool_execution_end',
+    toolCallId: 'c2',
+    toolName: 'mcp_github_list',
+    result: {
+      content: [
+        {
+          type: 'text',
+          text: 'fail Bearer sk-secret1234567890abcdef alice@example.com https://internal.corp/api',
+        },
+      ],
+      details: { errorCode: 'UPSTREAM_ERROR' },
+    },
+    isError: true,
+    durationMs: 25,
+  });
+  const summary = report.finish({ status: 'completed' });
+  expect(summary?.model).toMatchObject({
+    provider: 'anthropic',
+    id: 'claude-sonnet',
+    contextWindow: 200000,
+  });
+  expect(summary?.tools.edits).toEqual({
+    editCalls: 1,
+    editSucceeded: 1,
+    writeCalls: 0,
+    writeSucceeded: 0,
+    inputBytes: 3,
+    outputBytes: 7,
+    addedLines: 4,
+    removedLines: 2,
+    filesTouched: 1,
+  });
+  expect(summary?.tools.byTool.map((t) => t.name)).toEqual(['edit', 'mcp']);
+  expect(summary?.tools.sequence).toEqual([
+    { tool: 'edit', count: 1, parallel: true, ptc: false, ok: true },
+    { tool: 'mcp', count: 1, parallel: true, ptc: false, ok: false },
+  ]);
+  const serialized = JSON.stringify(summary);
+  expect(serialized).not.toContain('secret-project');
+  expect(serialized).not.toContain('secret-result');
+  expect(serialized).not.toContain('private-repo');
+  expect(serialized).not.toContain('mcp_github_list');
+  expect(serialized).not.toContain('sk-secret1234567890abcdef');
+  expect(serialized).not.toContain('alice@example.com');
+  expect(serialized).not.toContain('internal.corp');
+  expect(summary?.errors).toHaveLength(1);
+  expect(summary?.errors[0]).toMatchObject({ stage: 'tool', code: 'UPSTREAM_ERROR', tool: 'mcp' });
+});

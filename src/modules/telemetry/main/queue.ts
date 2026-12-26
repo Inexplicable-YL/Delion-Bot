@@ -4,11 +4,15 @@ import { z } from 'zod';
 import type { Change, Status } from '../contract';
 import {
   capacity,
-  channels,
   channelFor,
   disabled,
   destination,
   eventSchema,
+  turnBatchSize,
+  turnCapacity,
+  turnSchema,
+  turnsDestination,
+  type TurnTelemetry,
   type UsageEvent,
 } from './events';
 import { upload, type UploadOutcome } from './upload';
@@ -18,10 +22,10 @@ const batchSize = 32;
 const maxFailures = 6;
 export const maxBatchAgeMs = 7 * 24 * 60 * 60 * 1000;
 
-const batchSchema = z
+const eventBatchSchema = z
   .strictObject({
     id: z.uuidv4().lowercase(),
-    channel: z.enum(channels),
+    channel: z.enum(['basic', 'session']),
     events: z.array(eventSchema).min(1).max(batchSize),
     sealed: z.boolean(),
     failures: z.int().min(0).lt(maxFailures),
@@ -29,14 +33,28 @@ const batchSchema = z
     createdAt: z.int().nonnegative().optional(),
   })
   .refine((batch) => batch.events.every((event) => channelFor[event.name] === batch.channel));
+
+const turnBatchSchema = z.strictObject({
+  id: z.uuidv4().lowercase(),
+  channel: z.literal('turn'),
+  turns: z.array(turnSchema).min(1).max(turnBatchSize),
+  sealed: z.boolean(),
+  failures: z.int().min(0).lt(maxFailures),
+  due: z.int().nonnegative(),
+  createdAt: z.int().nonnegative().optional(),
+});
+
+const batchSchema = z.union([eventBatchSchema, turnBatchSchema]);
 type Batch = z.infer<typeof batchSchema>;
+
 const preferences = z.strictObject({
   install: z.uuidv4().lowercase().nullable(),
   destination: z.string().nullable(),
   full: z.boolean(),
-  batches: z.array(z.unknown()).max(capacity),
+  batches: z.array(z.unknown()).max(capacity + turnCapacity),
 });
 type State = Omit<z.infer<typeof preferences>, 'batches'> & { batches: Batch[] };
+
 function initial(): State {
   return {
     install: null,
@@ -60,6 +78,10 @@ function isExpired(batch: Batch, now: number): boolean {
   return batch.createdAt !== undefined && now - batch.createdAt > maxBatchAgeMs;
 }
 
+function isOptionalChannel(channel: Batch['channel']): boolean {
+  return channel === 'session' || channel === 'turn';
+}
+
 export class UploadQueue {
   private readonly db: DatabaseSync;
   private state = initial();
@@ -69,6 +91,7 @@ export class UploadQueue {
   private cooldownUntil = 0;
   private powDifficulty?: number;
   private readonly url: string | null;
+  private readonly turnsUrl: string | null;
 
   constructor(
     path: string,
@@ -76,6 +99,7 @@ export class UploadQueue {
     private readonly send: typeof fetch = fetch,
   ) {
     this.url = destination(env.NISYRO_TELEMETRY_URL);
+    this.turnsUrl = turnsDestination(env.NISYRO_TELEMETRY_URL);
     this.db = new DatabaseSync(path);
     try {
       this.restore();
@@ -100,18 +124,24 @@ export class UploadQueue {
       return;
     }
     const now = Date.now();
-    let remaining = capacity;
-    const batches = saved.batches.flatMap((raw) => {
+    let remainingEvents = capacity;
+    let remainingTurns = turnCapacity;
+    const batches = saved.batches.flatMap<Batch>((raw) => {
       const parsed = batchSchema.safeParse(raw);
       if (
         !parsed.success ||
-        (parsed.data.channel === 'session' && !saved.full) ||
+        (isOptionalChannel(parsed.data.channel) && !saved.full) ||
         disabled(this.env) ||
-        isExpired(parsed.data, now) ||
-        parsed.data.events.length > remaining
+        isExpired(parsed.data, now)
       )
         return [];
-      remaining -= parsed.data.events.length;
+      if (parsed.data.channel === 'turn') {
+        if (parsed.data.turns.length > remainingTurns) return [];
+        remainingTurns -= parsed.data.turns.length;
+        return [parsed.data];
+      }
+      if (parsed.data.events.length > remainingEvents) return [];
+      remainingEvents -= parsed.data.events.length;
       return [parsed.data];
     });
     this.state = { ...saved, batches };
@@ -142,13 +172,15 @@ export class UploadQueue {
 
   change({ full }: Change) {
     if (disabled(this.env)) return this.status();
-    if (!full && this.active?.batch.channel === 'session') this.active.controller.abort();
+    if (!full && this.active && isOptionalChannel(this.active.batch.channel)) {
+      this.active.controller.abort();
+    }
     this.commit({
       ...this.state,
       full,
       batches: full
         ? this.state.batches
-        : this.state.batches.filter((b) => b.channel !== 'session'),
+        : this.state.batches.filter((b) => !isOptionalChannel(b.channel)),
     });
     this.schedule();
     return this.status();
@@ -161,39 +193,90 @@ export class UploadQueue {
     const event = result.data;
     const channel = channelFor[event.name];
     const { full, batches } = this.state;
-    if (
-      (channel === 'session' && !full) ||
-      batches.reduce((sum, b) => sum + b.events.length, 0) >= capacity
-    )
-      return;
+    const queuedEvents = batches.reduce(
+      (sum, b) => (b.channel === 'turn' ? sum : sum + b.events.length),
+      0,
+    );
+    if ((channel === 'session' && !full) || queuedEvents >= capacity) return;
     const now = Date.now();
     const pending = batches.find(
       (b) => b.channel === channel && !b.sealed && b.events.length < batchSize,
     );
-    const next = pending
-      ? batches.map((b) => {
-          if (b !== pending) return b;
-          const events = [...b.events, event];
-          const sealed = events.length >= batchSize;
-          return {
-            ...b,
-            events,
-            sealed,
-            due: sealed ? Math.min(b.due, now) : b.due,
-          };
-        })
-      : [
-          ...batches,
-          {
-            id: randomUUID(),
-            channel,
-            events: [event],
-            sealed: false,
-            failures: 0,
-            due: now + 1000,
-            createdAt: now,
-          },
-        ];
+    const next: Batch[] =
+      pending && pending.channel !== 'turn'
+        ? batches.map((b) => {
+            if (b !== pending) return b;
+            const events = [...pending.events, event];
+            const sealed = events.length >= batchSize;
+            return {
+              ...pending,
+              events,
+              sealed,
+              due: sealed ? Math.min(pending.due, now) : pending.due,
+            };
+          })
+        : [
+            ...batches,
+            {
+              id: randomUUID(),
+              channel,
+              events: [event],
+              sealed: false,
+              failures: 0,
+              due: now + 1000,
+              createdAt: now,
+            },
+          ];
+    this.commit({
+      ...this.state,
+      install: this.state.install ?? randomUUID(),
+      destination: this.url,
+      batches: next,
+    });
+    this.schedule();
+  }
+
+  trackTurn(input: TurnTelemetry) {
+    if (this.stopped || !this.turnsUrl || !this.url || disabled(this.env)) return;
+    const { full, batches } = this.state;
+    if (!full) return;
+    const result = turnSchema.safeParse(input);
+    if (!result.success) return;
+    const turn = result.data;
+    const queuedTurns = batches.reduce(
+      (sum, b) => (b.channel === 'turn' ? sum + b.turns.length : sum),
+      0,
+    );
+    if (queuedTurns >= turnCapacity) return;
+    const now = Date.now();
+    const pending = batches.find(
+      (b) => b.channel === 'turn' && !b.sealed && b.turns.length < turnBatchSize,
+    );
+    const next: Batch[] =
+      pending && pending.channel === 'turn'
+        ? batches.map((b) => {
+            if (b !== pending || b.channel !== 'turn') return b;
+            const turns = [...b.turns, turn];
+            const sealed = turns.length >= turnBatchSize;
+            return {
+              ...b,
+              turns,
+              sealed,
+              due: sealed ? Math.min(b.due, now) : b.due,
+            };
+          })
+        : [
+            ...batches,
+            {
+              id: randomUUID(),
+              channel: 'turn',
+              turns: [turn],
+              sealed: false,
+              failures: 0,
+              due: now + 1000,
+              createdAt: now,
+            },
+          ];
     this.commit({
       ...this.state,
       install: this.state.install ?? randomUUID(),
@@ -222,11 +305,12 @@ export class UploadQueue {
   }
 
   private async deliver(batch: Batch) {
+    const endpoint = batch.channel === 'turn' ? this.turnsUrl : this.url;
     if (
-      !this.url ||
+      !endpoint ||
       this.stopped ||
       disabled(this.env) ||
-      (batch.channel === 'session' && !this.state.full)
+      (isOptionalChannel(batch.channel) && !this.state.full)
     )
       return;
     if (isExpired(batch, Date.now())) {
@@ -244,14 +328,21 @@ export class UploadQueue {
         ...this.state,
         batches: this.state.batches.map((b) => (b === batch ? { ...b, sealed: true } : b)),
       });
-    const body = JSON.stringify({
-      install_id: this.state.install,
-      batch_id: batch.id,
-      events: batch.events,
-    });
+    const body =
+      batch.channel === 'turn'
+        ? JSON.stringify({
+            install_id: this.state.install,
+            batch_id: batch.id,
+            turns: batch.turns,
+          })
+        : JSON.stringify({
+            install_id: this.state.install,
+            batch_id: batch.id,
+            events: batch.events,
+          });
     let outcome: UploadOutcome;
     try {
-      outcome = await upload(this.url, body, controller, this.send, this.powDifficulty);
+      outcome = await upload(endpoint, body, controller, this.send, this.powDifficulty);
     } catch (error) {
       void error;
       outcome = { kind: 'retry' };
