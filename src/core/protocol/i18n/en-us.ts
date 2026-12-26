@@ -1,4 +1,9 @@
 export const messages: Record<string, string> = {
+  'telemetry.title': 'Upload logs',
+  'telemetry.description':
+    'Include session success and failure counts to help troubleshoot problems.',
+  'telemetry.blocked': 'An environment variable has disabled all telemetry.',
+  'telemetry.unavailable': 'Log upload settings are temporarily unavailable.',
   'chat.a': 'web pages',
   'chat.about_to_visit_an': 'You are about to visit an external website.',
   'chat.add_at_most_images': 'Add up to {value0, plural, one {# image} other {# images}}',

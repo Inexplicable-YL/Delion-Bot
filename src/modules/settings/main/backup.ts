@@ -66,7 +66,12 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
 
   const skipped: string[] = [];
   for (const entry of await readdir(dataDirectory)) {
-    if (databaseFiles.has(entry) || entry === DIAGNOSTICS_DIRECTORY) continue;
+    if (
+      databaseFiles.has(entry) ||
+      entry === DIAGNOSTICS_DIRECTORY ||
+      /^telemetry\.db(?:-(?:journal|shm|wal))?$/.test(entry)
+    )
+      continue;
     try {
       await cp(join(dataDirectory, entry), join(backupData, entry), {
         recursive: true,

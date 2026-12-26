@@ -62,6 +62,7 @@ const settingsSearchItems: Partial<Record<SettingsSectionId, SearchItem[]>> = {
     ['new-file-tabs', 'settings.open_file_in_new', 'tabs'],
     ['word-wrap', 'settings.file_preview_automatically_wraps', 'word wrap'],
     ['app-update', 'settings.about'],
+    ['telemetry', 'telemetry.title', 'telemetry'],
     [
       'check-update',
       'update.application_version',

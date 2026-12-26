@@ -1,0 +1,23 @@
+import { parentPort, workerData } from 'node:worker_threads';
+import { UploadQueue } from './queue';
+import type { Change } from '../contract';
+import type { UsageEvent } from './events';
+
+type Command = { event: UsageEvent } | { id: number; change?: Change } | 'close';
+const { path, reset } = workerData as { path: string; reset: boolean };
+const queue = new UploadQueue(path, process.env);
+if (reset) queue.reset();
+const port = parentPort!;
+port.postMessage({ id: 0, status: queue.status() });
+port.on('message', (input: Command) => {
+  if (input === 'close') {
+    queue.close();
+    port.close();
+  } else if ('event' in input) {
+    queue.track(input.event);
+    port.postMessage('recorded');
+  } else {
+    const status = input.change ? queue.change(input.change) : queue.status();
+    port.postMessage({ id: input.id, status });
+  }
+});
