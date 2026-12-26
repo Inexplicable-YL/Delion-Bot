@@ -87,4 +87,20 @@ describe('telemetry upload', () => {
     );
     expect(await upload(url, body, controller, badHeader)).toEqual({ kind: 'retry' });
   });
+
+  it('支持 HTTP-date Retry-After，且 PoW 中止时返回 retry', async () => {
+    const futureDate = new Date(Date.now() + 20_000).toUTCString();
+    const parsed = parseRetryAfter(futureDate);
+    expect(parsed).toBeDefined();
+    expect(parsed!).toBeGreaterThanOrEqual(10_000);
+    expect(parsed!).toBeLessThanOrEqual(30_000);
+    expect(parseRetryAfter(new Date(Date.now() - 5000).toUTCString())).toBe(1000);
+
+    const aborted = new AbortController();
+    aborted.abort();
+    const send = vi.fn<typeof fetch>();
+    const result = await upload(url, body, aborted, send, 16);
+    expect(result).toEqual({ kind: 'retry', difficulty: 16 });
+    expect(send).not.toHaveBeenCalled();
+  });
 });

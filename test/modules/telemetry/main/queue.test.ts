@@ -400,3 +400,206 @@ it('轮次报告发送到 /v1/turns，关闭开关时一并中断并清理', asy
   await vi.advanceTimersByTimeAsync(2000);
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it('合并尚未尝试的小批次，同时保留已失败批次的 batch_id 幂等键', async () => {
+  queue.close();
+  const db = new DatabaseSync(path);
+  const now = Date.now();
+  const seeded = {
+    install: '01234567-0000-4000-a000-000000000001',
+    destination: url,
+    full: true,
+    batches: [
+      {
+        id: '11111111-0000-4000-a000-000000000001',
+        channel: 'basic',
+        events: [event],
+        sealed: true,
+        failures: 1,
+        due: now + 500,
+        createdAt: now,
+      },
+      {
+        id: '22222222-0000-4000-a000-000000000002',
+        channel: 'basic',
+        events: [event],
+        sealed: false,
+        failures: 0,
+        due: now + 1000,
+        createdAt: now,
+      },
+      {
+        id: '33333333-0000-4000-a000-000000000003',
+        channel: 'basic',
+        events: [{ name: 'startup', value: 'under_2s' }],
+        sealed: false,
+        failures: 0,
+        due: now + 1500,
+        createdAt: now,
+      },
+    ],
+  };
+  db.prepare('INSERT OR REPLACE INTO telemetry VALUES(1,?)').run(JSON.stringify(seeded));
+  db.close();
+  queue = new UploadQueue(path, env, send);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(body(0).batch_id).toBe('11111111-0000-4000-a000-000000000001');
+  expect(body(0).events).toHaveLength(1);
+  expect(body(1).batch_id).toBe('22222222-0000-4000-a000-000000000002');
+  expect(body(1).events).toEqual([event, { name: 'startup', value: 'under_2s' }]);
+});
+
+it('Turn 批次支持最多 8 条合并并在超出字节预算时自动切分', async () => {
+  const makeTurn = (snippetLen: number) => ({
+    source: 'direct' as const,
+    outcome: 'failed' as const,
+    eval_outcome: 'failed' as const,
+    read_only: false,
+    provider: 'openai',
+    api: 'openai-responses',
+    model: 'gpt-5',
+    context_window: 128000,
+    duration_ms: 1000,
+    first_event_ms: 100,
+    first_reply_ms: 200,
+    first_action_ms: 300,
+    model_ms: 700,
+    tools_ms: 200,
+    retry_ms: 0,
+    compaction_ms: 0,
+    idle_ms: 100,
+    overlap_ms: 0,
+    steps: 1,
+    tokens: {
+      input: 10,
+      output: 10,
+      cache_read: 0,
+      cache_write: 0,
+      prompt: 10,
+      total: 20,
+      discarded: 0,
+      compaction_input: 0,
+      compaction_output: 0,
+      peak_context: 10,
+    },
+    requests: {
+      total: 1,
+      completed: 0,
+      failed: 1,
+      retried: 0,
+      truncated: 0,
+      request_bytes: 100,
+      largest_request_bytes: 100,
+      text_chars: 10,
+      thinking_chars: 0,
+      tool_arg_chars: 0,
+      compaction_runs: 0,
+      compaction_failed: 0,
+      compaction_released_tokens: 0,
+    },
+    tools: {
+      total: 0,
+      top_level: 0,
+      nested: 0,
+      completed: 0,
+      failed: 0,
+      denied: 0,
+      interrupted: 0,
+      max_concurrent: 0,
+      busy_ms: 0,
+      combined_ms: 0,
+      max_consecutive_failures: 0,
+      invalid_arguments: 0,
+      arg_bytes: 0,
+      result_bytes: 0,
+      by_tool: Array.from({ length: 32 }, (_, idx) => ({
+        name: `tool-${idx}`,
+        category: 'other' as const,
+        calls: 1,
+        nested: 0,
+        failed: 0,
+        denied: 0,
+        duration_ms: 10,
+        input_bytes: 10,
+        output_bytes: 10,
+      })),
+      sequence: Array.from({ length: 64 }, () => ({
+        tool: 'a'.repeat(120),
+        count: 1,
+        parallel: false,
+        ptc: false,
+        ok: true,
+      })),
+    },
+    ptc: {
+      runs: 0,
+      completed: 0,
+      failed: 0,
+      batches: 0,
+      child_calls: 0,
+      parallel_children: 0,
+      serial_children: 0,
+      arg_bytes: 0,
+      reply_bytes: 0,
+      output_bytes: 0,
+      elapsed_ms: 0,
+    },
+    edits: {
+      edit_calls: 0,
+      edit_succeeded: 0,
+      write_calls: 0,
+      write_succeeded: 0,
+      input_bytes: 0,
+      output_bytes: 0,
+      added_lines: 0,
+      removed_lines: 0,
+      files_touched: 0,
+    },
+    errors:
+      snippetLen > 0
+        ? Array.from({ length: 4 }, () => ({
+            stage: 'tool' as const,
+            code: 'ERR',
+            snippet: 'x'.repeat(snippetLen),
+          }))
+        : [],
+  });
+
+  const smallTurn = {
+    ...makeTurn(0),
+    tools: { ...makeTurn(0).tools, by_tool: [], sequence: [] },
+    errors: [],
+  };
+  for (let i = 0; i < 8; i++) queue.trackTurn(smallTurn);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(
+    (JSON.parse(String(send.mock.calls[0]![1]!.body)) as { turns: unknown[] }).turns,
+  ).toHaveLength(8);
+
+  send.mockClear();
+  const largeTurn = makeTurn(1024);
+  for (let i = 0; i < 7; i++) queue.trackTurn(largeTurn);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(send.mock.calls.length).toBeGreaterThanOrEqual(2);
+  let totalTurns = 0;
+  for (const call of send.mock.calls) {
+    const parsed = JSON.parse(String(call[1]!.body)) as { turns: unknown[] };
+    totalTurns += parsed.turns.length;
+    expect(Buffer.byteLength(String(call[1]!.body))).toBeLessThanOrEqual(96 * 1024 + 512);
+  }
+  expect(totalTurns).toBe(7);
+});
+
+it('高频写入防抖落盘并在 close 时立即刷盘不丢失', async () => {
+  for (let i = 0; i < 200; i++) queue.track(event);
+  queue.close();
+  queue = new UploadQueue(path, env, send);
+  await vi.advanceTimersByTimeAsync(2000);
+  const total = send.mock.calls.reduce(
+    (sum, call) => sum + (JSON.parse(String(call[1]!.body)) as { events: unknown[] }).events.length,
+    0,
+  );
+  expect(total).toBe(200);
+});

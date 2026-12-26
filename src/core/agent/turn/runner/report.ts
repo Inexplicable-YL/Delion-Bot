@@ -155,7 +155,7 @@ export class TurnReport {
       ...toolSummary.errorExcerpts,
     ];
     if (settlement.status === 'failed' && settlement.failure && settlement.failure.trim()) {
-      const snippet = strictRedactor.text(settlement.failure.trim(), 1024);
+      const snippet = strictRedactor.text(settlement.failure.trim().slice(0, 4096), 1024);
       if (snippet) errors.push({ stage: 'turn', code: 'TURN_FAILED', snippet });
     }
     const model =

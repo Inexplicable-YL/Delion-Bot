@@ -7,10 +7,13 @@ export type UploadOutcome =
 
 const permanentClientErrors = new Set([400, 401, 403, 404, 405, 413, 415, 422]);
 
-function proof(body: string, bits: number, signal: AbortSignal) {
+async function proof(body: string, bits: number, signal: AbortSignal): Promise<string> {
   const seed = createHash('sha256').update(body).update('\n');
   const deadline = Date.now() + 1000;
   for (let nonce = 0; nonce < 1_000_000; nonce++) {
+    if (nonce > 0 && nonce % 4096 === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     if (nonce % 128 === 0 && (signal.aborted || Date.now() >= deadline)) break;
     const value = String(nonce);
     if (seed.copy().update(value).digest().readUInt16BE() >>> (16 - bits) === 0) return value;
@@ -30,10 +33,14 @@ export function parseDifficulty(header: string | null): number | undefined {
 export function parseRetryAfter(header: string | null): number | undefined {
   if (!header) return undefined;
   const trimmed = header.trim();
-  if (!/^\d+$/.test(trimmed)) return undefined;
-  const seconds = Number(trimmed);
-  if (!Number.isFinite(seconds)) return undefined;
-  return Math.min(300_000, Math.max(1_000, seconds * 1_000));
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (!Number.isFinite(seconds)) return undefined;
+    return Math.min(300_000, Math.max(1_000, seconds * 1_000));
+  }
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp)) return undefined;
+  return Math.min(300_000, Math.max(1_000, timestamp - Date.now()));
 }
 
 export async function upload(
@@ -56,7 +63,12 @@ export async function upload(
       ? cachedDifficulty
       : undefined;
   if (difficulty !== undefined) {
-    headers['X-Usage-Work'] = proof(body, difficulty, signal);
+    try {
+      headers['X-Usage-Work'] = await proof(body, difficulty, signal);
+    } catch (error) {
+      void error;
+      return { kind: 'retry', difficulty };
+    }
   }
   const post = () =>
     send(url, { method: 'POST', headers, credentials: 'omit', redirect: 'error', signal, body });
@@ -66,7 +78,12 @@ export async function upload(
     const bits = parseDifficulty(response.headers.get('X-Usage-Difficulty'));
     if (bits === undefined) return { kind: 'retry' };
     difficulty = bits;
-    headers['X-Usage-Work'] = proof(body, bits, signal);
+    try {
+      headers['X-Usage-Work'] = await proof(body, bits, signal);
+    } catch (error) {
+      void error;
+      return { kind: 'retry', difficulty };
+    }
     response = await post();
     await response.body?.cancel();
     if (response.status === 428) {

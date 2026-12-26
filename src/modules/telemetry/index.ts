@@ -105,6 +105,7 @@ function start() {
     worker = undefined;
     recordSession = undefined;
     recordTurn = undefined;
+    collector.clear();
     for (const entry of requests.values()) {
       clearTimeout(entry.timer);
       entry.reject(unavailable());
@@ -115,13 +116,23 @@ function start() {
   }
   const record = (event: UsageEvent) => {
     if (!worker || !url || disabled(process.env) || pending >= capacity) return;
-    worker.postMessage({ event });
-    pending++;
+    try {
+      worker.postMessage({ event });
+      pending++;
+    } catch (error) {
+      void error;
+      disconnect();
+    }
   };
   const sendTurn = (turn: TurnTelemetry) => {
     if (!worker || !url || disabled(process.env) || pending >= capacity) return;
-    worker.postMessage({ turn });
-    pending++;
+    try {
+      worker.postMessage({ turn });
+      pending++;
+    } catch (error) {
+      void error;
+      disconnect();
+    }
   };
   current.on('error', disconnect);
   current.on('exit', disconnect);
@@ -150,12 +161,20 @@ function start() {
   current.unref();
   const onProgram = (message: unknown) => {
     if (!recordTurn) return;
-    collector.recordProgram(message);
+    try {
+      collector.recordProgram(message);
+    } catch (error) {
+      void error;
+    }
   };
   const onTurnReport = (message: unknown) => {
     if (!recordTurn) return;
-    const turn = collector.consumeTurnReport(message);
-    if (turn) recordTurn(turn);
+    try {
+      const turn = collector.consumeTurnReport(message);
+      if (turn) recordTurn(turn);
+    } catch (error) {
+      void error;
+    }
   };
   const activate = () => record({ name: 'app_open', value: 'activate' });
   const gone = (
@@ -189,7 +208,11 @@ function start() {
     collector.clear();
     clearTimeout(waiting);
     waiting = undefined;
-    current.postMessage('close');
+    try {
+      current.postMessage('close');
+    } catch (error) {
+      void error;
+    }
     disconnect();
   };
 }

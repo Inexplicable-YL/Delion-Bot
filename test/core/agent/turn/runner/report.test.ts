@@ -175,3 +175,28 @@ it('记录工具骨架、编辑字节与行数、归一化工具名及脱敏错�
   expect(summary?.errors).toHaveLength(1);
   expect(summary?.errors[0]).toMatchObject({ stage: 'tool', code: 'UPSTREAM_ERROR', tool: 'mcp' });
 });
+
+it('循环引用大对象结果和超长错误文本不会导致崩溃或失控分配', () => {
+  const report = new TurnReport(identity);
+  const cyclic: Record<string, unknown> = { payload: 'x'.repeat(2048) };
+  cyclic.self = cyclic;
+  report.observe({
+    type: 'tool_execution_start',
+    toolCallId: 'cyc1',
+    toolName: 'read',
+    args: cyclic,
+  });
+  const giantError = 'err '.repeat(20000);
+  report.observe({
+    type: 'tool_execution_end',
+    toolCallId: 'cyc1',
+    toolName: 'read',
+    result: { content: [{ type: 'text', text: giantError }] },
+    isError: true,
+    durationMs: 12,
+  });
+  const summary = report.finish({ status: 'completed' });
+  expect(summary?.tools.argBytes).toBeGreaterThan(2000);
+  expect(summary?.errors).toHaveLength(1);
+  expect(Buffer.byteLength(summary!.errors[0]!.snippet, 'utf8')).toBeLessThanOrEqual(1024);
+});

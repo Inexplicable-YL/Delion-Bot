@@ -151,7 +151,7 @@ export class RequestActivity {
       case 'error':
         this.failed++;
         if (this.modelErrors.length < 2 && typeof message.errorMessage === 'string') {
-          const snippet = strictRedactor.text(message.errorMessage.trim(), 1024);
+          const snippet = strictRedactor.text(message.errorMessage.trim().slice(0, 4096), 1024);
           if (snippet) this.modelErrors.push({ stage: 'model', code: 'MODEL_ERROR', snippet });
         }
         break;
@@ -194,7 +194,7 @@ export class RequestActivity {
         else if (event.errorMessage) {
           this.compactionErrors++;
           if (this.compactionErrorsList.length < 1) {
-            const snippet = strictRedactor.text(event.errorMessage.trim(), 1024);
+            const snippet = strictRedactor.text(event.errorMessage.trim().slice(0, 4096), 1024);
             if (snippet) {
               this.compactionErrorsList.push({
                 stage: 'compaction',

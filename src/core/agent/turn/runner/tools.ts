@@ -119,15 +119,47 @@ function record(input: unknown): input is Record<string, unknown> {
   return typeof input === 'object' && input !== null && !Array.isArray(input);
 }
 
-function safeJsonBytes(input: unknown): number {
-  if (input === undefined || input === null) return 0;
-  try {
-    const serialized = JSON.stringify(input);
-    return serialized ? Buffer.byteLength(serialized) : 0;
-  } catch (error) {
-    void error;
-    return 0;
+const maxBytesDepth = 16;
+const maxBytesNodes = 4096;
+const maxRawErrorChars = 4096;
+const maxEditItems = 256;
+
+function estimateBytes(input: unknown): number {
+  let visited = 0;
+  const seen = new WeakSet<object>();
+  function walk(value: unknown, depth: number): number {
+    if (value === undefined || value === null) return 0;
+    if (typeof value === 'string') return Buffer.byteLength(value);
+    if (typeof value === 'number') return 8;
+    if (typeof value === 'boolean') return 5;
+    if (typeof value !== 'object') return 0;
+    if (depth >= maxBytesDepth || visited >= maxBytesNodes) return 0;
+    if (Buffer.isBuffer(value)) return value.byteLength;
+    if (value instanceof ArrayBuffer) return value.byteLength;
+    if (ArrayBuffer.isView(value)) return value.byteLength;
+    if (seen.has(value)) return 0;
+    seen.add(value);
+    visited++;
+    if (Array.isArray(value)) {
+      let total = 2;
+      const limit = Math.min(value.length, maxBytesNodes - visited);
+      for (let i = 0; i < limit; i++) {
+        if (visited >= maxBytesNodes) break;
+        total += walk(value[i], depth + 1) + 1;
+      }
+      return total;
+    }
+    let total = 2;
+    const keys = Object.keys(value);
+    const obj = value as Record<string, unknown>;
+    for (const key of keys) {
+      if (visited >= maxBytesNodes) break;
+      visited++;
+      total += Buffer.byteLength(key) + 4 + walk(obj[key], depth + 1);
+    }
+    return total;
   }
+  return walk(input, 0);
 }
 
 function countLines(text: string): number {
@@ -152,29 +184,48 @@ function errorCodeFromResult(result: unknown): string {
   return 'TOOL_ERROR';
 }
 
+function truncateUtf8(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  let end = Math.min(text.length, maxBytes);
+  while (end > 0 && Buffer.byteLength(text.slice(0, end), 'utf8') > maxBytes) {
+    end--;
+  }
+  return text.slice(0, end);
+}
+
 function extractErrorSnippet(result: unknown): string {
   if (typeof result === 'string' && result.trim()) {
-    return strictRedactor.text(result.trim(), 1024);
+    return truncateUtf8(strictRedactor.text(result.trim().slice(0, maxRawErrorChars), 1024), 1024);
   }
   if (result instanceof Error) {
-    return strictRedactor.text(result.message || result.name, 1024);
+    return truncateUtf8(
+      strictRedactor.text((result.message || result.name).slice(0, maxRawErrorChars), 1024),
+      1024,
+    );
   }
   if (!record(result)) return '';
   if (Array.isArray(result.content)) {
-    const texts: string[] = [];
+    let raw = '';
     for (const block of result.content) {
       if (record(block) && block.type === 'text' && typeof block.text === 'string') {
-        texts.push(block.text);
+        raw = raw ? `${raw}\n${block.text}` : block.text;
+        if (raw.length >= maxRawErrorChars) break;
       }
     }
-    const joined = texts.join('\n').trim();
-    if (joined) return strictRedactor.text(joined, 1024);
+    const joined = raw.trim().slice(0, maxRawErrorChars);
+    if (joined) return truncateUtf8(strictRedactor.text(joined, 1024), 1024);
   }
   if (record(result.details) && typeof result.details.error === 'string') {
-    return strictRedactor.text(result.details.error.trim(), 1024);
+    return truncateUtf8(
+      strictRedactor.text(result.details.error.trim().slice(0, maxRawErrorChars), 1024),
+      1024,
+    );
   }
   if (typeof result.message === 'string' && result.message.trim()) {
-    return strictRedactor.text(result.message.trim(), 1024);
+    return truncateUtf8(
+      strictRedactor.text(result.message.trim().slice(0, maxRawErrorChars), 1024),
+      1024,
+    );
   }
   return '';
 }
@@ -274,7 +325,7 @@ export class ToolActivity {
     }
     if (rawName === 'edit') {
       this.editCalls++;
-      const list = Array.isArray(args.edits) ? args.edits : [args];
+      const list = Array.isArray(args.edits) ? args.edits.slice(0, maxEditItems) : [args];
       for (const item of list) {
         if (!record(item)) continue;
         if (typeof item.oldText === 'string') {
@@ -338,7 +389,7 @@ export class ToolActivity {
     if (parent && !this.running.has(parent)) this.missingParents++;
     const tool = normalizeToolName(event.toolName);
     const cat = category(event.toolName);
-    const inputBytes = safeJsonBytes(event.args);
+    const inputBytes = estimateBytes(event.args);
     this.totalArgBytes += inputBytes;
     const isParallel = this.running.size >= 1;
     if (isParallel) {
@@ -376,7 +427,7 @@ export class ToolActivity {
     if (category(event.toolName) !== span.category) this.renamed++;
     this.running.delete(event.toolCallId);
     const status = classify(event);
-    const outputBytes = safeJsonBytes(event.result);
+    const outputBytes = estimateBytes(event.result);
     this.totalResultBytes += outputBytes;
     if (span.rawName === 'run_code') this.ptcOutputBytes += outputBytes;
     if (!event.isError) {

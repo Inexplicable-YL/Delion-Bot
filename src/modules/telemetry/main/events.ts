@@ -2,7 +2,9 @@ import { z } from 'zod';
 
 export const capacity = 256;
 export const turnCapacity = 32;
-export const turnBatchSize = 4;
+export const turnBatchSize = 8;
+export const maxTurnBatchBytes = 96 * 1024;
+export const maxSingleTurnBytes = 112 * 1024;
 
 export const eventSchema = z.discriminatedUnion('name', [
   z.strictObject({ name: z.literal('app_open'), value: z.enum(['launch', 'activate']) }),

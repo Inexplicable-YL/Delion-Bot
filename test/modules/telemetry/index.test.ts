@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 import type { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordTurnResult, telemetryModule } from '../../../src/modules/telemetry';
@@ -101,4 +102,16 @@ it('设置查询超时或工作线程返回错误时及时拒绝', async () => {
   const callArgs = fake.send.mock.calls.at(-1)?.[0] as { id: number };
   fake.worker!.emit('message', { id: callArgs.id, error: true });
   await expect(changePromise!).rejects.toThrow();
+});
+
+it('postMessage 异常与畸形诊断频道消息不会向主进程抛错', () => {
+  stop = telemetryModule.start?.();
+  fake.worker!.emit('message', { id: 0, status: { full: true, blocked: false } });
+  expect(() => channel('nisyro.agent.program.execution').publish({ bad: true })).not.toThrow();
+  expect(() => channel('nisyro.agent.turn.report').publish('invalid')).not.toThrow();
+  fake.send.mockImplementationOnce(() => {
+    throw new Error('worker crashed');
+  });
+  expect(() => fake.app!.emit('activate')).not.toThrow();
+  expect(() => recordTurnResult('failed')).not.toThrow();
 });

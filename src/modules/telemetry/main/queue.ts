@@ -8,6 +8,8 @@ import {
   disabled,
   destination,
   eventSchema,
+  maxSingleTurnBytes,
+  maxTurnBatchBytes,
   turnBatchSize,
   turnCapacity,
   turnSchema,
@@ -20,6 +22,8 @@ import { schema } from '../data/schema';
 
 const batchSize = 32;
 const maxFailures = 6;
+const flushDelayMs = 200;
+const retryScheduleMs = 1000;
 export const maxBatchAgeMs = 7 * 24 * 60 * 60 * 1000;
 
 const eventBatchSchema = z
@@ -82,10 +86,25 @@ function isOptionalChannel(channel: Batch['channel']): boolean {
   return channel === 'session' || channel === 'turn';
 }
 
+function turnJsonBytes(turn: TurnTelemetry): number {
+  return Buffer.byteLength(JSON.stringify(turn));
+}
+
+function turnBatchBytes(turns: readonly TurnTelemetry[]): number {
+  let total = 2;
+  for (let i = 0; i < turns.length; i++) {
+    if (i > 0) total += 1;
+    total += turnJsonBytes(turns[i]!);
+  }
+  return total;
+}
+
 export class UploadQueue {
   private readonly db: DatabaseSync;
   private state = initial();
   private timer?: NodeJS.Timeout;
+  private flushTimer?: NodeJS.Timeout;
+  private dirty = false;
   private active?: { batch: Batch; controller: AbortController };
   private stopped = false;
   private cooldownUntil = 0;
@@ -157,8 +176,42 @@ export class UploadQueue {
   }
 
   private commit(next: State) {
-    this.db.prepare('INSERT OR REPLACE INTO telemetry VALUES(1,?)').run(JSON.stringify(next));
+    this.persist(next, true);
+  }
+
+  private persist(next: State, immediate = false) {
     this.state = next;
+    this.dirty = true;
+    if (immediate) {
+      this.flush();
+      return;
+    }
+    this.scheduleFlush();
+  }
+
+  private scheduleFlush() {
+    if (this.flushTimer || this.stopped) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      this.flush();
+    }, flushDelayMs);
+    this.flushTimer.unref();
+  }
+
+  private flush() {
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    if (!this.dirty) return;
+    try {
+      this.db
+        .prepare('INSERT OR REPLACE INTO telemetry VALUES(1,?)')
+        .run(JSON.stringify(this.state));
+      this.dirty = false;
+    } catch (error) {
+      void error;
+      this.dirty = true;
+      this.scheduleFlush();
+    }
   }
 
   reset() {
@@ -202,12 +255,14 @@ export class UploadQueue {
     const pending = batches.find(
       (b) => b.channel === channel && !b.sealed && b.events.length < batchSize,
     );
+    let sealedNow = false;
     const next: Batch[] =
       pending && pending.channel !== 'turn'
         ? batches.map((b) => {
             if (b !== pending) return b;
             const events = [...pending.events, event];
             const sealed = events.length >= batchSize;
+            if (sealed) sealedNow = true;
             return {
               ...pending,
               events,
@@ -227,12 +282,15 @@ export class UploadQueue {
               createdAt: now,
             },
           ];
-    this.commit({
-      ...this.state,
-      install: this.state.install ?? randomUUID(),
-      destination: this.url,
-      batches: next,
-    });
+    this.persist(
+      {
+        ...this.state,
+        install: this.state.install ?? randomUUID(),
+        destination: this.url,
+        batches: next,
+      },
+      sealedNow,
+    );
     this.schedule();
   }
 
@@ -243,6 +301,8 @@ export class UploadQueue {
     const result = turnSchema.safeParse(input);
     if (!result.success) return;
     const turn = result.data;
+    const incomingBytes = turnJsonBytes(turn);
+    if (incomingBytes > maxSingleTurnBytes) return;
     const queuedTurns = batches.reduce(
       (sum, b) => (b.channel === 'turn' ? sum + b.turns.length : sum),
       0,
@@ -252,41 +312,163 @@ export class UploadQueue {
     const pending = batches.find(
       (b) => b.channel === 'turn' && !b.sealed && b.turns.length < turnBatchSize,
     );
-    const next: Batch[] =
-      pending && pending.channel === 'turn'
-        ? batches.map((b) => {
-            if (b !== pending || b.channel !== 'turn') return b;
-            const turns = [...b.turns, turn];
-            const sealed = turns.length >= turnBatchSize;
-            return {
-              ...b,
-              turns,
-              sealed,
-              due: sealed ? Math.min(b.due, now) : b.due,
-            };
-          })
-        : [
-            ...batches,
-            {
-              id: randomUUID(),
-              channel: 'turn',
-              turns: [turn],
-              sealed: false,
-              failures: 0,
-              due: now + 1000,
-              createdAt: now,
-            },
-          ];
-    this.commit({
-      ...this.state,
-      install: this.state.install ?? randomUUID(),
-      destination: this.url,
-      batches: next,
-    });
+    let sealedNow = false;
+    let next: Batch[];
+    if (pending && pending.channel === 'turn') {
+      const currentBytes = turnBatchBytes(pending.turns);
+      if (currentBytes + incomingBytes + 2 <= maxTurnBatchBytes) {
+        next = batches.map((b) => {
+          if (b !== pending || b.channel !== 'turn') return b;
+          const turns = [...b.turns, turn];
+          const sealed = turns.length >= turnBatchSize;
+          if (sealed) sealedNow = true;
+          return {
+            ...b,
+            turns,
+            sealed,
+            due: sealed ? Math.min(b.due, now) : b.due,
+          };
+        });
+      } else {
+        sealedNow = true;
+        next = [
+          ...batches.map((b) =>
+            b === pending ? { ...b, sealed: true, due: Math.min(b.due, now) } : b,
+          ),
+          {
+            id: randomUUID(),
+            channel: 'turn',
+            turns: [turn],
+            sealed: false,
+            failures: 0,
+            due: now + 1000,
+            createdAt: now,
+          },
+        ];
+      }
+    } else {
+      next = [
+        ...batches,
+        {
+          id: randomUUID(),
+          channel: 'turn',
+          turns: [turn],
+          sealed: false,
+          failures: 0,
+          due: now + 1000,
+          createdAt: now,
+        },
+      ];
+    }
+    this.persist(
+      {
+        ...this.state,
+        install: this.state.install ?? randomUUID(),
+        destination: this.url,
+        batches: next,
+      },
+      sealedNow,
+    );
     this.schedule();
   }
 
-  private schedule() {
+  private coalesceForDelivery(target: Batch): Batch {
+    if (target.sealed || target.failures > 0) return target;
+    if (target.channel === 'turn') {
+      let mergedTurns = [...target.turns];
+      let currentBytes = turnBatchBytes(mergedTurns);
+      if (mergedTurns.length >= turnBatchSize || currentBytes >= maxTurnBatchBytes) {
+        return target;
+      }
+      let changed = false;
+      const updatedBatches: Batch[] = [];
+      for (const candidate of this.state.batches) {
+        if (candidate.id === target.id) {
+          updatedBatches.push(candidate);
+          continue;
+        }
+        if (candidate.channel !== 'turn' || candidate.sealed || candidate.failures > 0) {
+          updatedBatches.push(candidate);
+          continue;
+        }
+        if (mergedTurns.length >= turnBatchSize) {
+          updatedBatches.push(candidate);
+          continue;
+        }
+        const leftover: TurnTelemetry[] = [];
+        for (const item of candidate.turns) {
+          const itemBytes = turnJsonBytes(item);
+          if (
+            mergedTurns.length < turnBatchSize &&
+            currentBytes + itemBytes + 2 <= maxTurnBatchBytes
+          ) {
+            mergedTurns.push(item);
+            currentBytes += itemBytes + 1;
+            changed = true;
+          } else {
+            leftover.push(item);
+          }
+        }
+        if (leftover.length > 0) {
+          updatedBatches.push({ ...candidate, turns: leftover });
+        }
+      }
+      if (!changed) return target;
+      const nextTarget: Batch = {
+        ...target,
+        turns: mergedTurns,
+        sealed: true,
+      };
+      this.commit({
+        ...this.state,
+        batches: updatedBatches.map((b) => (b.id === target.id ? nextTarget : b)),
+      });
+      return nextTarget;
+    }
+
+    let mergedEvents = [...target.events];
+    if (mergedEvents.length >= batchSize) return target;
+    let changed = false;
+    const updatedBatches: Batch[] = [];
+    for (const candidate of this.state.batches) {
+      if (
+        candidate.id === target.id ||
+        candidate.channel !== target.channel ||
+        candidate.sealed ||
+        candidate.failures > 0
+      ) {
+        updatedBatches.push(candidate);
+        continue;
+      }
+      if (mergedEvents.length >= batchSize) {
+        updatedBatches.push(candidate);
+        continue;
+      }
+      const space = batchSize - mergedEvents.length;
+      const take = candidate.events.slice(0, space);
+      const rest = candidate.events.slice(space);
+      if (take.length > 0) {
+        mergedEvents = [...mergedEvents, ...take];
+        changed = true;
+      }
+      if (rest.length > 0) {
+        updatedBatches.push({ ...candidate, events: rest });
+      }
+    }
+    if (!changed) return target;
+    const nextTarget: Batch = {
+      ...target,
+      events: mergedEvents,
+      sealed: true,
+    };
+    this.commit({
+      ...this.state,
+      batches: updatedBatches.map((b) => (b.id === target.id ? nextTarget : b)),
+    });
+    return nextTarget;
+  }
+
+  private schedule(delayOverride?: number) {
     clearTimeout(this.timer);
     if (this.stopped || this.active || !this.url || disabled(this.env)) return;
     const batch = this.state.batches.reduce<Batch | undefined>(
@@ -295,38 +477,41 @@ export class UploadQueue {
     );
     if (!batch) return;
     const target = Math.max(batch.due, this.cooldownUntil);
-    this.timer = setTimeout(
-      () => {
-        void this.deliver(batch).catch(() => this.close());
-      },
-      Math.max(0, target - Date.now()),
-    );
+    const delay = delayOverride ?? Math.max(0, target - Date.now());
+    this.timer = setTimeout(() => {
+      void this.deliver(batch).catch((error: unknown) => {
+        void error;
+        this.active = undefined;
+        this.schedule(retryScheduleMs);
+      });
+    }, delay);
     this.timer.unref();
   }
 
-  private async deliver(batch: Batch) {
-    const endpoint = batch.channel === 'turn' ? this.turnsUrl : this.url;
+  private async deliver(initialBatch: Batch) {
+    const endpoint = initialBatch.channel === 'turn' ? this.turnsUrl : this.url;
     if (
       !endpoint ||
       this.stopped ||
       disabled(this.env) ||
-      (isOptionalChannel(batch.channel) && !this.state.full)
+      (isOptionalChannel(initialBatch.channel) && !this.state.full)
     )
       return;
-    if (isExpired(batch, Date.now())) {
+    if (isExpired(initialBatch, Date.now())) {
       this.commit({
         ...this.state,
-        batches: this.state.batches.filter((b) => b.id !== batch.id),
+        batches: this.state.batches.filter((b) => b.id !== initialBatch.id),
       });
       this.schedule();
       return;
     }
+    const batch = this.coalesceForDelivery(initialBatch);
     const controller = new AbortController();
     this.active = { batch, controller };
-    if (!batch.sealed)
+    if (!batch.sealed || this.dirty)
       this.commit({
         ...this.state,
-        batches: this.state.batches.map((b) => (b === batch ? { ...b, sealed: true } : b)),
+        batches: this.state.batches.map((b) => (b.id === batch.id ? { ...b, sealed: true } : b)),
       });
     const body =
       batch.channel === 'turn'
@@ -380,6 +565,18 @@ export class UploadQueue {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.timer);
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    if (this.dirty) {
+      try {
+        this.db
+          .prepare('INSERT OR REPLACE INTO telemetry VALUES(1,?)')
+          .run(JSON.stringify(this.state));
+        this.dirty = false;
+      } catch (error) {
+        void error;
+      }
+    }
     this.active?.controller.abort();
     this.db.close();
   }
